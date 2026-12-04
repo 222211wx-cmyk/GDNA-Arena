@@ -41,6 +41,8 @@ import ElitePage from "@/pages/elite";
 import EliteProfilePage from "@/pages/elite-profile";
 import PulsePage from "@/pages/pulse";
 import ClipsPage from "@/pages/clips";
+import ClipsPlusPage from "@/pages/clips-plus";
+import ClipsPlusButton from "@/components/clips/ClipsPlusButton";
 import CitizensPage from "@/pages/citizens";
 import CitizenPage from "@/pages/citizen";
 import CitizenDiscoverPage from "@/pages/citizen-discover";
@@ -207,6 +209,7 @@ function PageWrapper() {
           <Route path="/pulse" component={PulsePage} />
           <Route path="/clips" component={ClipsPage} />
           <Route path="/clip" component={ClipsPage} />
+          <Route path="/clips/plus" component={ClipsPlusPage} />
           <Route path="/citizens" component={CitizenDiscoverPage} />
           <Route path="/citizens/ranks" component={CitizensPage} />
           <Route path="/u/:username" component={CitizenProfilePage} />
@@ -257,6 +260,7 @@ function PageWrapper() {
           <Route path="/admin/clips/thumbnails" component={AdminClipThumbnailsPage} />
           <Route component={NotFound} />
         </Switch>
+        <ClipsPlusButton />
       </ErrorBoundary>
     </main>
   );
