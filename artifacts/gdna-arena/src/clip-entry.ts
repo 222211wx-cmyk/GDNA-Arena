@@ -222,3 +222,5 @@ if (path.endsWith("/profil") || path.endsWith("/boite")) {
   mountReelsFeed();
 }
 if (/\/publi(er|sh)$/.test(path)) openComposer();
+
+import "./components/clips/clipsPlusLink";
