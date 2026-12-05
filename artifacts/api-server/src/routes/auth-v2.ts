@@ -20,6 +20,7 @@ import {
 } from "../lib/auth-store";
 import { serializeWithProfile } from "./auth";
 import { DEVELOPER_PARTICLE, createBaselineArchonSession, developerSchemaReady } from "../lib/developer-registration";
+import { claimLegacyAccount, loginWithLegacyPassword } from "../lib/legacy-plus-claim";
 
 const pool = nullablePool!;
 const router: IRouter = Router();
@@ -330,6 +331,7 @@ router.post(`${BASE}/login`, async (req, res) => {
     if (found.rowCount === 0) await bcrypt.compare(password, "$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali").catch(() => false);
     for (const row of found.rows) {
       if (await bcrypt.compare(password, row.password_hash).catch(() => false)) { matched = row; break; }
+      if (await loginWithLegacyPassword(row.id, password)) { matched = row; break; } // migrated Clips Plus account, old password
     }
     if (!matched) throw new AuthError(401, "INVALID_CREDENTIALS");
     const userId: number = matched.id;
@@ -345,6 +347,19 @@ router.post(`${BASE}/login`, async (req, res) => {
       }
     }
     await respondLoggedIn(req, res, userId, rememberMe);
+  } catch (e) { fail(req, res, e); }
+});
+
+// Clips Plus accounts migrated into GDNA: set a new password on first login, only with proof (old password or the guest device cookie).
+router.post(`${BASE}/claim-legacy`, async (req, res) => {
+  try {
+    const username = str(req.body?.username, 64);
+    const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+    const oldPassword = typeof req.body?.oldPassword === "string" ? req.body.oldPassword : undefined;
+    if (!username || newPassword.length < 6) throw new AuthError(400, "CREDENTIALS_REQUIRED");
+    const userId = await claimLegacyAccount(username, newPassword, { oldPassword, cookieHeader: req.headers.cookie });
+    if (!userId) throw new AuthError(401, "INVALID_CREDENTIALS");
+    await respondLoggedIn(req, res, userId, req.body?.rememberMe !== false);
   } catch (e) { fail(req, res, e); }
 });
 

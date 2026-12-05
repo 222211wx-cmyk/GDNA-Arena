@@ -18,6 +18,7 @@ import { PhoneRecoveryError, requireRecoveryUser, revokeRecoveryPushBindings } f
 import { authorizeNewSession, lockLiveSession, SessionRevokedError } from "../lib/session-security";
 import { sessionCredentialEpoch } from "../lib/session-policy";
 import { getProfile, maskPhone } from "../lib/auth-store";
+import { loginWithLegacyPassword } from "../lib/legacy-plus-claim";
 import { completeOfflineRecoveryRevocation } from "../lib/offline-recovery-revocation";
 
 const pool = nullablePool!;
@@ -278,6 +279,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   } catch {
     valid = false; // malformed legacy hash — treat as invalid, not a crash
   }
+  if (!valid) valid = await loginWithLegacyPassword(user.id, password); // migrated Clips Plus account, old password
   if (!valid) {
     res.status(401).json({ error: "الاسم أو كلمة السر غير صحيحة — Nom ou mot de passe incorrect" });
     return;
