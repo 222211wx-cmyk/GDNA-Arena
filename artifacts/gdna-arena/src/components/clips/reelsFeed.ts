@@ -89,7 +89,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
   const topbar = el("div", "reels-topbar");
   const topLeft = el("div", "reels-topbar-left");
   const title = el("h1", "reels-title");
-  title.textContent = "Reels";
+  title.textContent = "Clips";
   const menuBtn = iconButton("Menu", reelsIcons.hamburger());
   topLeft.append(menuBtn, title);
   const topRight = el("div", "reels-topbar-right");

@@ -101,7 +101,7 @@ describe("critical Clips navigation", () => {
     expect(document.querySelector('.reels-bottomnav [data-nav="publish"]')).toBeNull();
     expect(document.querySelector('[data-nav="inbox"]')).toBeNull();
     expect(document.querySelector('[data-nav="profile"]')?.getAttribute("href")).toBe("/profil");
-    expect(document.querySelector(".reels-title")?.textContent).toBe("Reels");
+    expect(document.querySelector(".reels-title")?.textContent).toBe("Clips");
   });
 
   it("honors view=grid on boot even for an empty feed", async () => {
