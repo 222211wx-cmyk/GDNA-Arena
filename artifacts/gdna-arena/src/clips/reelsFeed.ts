@@ -1400,6 +1400,8 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
 
   // ── Top-bar wiring ───────────────────────────────────────────────────────
   searchBtn.addEventListener("click", openSearch);
+  // Hamburger opens the Tools panel (same panel as the horizontal swipe), so tools are reachable without a gesture.
+  menuBtn.addEventListener("click", event => { event.stopPropagation(); setTools(shell.dataset.tools !== "open"); });
   // "…" always opens the Settings panel, independent of the active slide.
   moreBtn.addEventListener("click", event => { event.stopPropagation(); openSettingsPanel(); });
 
