@@ -21,7 +21,10 @@ import { dbConfigured, migrate, getDefaultUserId, feed as dbFeed, clipById, upse
 // One build id per deployment: injected in the HTML and in asset URLs (?v=) so a new deploy is never mixed with an old cache.
 const BUILD_ID = (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.RAILWAY_DEPLOYMENT_ID || String(Date.now())).slice(0, 12);
 // Public CDN base for R2 (r2.dev or a custom domain). Objects are immutable, so browsers/CDN cache them for a year.
-const CDN = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+const rawCdn = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+// R2_PUBLIC_URL must be a full https URL; anything else (e.g. just a bucket name) made every media URL relative and broke avatars, covers and videos. Ignore it and use signed R2 URLs instead.
+const CDN = /^https?:\/\/[^/\s]+/i.test(rawCdn) ? rawCdn : '';
+if (rawCdn && !CDN) console.warn(`[r2] R2_PUBLIC_URL "${rawCdn}" is not an http(s) URL: ignored, serving signed R2 URLs. Set it to e.g. https://pub-xxxx.r2.dev`);
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const POSTER_EXT = 'jpg';
 
