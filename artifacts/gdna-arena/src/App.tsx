@@ -42,6 +42,7 @@ import EliteProfilePage from "@/pages/elite-profile";
 import PulsePage from "@/pages/pulse";
 import ClipsPage from "@/pages/clips";
 import ClipsPlusPage from "@/pages/clips-plus";
+import ClipsPlusSharePage from "@/pages/clips-plus-share";
 import ClipsPlusButton from "@/components/clips/ClipsPlusButton";
 import CitizensPage from "@/pages/citizens";
 import CitizenPage from "@/pages/citizen";
@@ -210,6 +211,7 @@ function PageWrapper() {
           <Route path="/clips" component={ClipsPage} />
           <Route path="/clip" component={ClipsPage} />
           <Route path="/clips/plus" component={ClipsPlusPage} />
+          <Route path="/c/:id" component={ClipsPlusSharePage} />
           <Route path="/citizens" component={CitizenDiscoverPage} />
           <Route path="/citizens/ranks" component={CitizensPage} />
           <Route path="/u/:username" component={CitizenProfilePage} />

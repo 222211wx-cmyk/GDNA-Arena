@@ -631,19 +631,20 @@ const render = (extra = {}) => template.replace(/\{\{(\w+)\}\}/g, (_, k) => attr
 const indexHtml = render();
 const noStore = (res) => res.set('Cache-Control', 'no-store').set('X-Build-Id', BUILD_ID);
 const sendIndex = (req, res) => noStore(res).type('html').send(indexHtml);
-// Shared clip link: same app, with the clip's title in the link preview.
-app.get('/c/:id', async (req, res) => {
-  const id = req.params.id; let title = '';
-  if (dbConfigured && clipId(id)) { const m = await clipById(id).catch(() => null); title = (m?.description || m?.title || '').split('\n')[0].slice(0, 90); }
-  noStore(res).type('html').send(render({ OG_TITLE: title ? `${title} - ${BRAND_NAME}` : BRAND_NAME, PAGE_URL: `${CANONICAL_URL}/c/${id}` }));
-});
 // Shell: served at /api/clips-plus/app/ (kept under /api so the platform router forwards it). The page is opened inside /clips/plus.
 const BASE = '/api/clips-plus';
-const shim = `<script>(function(){var B='${BASE}',P=/^\\/(api|vendor)\\//;try{history.replaceState(history.state,'','/arena-clips'+location.search)}catch(e){}
+const shim = `<script>(function(){var B='${BASE}',P=/^\\/(api|vendor)\\//;try{history.replaceState(history.state,'','__TARGET__'+location.search)}catch(e){}
 var f=window.fetch;window.fetch=function(u,o){if(typeof u==='string'&&P.test(u))u=B+u;return f.call(this,u,o)};
 var x=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){if(typeof u==='string'&&P.test(u))arguments[1]=B+u;return x.apply(this,arguments)};})();</script>`;
-const shell = (html) => html.replace(/(src|href)="\/(?!\/)/g, `$1="${BASE}/app/`).replace('<head>', `<head>${shim}`);
+const shell = (html, target = '/arena-clips') => html.replace(/(src|href)="\/(?!\/)/g, `$1="${BASE}/app/`).replace('<head>', `<head>${shim.replace('__TARGET__', target)}`);
 const shellHtml = shell(indexHtml);
+// Shared clip link (/c/:id on the main site opens this): same app, with the clip's title in the link preview.
+app.get('/c/:id', async (req, res) => {
+  const id = req.params.id; let title = '';
+  if (!clipId(id)) return res.sendStatus(404);
+  if (dbConfigured) { const m = await clipById(id).catch(() => null); title = (m?.description || m?.title || '').split('\n')[0].slice(0, 90); }
+  noStore(res).type('html').send(shell(render({ OG_TITLE: title ? `${title} - ${BRAND_NAME}` : BRAND_NAME, PAGE_URL: `${CANONICAL_URL}/c/${id}` }), `/c/${encodeURIComponent(id)}`));
+});
 app.get(['/app', '/app/'], (req, res) => noStore(res).type('html').send(shellHtml));
 app.use('/app', express.static(path.join(__dirname, 'public'), { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 
