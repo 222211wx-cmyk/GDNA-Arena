@@ -21,7 +21,7 @@ import {
   type NotificationItem,
 } from "./clipsApi";
 import { mountVideoActions, type VideoActionState } from "./VideoActions";
-import { getInstallLang, installText, requestSectionInstall } from "../../lib/section-install";
+import { mountInboxBadge } from "./inboxBadge";
 
 const BASE = import.meta.env.BASE_URL;
 const PAGE_SIZE = 5;
@@ -79,7 +79,6 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
 
   // ── Shell ────────────────────────────────────────────────────────────
   const shell = el("div", "clips-shell", {
-    "data-tools": "closed",
     "data-testid": "clips-shell",
     "data-clip-fullscreen-shell": "",
   });
@@ -90,7 +89,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   const topLeft = el("div", "clips-topbar-left");
   const title = el("h1", "clips-title");
   title.textContent = "Clips";
-  const menuBtn = iconButton("Menu", clipsIcons.hamburger());
+  const menuBtn = iconButton("Menu", clipsIcons.hamburger(), "clips-icon-btn clips-badge-host");
   topLeft.append(menuBtn, title);
   const topRight = el("div", "clips-topbar-right");
   const searchBtn = iconButton("Rechercher", clipsIcons.search());
@@ -102,13 +101,10 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   // Feed track
   const track = el("div", "clips-track", { "data-testid": "clips-track", tabindex: "0", "aria-label": "Fil des Clips" });
 
-  // Tools panel (horizontal-swipe editing tools)
-  const toolsPanel = el("div", "clips-tools-panel", { role: "dialog", "aria-label": "Outils d'édition", "aria-modal": "false" });
-
   // Bottom navigation
   const bottomnav = el("nav", "clips-bottomnav", { "aria-label": "Navigation principale" });
 
-  shell.append(topbar, track, toolsPanel, bottomnav);
+  shell.append(topbar, track, bottomnav);
   root.replaceChildren(shell);
 
   // ── State ──────────────────────────────────────────────────────────────
@@ -126,20 +122,21 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   // playback choice. This keeps a late pagination response from overriding it.
   let playbackIntentVersion = 0;
   let unreadCount = 0;
-  let gridToggleBtn: HTMLButtonElement;
 
   // ── Bottom nav rendering ───────────────────────────────────────────────
-  let bellItem: HTMLButtonElement;
+  // The unread-notifications badge lives on the header menu button; the
+  // bottom bar carries the Inbox (messages) badge instead.
+  let bellItem: HTMLButtonElement = menuBtn;
   let bellBadge: HTMLElement | null = null;
+  let disposeInbox: (() => void) | undefined;
   function renderBottomNav() {
+    disposeInbox?.();
     const built = buildTabbar("clips", {
-      onNotif: () => openNotifications(),
+      onSearch: () => openSearch(),
       avatarUrl: identity.status === "authenticated" ? identity.avatarUrl : null,
     });
     bottomnav.replaceChildren(...built.nav.children);
-    bellItem = built.notif;
-    bellBadge = null;
-    applyUnreadBadge();
+    if (identity.status === "authenticated") disposeInbox = mountInboxBadge(built.inbox);
   }
 
   function applyUnreadBadge() {
@@ -154,12 +151,11 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     } else if (bellBadge) {
       bellBadge.remove();
       bellBadge = null;
-      bellItem.setAttribute("aria-label", "Notifications");
+      bellItem.setAttribute("aria-label", "Menu");
     }
   }
 
   renderBottomNav();
-  buildToolsPanel();
 
   // ── Feed slides ─────────────────────────────────────────────────────────
   type SlideHandle = {
@@ -222,11 +218,6 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     clipById.set(clip.id, clip);
     const slide = el("div", "clips-slide", { "data-clip-id": String(clip.id), "data-testid": "clips-slide" });
     slide.tabIndex = -1;
-    const closeViewer = iconButton("Fermer le lecteur et afficher la grille", clipsIcons.close(), "clips-icon-btn clips-viewer-close");
-    closeViewer.textContent = "Retour";
-    closeViewer.setAttribute("aria-label", "Retour");
-    closeViewer.addEventListener("click", () => toggleGrid(true));
-    slide.append(closeViewer);
 
     // Background from the clip's own poster (never unrelated imagery).
     if (clip.thumb) {
@@ -803,8 +794,6 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   let gridView: HTMLElement | null = null;
   let gridScrollTop = 0;
   let gridController: AbortController | null = null;
-  let gridPage = 0;
-  const gridCursors: (number | null)[] = [null];
   let gridClips: FeedClip[] = [];
   function toggleGrid(open?: boolean) {
     playbackIntentVersion++;
@@ -821,8 +810,6 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
       gridView = null;
       if (slides.length === 0) void loadPage();
     }
-    gridToggleBtn.innerHTML = clipsIcons.grid(gridOpen);
-    gridToggleBtn.setAttribute("aria-pressed", String(gridOpen));
     const url = new URL(window.location.href);
     if (gridOpen) url.searchParams.set("view", "grid");
     else url.searchParams.delete("view");
@@ -841,10 +828,10 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     view.append(status);
     shell.append(view);
     try {
-    const page = await fetchFeed({ before: gridCursors[gridPage], limit: 6, q: searchQuery }, controller.signal);
+    const page = await fetchFeed({ before: null, limit: 6, q: searchQuery }, controller.signal);
     if (controller.signal.aborted || destroyed || !gridOpen) return;
     if (page.degraded) throw new Error("Feed temporarily unavailable");
-    gridClips = page.clips.slice(0, 6);
+    gridClips = page.clips.slice();
     view.replaceChildren();
     const grid = el("div", "clips-grid");
     if (gridClips.length === 0) {
@@ -852,7 +839,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
       empty.textContent = "Aucun Clip à afficher.";
       view.append(empty);
     } else {
-      for (const clip of gridClips) {
+      const addCell = (clip: FeedClip) => {
         const item = el("div", "clips-grid-item", { "data-clip-id": String(clip.id) });
         const cell = el("button", "clips-grid-cell", { type: "button", "aria-label": clip.title || clip.author.username });
         if (clip.thumb) {
@@ -899,26 +886,25 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
             item.append(remove);
           }
         }).catch(() => {});
-      }
+      };
+      for (const clip of gridClips) addCell(clip);
       view.append(grid);
+      // Normal vertical scrolling: the next batch is appended when the end is near.
+      let more: number | null = page.hasMore && page.nextBefore != null ? page.nextBefore : null;
+      let loadingMore = false;
+      const loadMore = () => {
+        if (more == null || loadingMore || view.scrollTop + view.clientHeight < view.scrollHeight - 240) return;
+        loadingMore = true;
+        void fetchFeed({ before: more, limit: 6, q: searchQuery }, controller.signal).then(next => {
+          if (controller.signal.aborted || destroyed || !gridOpen || next.degraded) return;
+          more = next.hasMore && next.nextBefore != null ? next.nextBefore : null;
+          gridClips.push(...next.clips);
+          for (const clip of next.clips) addCell(clip);
+        }).catch(() => {}).finally(() => { loadingMore = false; requestAnimationFrame(loadMore); });
+      };
+      view.addEventListener("scroll", loadMore, { passive: true });
+      requestAnimationFrame(loadMore);
     }
-    const nav = el("nav", "clips-grid-pagination", { "aria-label": "Pagination" });
-    const previous = el("button", "clips-btn", { type: "button" });
-    previous.textContent = "Précédent";
-    previous.disabled = gridPage === 0;
-    previous.onclick = () => { gridPage--; void buildGrid(); };
-    const label = el("span", "clips-muted", { role: "status" });
-    label.textContent = `Page ${gridPage + 1}`;
-    const next = el("button", "clips-btn", { type: "button" });
-    next.textContent = "Suivant";
-    next.disabled = !page.hasMore || page.nextBefore == null;
-    next.onclick = () => {
-      gridCursors[gridPage + 1] = page.nextBefore;
-      gridPage++;
-      void buildGrid();
-    };
-    nav.append(previous, label, next);
-    view.append(nav);
     } catch {
       if (controller.signal.aborted || destroyed || !gridOpen) return;
       status.textContent = "Impossible de charger la grille.";
@@ -1107,136 +1093,6 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     if (!gridOpen) slides.find(s => s.id === activeSlideId)?.activate();
   }
 
-  // ── Editing tools panel (opened via horizontal swipe or the tools button) ─
-  function buildToolsPanel() {
-    const close = iconButton("Fermer les outils", clipsIcons.close(), "clips-icon-btn clips-tools-close");
-    close.style.color = "";
-    const heading = el("h2", "clips-tools-title"); heading.textContent = "Outils";
-    const hint = el("p", "clips-tools-hint"); hint.textContent = "Glissez horizontalement pour ouvrir ou fermer les outils.";
-    toolsPanel.append(close, heading, hint);
-
-    const makeTool = (label: string, onClick: () => void) => {
-      const btn = el("button", "clips-tool-item", { type: "button" });
-      btn.textContent = label;
-      btn.addEventListener("click", onClick);
-      return btn;
-    };
-    // Grid toggle also available here.
-    gridToggleBtn = makeTool("Grille (3 colonnes)", () => { setTools(false); toggleGrid(); }) as HTMLButtonElement;
-    gridToggleBtn.setAttribute("aria-pressed", "false");
-    const fsTool = makeTool("Plein écran du Clip actif", () => {
-      const active = slides.find(s => s.id === activeSlideId);
-      if (active) toggleFullscreen();
-      setTools(false);
-    });
-    const uploadTool = makeTool("Publier un nouveau clip", () => { setTools(false); options.onOpenComposer(); });
-    const friendsTool = makeTool("Amis", () => { window.location.assign(`${BASE}friends`); });
-    const shopTool = makeTool("Boutique", () => { window.location.assign(`${BASE}shop`); });
-    const notificationsTool = makeTool("Notifications", () => { setTools(false); openNotifications(); });
-    const editTool = makeTool("Modifier le titre (propriétaire)", () => {
-      setTools(false);
-      const active = slides.find(s => s.id === activeSlideId);
-      const editBtn = active?.element.querySelector<HTMLButtonElement>('[aria-label="Edit title"]');
-      if (editBtn) editBtn.click();
-      else {
-        const status = active?.element.querySelector<HTMLElement>(".action-status");
-        if (status) status.textContent = "Seul le propriétaire peut modifier le titre.";
-      }
-    });
-    const installTool = makeTool(installText(getInstallLang(), "clipsButton"), () => {
-      void requestSectionInstall("clips").then(message => {
-        const help = el("div", "clips-install-help", { role: "status" });
-        help.textContent = message;
-        const closeHelp = iconButton(installText(getInstallLang(), "dismiss"), "×");
-        closeHelp.addEventListener("click", () => help.remove());
-        help.append(closeHelp);
-        shell.querySelector(".clips-install-help")?.remove();
-        shell.append(help);
-      });
-    });
-    installTool.dataset.testid = "install-clips";
-    toolsPanel.append(gridToggleBtn, fsTool, uploadTool, friendsTool, shopTool, notificationsTool, editTool, installTool);
-    close.addEventListener("click", () => setTools(false));
-    toolsPanel.addEventListener("keydown", event => { if (event.key === "Escape") setTools(false); });
-  }
-  function setTools(open: boolean) {
-    shell.dataset.tools = open ? "open" : "closed";
-    if (open) toolsPanel.querySelector<HTMLElement>("button")?.focus();
-  }
-
-  // ── Directional horizontal gesture lock (does not steal video gestures) ──
-  // The SAME handler is attached to both the feed track and the tools panel so a
-  // swipe-right that STARTS on the open panel can still close it (the panel is a
-  // sibling of the track, so track-only listeners never see panel-origin swipes).
-  let touchStartX = 0, touchStartY = 0;
-  let gestureLock: "none" | "horizontal" | "vertical" | "ignored" = "none";
-  // True while the active gesture began inside the tools panel: from there we
-  // only act on horizontal swipes (close), never drive vertical feed navigation,
-  // and we leave the panel's own vertical scroll untouched.
-  let gestureFromPanel = false;
-
-  // Text editing inside the panel (e.g. the owner title editor) must never be
-  // treated as a swipe gesture.
-  const isInteractiveTarget = (target: EventTarget | null) => {
-    const targetElement = target as HTMLElement | null;
-    return !!targetElement?.closest(
-      "input, textarea, select, button, a, [contenteditable='true'], .clip-comments, .clips-tools-panel",
-    );
-  };
-
-  const onTouchStart = (event: TouchEvent, fromPanel: boolean) => {
-    if (event.touches.length !== 1) return;
-    const targetElement = event.target as HTMLElement | null;
-    const panelControl = fromPanel &&
-      Boolean(targetElement?.closest("input, textarea, select, button, a, [contenteditable='true']"));
-    if (panelControl || !fromPanel && isInteractiveTarget(event.target)) {
-      gestureLock = "ignored";
-      return;
-    }
-    touchStartX = event.touches[0].clientX;
-    touchStartY = event.touches[0].clientY;
-    gestureLock = "none";
-    gestureFromPanel = fromPanel;
-  };
-  const onTouchMove = (event: TouchEvent) => {
-    if (event.touches.length !== 1) return;
-    const dx = event.touches[0].clientX - touchStartX;
-    const dy = event.touches[0].clientY - touchStartY;
-    if (gestureLock === "none" && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) {
-      // Lock direction after sufficient movement. Vertical stays with scroll-snap
-      // (track) or the panel's own scroll (panel).
-      gestureLock = Math.abs(dx) > Math.abs(dy) * 1.3 ? "horizontal" : "vertical";
-    }
-  };
-  const onTouchEnd = (event: TouchEvent) => {
-    if (gestureLock === "vertical" && !gestureFromPanel) {
-      const dy = (event.changedTouches[0]?.clientY ?? touchStartY) - touchStartY;
-      if (dy > 72) toggleGrid(true);
-      gestureLock = "none";
-      return;
-    }
-    if (gestureLock !== "horizontal") { gestureLock = "none"; return; }
-    const dx = (event.changedTouches[0]?.clientX ?? touchStartX) - touchStartX;
-    if (gestureFromPanel) {
-      // From within the panel, only a rightward swipe (close) is meaningful.
-      if (dx > 40 && shell.dataset.tools === "open") setTools(false);
-    } else if (dx < -40) {
-      setTools(true);                   // swipe left → open tools
-    } else if (dx > 40) {               // swipe right → close tools/overlays
-      if (shell.dataset.tools === "open") setTools(false);
-      else if (gridOpen) toggleGrid(false);
-    }
-    gestureLock = "none";
-    gestureFromPanel = false;
-  };
-
-  track.addEventListener("touchstart", e => onTouchStart(e, false), { passive: true });
-  track.addEventListener("touchmove", onTouchMove, { passive: true });
-  track.addEventListener("touchend", onTouchEnd, { passive: true });
-  toolsPanel.addEventListener("touchstart", e => onTouchStart(e, true), { passive: true });
-  toolsPanel.addEventListener("touchmove", onTouchMove, { passive: true });
-  toolsPanel.addEventListener("touchend", onTouchEnd, { passive: true });
-
   // Desktop: wheel + keyboard vertical navigation.
   let wheelLock = false;
   track.addEventListener("wheel", event => {
@@ -1274,7 +1130,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
 
   // ── Top-bar wiring ───────────────────────────────────────────────────────
   searchBtn.addEventListener("click", openSearch);
-  menuBtn.addEventListener("click", () => setTools(true));
+  menuBtn.addEventListener("click", () => openNotifications());
 
 
   // Pause active media when the tab is hidden; resume the active slide when visible.
