@@ -8,6 +8,7 @@ import { isMessagesEntryPath, MESSAGES_ENTRY_PATH, messagesReturnPath } from "@/
 
 import { AuthProvider } from "@/contexts/AuthContext";
 import { LangProvider } from "@/contexts/LangContext";
+import { AuthModalProvider } from "@/components/auth/AuthModal";
 import { LegalProvider } from "@/contexts/LegalContext";
 import { GlobalCallBoundary } from "@/contexts/GlobalCallBoundary";
 import { ConnectivityProvider } from "@/contexts/ConnectivityContext";
@@ -17,7 +18,7 @@ import AgeGate from "@/components/legal/AgeGate";
 import GeoBlock from "@/components/legal/GeoBlock";
 import { Navbar } from "@/components/layout/navbar";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
-import Home from "@/pages/home";
+import Gate from "@/pages/gate";
 import Login from "@/pages/login";
 import RecoverAccount from "@/pages/recover-account";
 import RecoveryPhone from "@/pages/recovery-phone";
@@ -40,6 +41,9 @@ import ElitePage from "@/pages/elite";
 import EliteProfilePage from "@/pages/elite-profile";
 import PulsePage from "@/pages/pulse";
 import ClipsPage from "@/pages/clips";
+import ClipsPlusPage from "@/pages/clips-plus";
+import ClipsPlusSharePage from "@/pages/clips-plus-share";
+import ClipsPlusButton from "@/components/clips/ClipsPlusButton";
 import CitizensPage from "@/pages/citizens";
 import CitizenPage from "@/pages/citizen";
 import CitizenDiscoverPage from "@/pages/citizen-discover";
@@ -167,7 +171,7 @@ function PageWrapper() {
     <main key={location} className="flex-1 page-transition">
       <ErrorBoundary key={location}>
         <Switch>
-          <Route path="/" component={Home} />
+          <Route path="/" component={Gate} />
           <Route path="/login"><Login /></Route>
           <Route path="/recover-account" component={RecoverAccount} />
           <Route path="/recovery-phone" component={RecoveryPhone} />
@@ -206,6 +210,8 @@ function PageWrapper() {
           <Route path="/pulse" component={PulsePage} />
           <Route path="/clips" component={ClipsPage} />
           <Route path="/clip" component={ClipsPage} />
+          <Route path="/clips/plus" component={ClipsPlusPage} />
+          <Route path="/c/:id" component={ClipsPlusSharePage} />
           <Route path="/citizens" component={CitizenDiscoverPage} />
           <Route path="/citizens/ranks" component={CitizensPage} />
           <Route path="/u/:username" component={CitizenProfilePage} />
@@ -256,6 +262,7 @@ function PageWrapper() {
           <Route path="/admin/clips/thumbnails" component={AdminClipThumbnailsPage} />
           <Route component={NotFound} />
         </Switch>
+        <ClipsPlusButton />
       </ErrorBoundary>
     </main>
   );
@@ -271,7 +278,7 @@ function Router() {
       <ArenaDocumentTitle />
       <div className="sticky top-0 z-50">
       <BackButton />
-      {!isChoiceEntry && !isMessagesEntry && <Navbar />}
+      {!isMessagesEntry && <Navbar />}
       {isMessagesEntry && (
         <header className="border-b border-border bg-background">
           <div className="mx-auto flex max-w-6xl justify-end px-3 py-2">
@@ -303,12 +310,14 @@ function App() {
             <ConnectivityBanner />
             <LegalProvider>
               <AuthProvider>
+                <AuthModalProvider>
                 <GlobalCallBoundary>
                   <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
                     <Router />
                   </WouterRouter>
                   <Toaster />
                 </GlobalCallBoundary>
+                </AuthModalProvider>
               </AuthProvider>
             </LegalProvider>
           </ConnectivityProvider>
