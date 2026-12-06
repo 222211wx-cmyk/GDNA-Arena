@@ -1,4 +1,4 @@
-// Typed access to the reels-data-contract endpoints. Every call is same-origin
+// Typed access to the clips-data-contract endpoints. Every call is same-origin
 // under BASE and sends credentials so the session cookie scopes engagement,
 // saves, shares, follows, and notifications to the signed-in citizen.
 
@@ -85,7 +85,7 @@ async function sendJson<T>(path: string, method: string, body?: unknown): Promis
   return data as T;
 }
 
-/** Fetch a page of the reels feed, newest first. `before` paginates; `q` searches. */
+/** Fetch a page of the clips feed, newest first. `before` paginates; `q` searches. */
 export async function fetchFeed(
   opts: { before?: number | null; limit?: number; q?: string },
   signal?: AbortSignal,

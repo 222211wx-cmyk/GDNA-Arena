@@ -4,7 +4,7 @@ import ClipsPage from "./clips";
 
 // ClipsPage is a redirect shim: when the SPA router lands on /clips or /clip, it
 // forces a full navigation to the isolated (React-free) clip boot so the heavy
-// app bundle is never pulled into the Reels experience. It renders no feed,
+// app bundle is never pulled into the Clips experience. It renders no feed,
 // no <video>, and no upload form of its own.
 describe("Clips SPA redirect shim", () => {
   let assign: ReturnType<typeof vi.fn>;
@@ -31,7 +31,7 @@ describe("Clips SPA redirect shim", () => {
   it("shows only a transient opening notice — never an inline feed or player", () => {
     const { container } = render(<ClipsPage />);
     expect(screen.getByText("جارٍ فتح الكليبز…")).toBeTruthy();
-    // The shim must not render its own media or upload surface; the real Reels
+    // The shim must not render its own media or upload surface; the real Clips
     // feed lives in the isolated clip-entry boot.
     expect(container.querySelector("video")).toBeNull();
     expect(container.querySelector("audio")).toBeNull();

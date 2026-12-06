@@ -12,6 +12,8 @@ export type VideoActionState = {
   liked: boolean;
   likeCount: number;
   commentCount: number;
+  /** Persisted view count (from the feed row). */
+  views?: number;
   /** Persisted bookmark state (from engagement/by-code/feed). */
   saved?: boolean;
   saveCount?: number;
@@ -582,6 +584,7 @@ export async function mountVideoActions(options: MountOptions): Promise<VideoAct
   menu.append(fullscreen);
 
   // Edit title (menu) — owner only
+  let trashButton: HTMLButtonElement | null = null;
   if (current.isOwner) {
     const edit = menuItem("Edit title", icons.edit());
     edit.addEventListener("click", () => {
@@ -625,12 +628,15 @@ export async function mountVideoActions(options: MountOptions): Promise<VideoAct
     // flag and a resolved authenticated identity. Usernames are display data and
     // are never used as authorization evidence.
     if (!options.saveDisabled && options.accountId !== null && options.accountId !== undefined) {
-      const remove = menuItem("Delete clip", icons.more());
+      const remove = menuItem("Delete clip", icons.trash());
       remove.classList.add("clip-menu-item-destructive");
-      remove.addEventListener("click", async () => {
+      const trash = railButton("Delete clip", icons.trash());
+      trash.classList.add("clip-rail-trash");
+      const deleteClip = async () => {
         closeMenu();
         if (!window.confirm("Delete this published clip permanently?")) return;
         remove.disabled = true;
+        trash.disabled = true;
         try {
           await apiJson(`/clips/${current.id}`, { method: "DELETE" });
           options.media.pause();
@@ -641,13 +647,37 @@ export async function mountVideoActions(options: MountOptions): Promise<VideoAct
         } catch (error) {
           showMessage(status, error instanceof Error ? error.message : "Could not delete the clip", true);
           remove.disabled = false;
+          trash.disabled = false;
         }
-      });
+      };
+      remove.addEventListener("click", deleteClip);
+      trash.addEventListener("click", deleteClip);
+      trashButton = trash;
       menu.append(remove);
     }
   }
 
-  // Rail order: heart, comment, share, bookmark/save, three-dots.
-  rail.append(heart, commentButton, share, bookmark, menuWrap);
+  // Views: counted once per page load on first playback (the server dedupes per viewer);
+  // tapping the button reports the current count.
+  const viewsButton = railButton("Vues", icons.eye());
+  let viewCount = Number(current.views ?? 0);
+  setCount(viewsButton, viewCount);
+  const countView = async () => {
+    try {
+      const data = await apiJson(`/clips/${current.id}/view`, { method: "POST" });
+      if (Number.isFinite(Number(data?.views))) { viewCount = Number(data.views); current.views = viewCount; setCount(viewsButton, viewCount); }
+    } catch { /* a failed count never blocks playback */ }
+  };
+  let viewSent = false;
+  const onFirstPlay = () => { if (viewSent) return; viewSent = true; void countView(); };
+  options.media.addEventListener("playing", onFirstPlay, { once: true });
+  viewsButton.addEventListener("click", () => {
+    showMessage(status, `${formatCount(viewCount)} vues`);
+  });
+
+  // Rail order: heart, comment, share, bookmark/save, views, trash (owner), three-dots.
+  rail.append(heart, commentButton, share, bookmark, viewsButton);
+  if (trashButton) rail.append(trashButton);
+  rail.append(menuWrap);
   return noopHandle;
 }

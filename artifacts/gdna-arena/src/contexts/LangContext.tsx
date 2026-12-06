@@ -140,7 +140,7 @@ export const T: Record<string, Record<string, string>> = {
     empire_arch_title: "Platform Architecture", empire_arch_sub: "Six integrated pillars forming the Arena Qaisypro digital infrastructure.",
     empire_arch_gaming: "Gaming Arena", empire_arch_voting: "GlobalStar Voting", empire_arch_ai: "AI Intelligence", empire_arch_social: "Social Hub", empire_arch_security: "Security Layer", empire_arch_compliance: "Legal Compliance",
     empire_charter_title: "Digital Rights Charter", empire_charter_sub: "Fundamental rights of every Arena Qaisypro citizen",
-    empire_right_1: "The right to vote freely across all GlobalStar domains without manipulation.",
+    empire_right_1: "The right to vote fclipy across all GlobalStar domains without manipulation.",
     empire_right_2: "The right to data privacy — your information is never sold to third parties.",
     empire_right_3: "The right to fair AI moderation — all decisions are transparent and auditable.",
     empire_right_4: "The right to access the platform in your own language.",

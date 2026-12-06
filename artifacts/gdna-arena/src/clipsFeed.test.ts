@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mountReels, type ReelsController } from "./reelsFeed";
+import { mountClips, type ClipsController } from "./clipsFeed";
 
 // Minimal touch-event shim: jsdom has no TouchEvent, and the gesture handler
 // only reads event.touches[i].clientX/Y and event.changedTouches[i].clientX/Y.
@@ -20,7 +20,7 @@ function swipe(target: EventTarget, fromX: number, toX: number, y = 300) {
   target.dispatchEvent(touch("touchend", toX, y));
 }
 
-let controller: ReelsController;
+let controller: ClipsController;
 
 beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
@@ -47,30 +47,30 @@ describe("critical Clips navigation", () => {
         hasMore: !second, nextBefore: second ? null : 95,
       });
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    await vi.waitFor(() => expect(document.querySelectorAll(".reels-grid-cell")).toHaveLength(6));
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    await vi.waitFor(() => expect(document.querySelectorAll(".clips-grid-cell")).toHaveLength(6));
     expect(document.querySelector("video")).toBeNull();
-    expect(document.querySelector(".reels-grid img")?.getAttribute("loading")).toBe("lazy");
+    expect(document.querySelector(".clips-grid img")?.getAttribute("loading")).toBe("lazy");
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/clips/feed"))).toHaveLength(1);
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("limit=6"))).toBe(true);
-    const buttons = () => document.querySelectorAll<HTMLButtonElement>(".reels-grid-pagination button");
+    const buttons = () => document.querySelectorAll<HTMLButtonElement>(".clips-grid-pagination button");
     expect(buttons()[0].disabled).toBe(true);
     buttons()[1].click();
-    await vi.waitFor(() => expect(document.querySelectorAll(".reels-grid-cell")).toHaveLength(2));
+    await vi.waitFor(() => expect(document.querySelectorAll(".clips-grid-cell")).toHaveLength(2));
     expect(buttons()[1].disabled).toBe(true);
     expect(document.querySelector("video")).toBeNull();
     buttons()[0].click();
-    await vi.waitFor(() => expect(document.querySelectorAll(".reels-grid-cell")).toHaveLength(6));
+    await vi.waitFor(() => expect(document.querySelectorAll(".clips-grid-cell")).toHaveLength(6));
   });
 
-  it("lets a failed grid request retry without starting the reel feed", async () => {
+  it("lets a failed grid request retry without starting the clip feed", async () => {
     window.history.replaceState(null, "", "/clips?view=grid");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 503 })));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="reels-grid"]')?.textContent).toContain("Réessayer"));
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="clips-grid"]')?.textContent).toContain("Réessayer"));
     vi.mocked(fetch).mockImplementation(async () => Response.json({ clips: [], hasMore: false }));
-    document.querySelector<HTMLButtonElement>('[data-testid="reels-grid"] button')!.click();
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="reels-grid"]')?.textContent).toContain("Aucun Clip"));
+    document.querySelector<HTMLButtonElement>('[data-testid="clips-grid"] button')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="clips-grid"]')?.textContent).toContain("Aucun Clip"));
     expect(document.querySelector("video")).toBeNull();
   });
 
@@ -80,15 +80,15 @@ describe("critical Clips navigation", () => {
       if (url.includes("/auth/me")) return Response.json({}, { status: 401 });
       return Response.json({}, { status: 503 });
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="reels-state-error"] button')).not.toBeNull());
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="clips-state-error"] button')).not.toBeNull());
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("limit=5"))).toBe(true);
     vi.mocked(fetch).mockResolvedValue(Response.json({ clips: [], hasMore: false }));
-    document.querySelector<HTMLButtonElement>('[data-testid="reels-state-error"] button')!.click();
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="reels-state-empty"]')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('[data-testid="clips-state-error"] button')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="clips-state-empty"]')).not.toBeNull());
   });
   it("does not request private inbox counts for anonymous viewers", async () => {
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     await vi.waitFor(() => expect(document.querySelector('[data-nav="profile"]')?.getAttribute("href")).toBe("/login"));
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/messages/unread-count"))).toBe(false);
   });
@@ -99,24 +99,24 @@ describe("critical Clips navigation", () => {
       if (url.includes("/messages/unread-count")) return Response.json({ count: 3 });
       return Response.json({ clips: [], notifications: [], unreadCount: 0, hasMore: false });
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     await vi.waitFor(() => expect(document.querySelector('[data-nav="inbox"]')?.getAttribute("aria-label")).toBe("Inbox, 3 unread messages"));
   });
 
   it("keeps Home, Clips, Search, Inbox, Profile in the persistent bottom nav", () => {
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    const labels = [...document.querySelectorAll(".reels-bottomnav .reels-nav-item > span:last-child")]
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    const labels = [...document.querySelectorAll(".clips-bottomnav .clips-nav-item > span:last-child")]
       .map(node => node.textContent);
     expect(labels).toEqual(["Accueil", "Clips", "Recherche", "Inbox", "Profil"]);
     expect(document.querySelector('[data-nav="inbox"]')?.getAttribute("href")).toBe("/messages");
-    expect(document.querySelector(".reels-topbar-left .reels-icon-btn")).not.toBeNull();
-    expect(document.querySelector(".reels-title")?.textContent).toBe("Arena-CLips");
+    expect(document.querySelector(".clips-topbar-left .clips-icon-btn")).not.toBeNull();
+    expect(document.querySelector(".clips-title")?.textContent).toBe("Arena-CLips");
   });
 
   it("honors view=grid on boot even for an empty feed", async () => {
     window.history.replaceState(null, "", "/clips?view=grid");
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="reels-grid"]')).not.toBeNull());
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="clips-grid"]')).not.toBeNull());
   });
 });
 
@@ -125,11 +125,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Reels tools panel — close gesture from within the panel", () => {
+describe("Clips tools panel — close gesture from within the panel", () => {
   it("closes the open tools panel on a right-swipe that STARTS on the panel", async () => {
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    const shell = document.querySelector<HTMLElement>('[data-testid="reels-shell"]')!;
-    const panel = document.querySelector<HTMLElement>(".reels-tools-panel")!;
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    const shell = document.querySelector<HTMLElement>('[data-testid="clips-shell"]')!;
+    const panel = document.querySelector<HTMLElement>(".clips-tools-panel")!;
 
     // Open the tools via the hamburger (setTools(true)).
     document.querySelector<HTMLButtonElement>('[aria-label="Menu"]')!.click();
@@ -142,9 +142,9 @@ describe("Reels tools panel — close gesture from within the panel", () => {
   });
 
   it("does not close the panel from a swipe that starts on a text input (editing preserved)", async () => {
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    const shell = document.querySelector<HTMLElement>('[data-testid="reels-shell"]')!;
-    const panel = document.querySelector<HTMLElement>(".reels-tools-panel")!;
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    const shell = document.querySelector<HTMLElement>('[data-testid="clips-shell"]')!;
+    const panel = document.querySelector<HTMLElement>(".clips-tools-panel")!;
 
     document.querySelector<HTMLButtonElement>('[aria-label="Menu"]')!.click();
     expect(shell.dataset.tools).toBe("open");
@@ -158,9 +158,9 @@ describe("Reels tools panel — close gesture from within the panel", () => {
   });
 
   it("ignores a vertical drag on the panel (no feed navigation, panel scroll preserved)", async () => {
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    const shell = document.querySelector<HTMLElement>('[data-testid="reels-shell"]')!;
-    const panel = document.querySelector<HTMLElement>(".reels-tools-panel")!;
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    const shell = document.querySelector<HTMLElement>('[data-testid="clips-shell"]')!;
+    const panel = document.querySelector<HTMLElement>(".clips-tools-panel")!;
 
     document.querySelector<HTMLButtonElement>('[aria-label="Menu"]')!.click();
     expect(shell.dataset.tools).toBe("open");
@@ -186,7 +186,7 @@ const feedClip = (id: number) => ({
   saved: false,
 });
 
-describe("Reels poster and actions lifecycle", () => {
+describe("Clips poster and actions lifecycle", () => {
   beforeEach(() => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -203,7 +203,7 @@ describe("Reels poster and actions lifecycle", () => {
         liked: false, likeCount: 0, commentCount: 0, saved: false, saveCount: 0, shareCount: 0,
       } });
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
   };
 
   it("uses one native player, loads its typed source, and starts only on a direct click", async () => {
@@ -211,7 +211,7 @@ describe("Reels poster and actions lifecycle", () => {
     feed();
     await vi.waitFor(() => expect(document.querySelector("video")).not.toBeNull());
     const video = document.querySelector("video")!;
-    const poster = document.querySelector<HTMLElement>(".reels-poster")!;
+    const poster = document.querySelector<HTMLElement>(".clips-poster")!;
     expect(video.controls).toBe(true);
     expect(video.playsInline).toBe(true);
     expect(video.autoplay).toBe(false);
@@ -223,10 +223,10 @@ describe("Reels poster and actions lifecycle", () => {
     expect(video.style.pointerEvents).toBe("auto");
     expect(video.style.zIndex).toBe("10");
     expect(poster.style.pointerEvents).toBe("none");
-    expect(document.querySelector<HTMLElement>(".reels-center")?.style.pointerEvents).toBe("none");
-    expect(document.querySelector<HTMLElement>(".reels-fs-pill")?.style.pointerEvents).toBe("auto");
+    expect(document.querySelector<HTMLElement>(".clips-center")?.style.pointerEvents).toBe("none");
+    expect(document.querySelector<HTMLElement>(".clips-fs-pill")?.style.pointerEvents).toBe("auto");
     expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
-    expect(document.querySelector(".reels-play")).toBeNull();
+    expect(document.querySelector(".clips-play")).toBeNull();
     video.dispatchEvent(new Event("loadeddata"));
     expect(poster.style.display).not.toBe("none");
     const playbackClick = new MouseEvent("click", { bubbles: true, cancelable: true });
@@ -245,7 +245,7 @@ describe("Reels poster and actions lifecycle", () => {
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(1);
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
     video.dispatchEvent(new Event("play"));
-    expect(document.querySelector(".reels-play-instruction")).toBeNull();
+    expect(document.querySelector(".clips-play-instruction")).toBeNull();
     video.dispatchEvent(new Event("pause"));
     expect(video.controls).toBe(true);
   });
@@ -254,7 +254,7 @@ describe("Reels poster and actions lifecycle", () => {
     feed();
     await vi.waitFor(() => expect(document.querySelector("video")).not.toBeNull());
     const video = document.querySelector("video")!;
-    const poster = document.querySelector<HTMLElement>(".reels-poster")!;
+    const poster = document.querySelector<HTMLElement>(".clips-poster")!;
     let paused = false;
     Object.defineProperty(video, "paused", { configurable: true, get: () => paused });
     const frames: Array<() => void> = [];
@@ -310,11 +310,11 @@ describe("Reels poster and actions lifecycle", () => {
     } }));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(document.querySelector(".clip-rail")).toBeNull();
-    expect(document.querySelector(".reels-shell")).toBeNull();
+    expect(document.querySelector(".clips-shell")).toBeNull();
   });
 });
 
-describe("Reels natural-end progression", () => {
+describe("Clips natural-end progression", () => {
   beforeEach(() => {
     Object.defineProperty(HTMLMediaElement.prototype, "play", {
       configurable: true,
@@ -340,14 +340,14 @@ describe("Reels natural-end progression", () => {
         liked: false, likeCount: 0, commentCount: 0, saved: false, saveCount: 0, shareCount: 0,
       } });
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     await vi.waitFor(() => expect(document.querySelectorAll("video")).toHaveLength(1));
     const first = document.querySelector("video") as HTMLVideoElement;
     expect(first.loop).toBe(false);
     first.dispatchEvent(new Event("error"));
-    expect(document.querySelector(".reels-media-error [type=button]")?.textContent).toBe("Réessayer");
+    expect(document.querySelector(".clips-media-error [type=button]")?.textContent).toBe("Réessayer");
     first.dispatchEvent(new Event("loadeddata"));
-    expect(document.querySelector(".reels-media-error")).toBeNull();
+    expect(document.querySelector(".clips-media-error")).toBeNull();
     first.dispatchEvent(new Event("play"));
     expect(first.controls).toBe(true);
 
@@ -385,7 +385,7 @@ describe("Reels natural-end progression", () => {
       }
       return Response.json({});
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     await vi.waitFor(() => expect(document.querySelector('[data-clip-id="2"] [aria-label="Delete clip"]')).not.toBeNull());
     document.querySelector<HTMLButtonElement>('[data-clip-id="2"] [aria-label="More actions"]')!.click();
     document.querySelector<HTMLButtonElement>('[data-clip-id="2"] [aria-label="Delete clip"]')!.click();
@@ -404,7 +404,7 @@ describe("Reels natural-end progression", () => {
         liked: false, likeCount: 0, commentCount: 0, saved: false, saveCount: 0, shareCount: 0,
       } });
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     await vi.waitFor(() => expect(document.querySelector("video")).not.toBeNull());
     document.querySelector("video")!.dispatchEvent(new Event("ended"));
     await Promise.resolve();
@@ -433,7 +433,7 @@ describe("Reels natural-end progression", () => {
         liked: false, likeCount: 0, commentCount: 0, saved: false, saveCount: 0, shareCount: 0,
       } });
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     await vi.waitFor(() => expect(document.querySelector("video")).not.toBeNull());
     const first = document.querySelector("video")!;
     first.dispatchEvent(new Event("ended"));
@@ -465,7 +465,7 @@ describe("Reels natural-end progression", () => {
         liked: false, likeCount: 0, commentCount: 0, saved: false, saveCount: 0, shareCount: 0,
       } });
     }));
-    controller = mountReels(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     await vi.waitFor(() => expect(document.querySelector("video")).not.toBeNull());
     document.querySelector("video")!.dispatchEvent(new Event("ended"));
     await vi.waitFor(() => expect(feedCalls).toBe(2));
@@ -473,7 +473,7 @@ describe("Reels natural-end progression", () => {
     releasePage();
     await vi.waitFor(() => expect(document.querySelectorAll("video")).toHaveLength(0));
 
-    expect(document.querySelector('[data-testid="reels-search"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="clips-search"]')).not.toBeNull();
     expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 });
