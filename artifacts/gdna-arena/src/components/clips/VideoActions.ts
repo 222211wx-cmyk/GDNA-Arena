@@ -416,8 +416,20 @@ export async function mountVideoActions(options: MountOptions): Promise<VideoAct
       // Sharing already succeeded for the user; a count failure is non-fatal.
     }
   };
-  share.addEventListener("click", async () => {
+  // Partage: native share when the device has it, otherwise copy the link.
+  // Never touches playback; a cancelled share records nothing.
+  share.addEventListener("click", async event => {
+    event.stopPropagation();
     try {
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({ title: current.title, url: shareUrl });
+          await recordShare();
+          return;
+        } catch (error) {
+          if ((error as DOMException)?.name === "AbortError") return;
+        }
+      }
       if (await copyLink(shareUrl)) {
         await recordShare();
         showMessage(status, "Lien copié");
@@ -425,9 +437,8 @@ export async function mountVideoActions(options: MountOptions): Promise<VideoAct
         // Fallback surface — the user must still copy manually, so do not count.
         showSelectableLink(status, shareUrl);
       }
-    } catch (error) {
-      // Cancellation (AbortError) must never record a share.
-      if ((error as DOMException)?.name !== "AbortError") showMessage(status, "Partage indisponible", true);
+    } catch {
+      showMessage(status, "Partage indisponible", true);
     }
   });
 

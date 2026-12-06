@@ -1,11 +1,11 @@
-// Persistent bottom tab bar, icons only: Accueil, Clips, Amis, Boutique,
-// Notifications (badge), Profil (avatar). Shared by the feed and /profil.
+// Persistent bottom tab bar: Accueil, Clips, Recherche, Boîte de réception
+// (unread badge), Profil (avatar). Shared by the feed and /profil.
 
 import { clipsIcons } from "./clipsIcons";
 
 const BASE = import.meta.env.BASE_URL;
 
-export type TabKey = "home" | "clips" | "friends" | "market" | "notif" | "profile";
+export type TabKey = "home" | "clips" | "search" | "inbox" | "profile";
 
 function tab(tag: "a" | "button", key: TabKey, label: string, iconHtml: string, active: boolean) {
   const node = document.createElement(tag);
@@ -15,12 +15,16 @@ function tab(tag: "a" | "button", key: TabKey, label: string, iconHtml: string, 
   node.setAttribute("aria-label", label);
   if (tag === "button") (node as HTMLButtonElement).type = "button";
   node.innerHTML = iconHtml;
+  const text = document.createElement("span");
+  text.className = "clips-nav-label";
+  text.textContent = label;
+  node.append(text);
   return node;
 }
 
 export function buildTabbar(
   active: TabKey | null,
-  opts: { onNotif: () => void; avatarUrl?: string | null },
+  opts: { onSearch: () => void; avatarUrl?: string | null },
 ) {
   const nav = document.createElement("nav");
   nav.className = "clips-bottomnav";
@@ -32,18 +36,17 @@ export function buildTabbar(
   };
   const home = link("home", "Accueil", `${BASE}`, clipsIcons.navHome(active === "home"));
   const clips = link("clips", "Clips", `${BASE}cli`, clipsIcons.navClips(active === "clips"));
-  const friends = link("friends", "Amis", `${BASE}friends`, clipsIcons.navFriends(active === "friends"));
-  const market = link("market", "Boutique", `${BASE}shop`, clipsIcons.navShop(active === "market"));
-  const notif = tab("button", "notif", "Notifications", clipsIcons.navBell(active === "notif"), active === "notif") as HTMLButtonElement;
-  notif.addEventListener("click", opts.onNotif);
+  const search = tab("button", "search", "Recherche", clipsIcons.navSearch(active === "search"), active === "search") as HTMLButtonElement;
+  search.addEventListener("click", opts.onSearch);
+  const inbox = link("inbox", "Boîte de réception", `${BASE}messages`, clipsIcons.navInbox(active === "inbox"));
   const profile = link("profile", "Profil", `${BASE}profil`, clipsIcons.navUser(active === "profile"));
   if (opts.avatarUrl) {
     const img = document.createElement("img");
     img.className = "clips-nav-avatar";
     img.alt = "";
     img.src = opts.avatarUrl;
-    profile.replaceChildren(img);
+    profile.querySelector("svg")?.replaceWith(img);
   }
-  nav.append(home, clips, friends, market, notif, profile);
-  return { nav, notif, profile };
+  nav.append(home, clips, search, inbox, profile);
+  return { nav, inbox, profile };
 }
