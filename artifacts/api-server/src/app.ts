@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import express, { type Express } from "express";
 import cors from "cors";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { pool } from "@workspace/db";
@@ -179,15 +179,52 @@ app.use("/api", requireLiveSession);
 
 // ── Rate limiting (brute-force & abuse shields) ──────────────────────────────
 // Strict shield on credential endpoints: 10 attempts / 15 min per IP.
+// A person is counted by IP + the account they are trying (e-mail, name, phone or challenge), so one citizen's typos
+// never lock out everyone who shares the same network (mobile carriers put thousands behind one IP). A looser
+// per-IP ceiling still stops one address from spraying many accounts.
+const attemptWho = (req: express.Request): string => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const v = b.identifier ?? b.email ?? b.username ?? b.phone ?? b.challengeId ?? "";
+  return String(v).trim().toLowerCase().slice(0, 120);
+};
+const tooMany = (windowMs: number) => (_req: express.Request, res: express.Response) => {
+  const secs = Math.ceil(windowMs / 1000);
+  res.setHeader("Retry-After", String(secs));
+  res.status(429).json({ error: "TOO_MANY_ATTEMPTS", code: "TOO_MANY_ATTEMPTS", retryAfterSeconds: secs });
+};
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
 const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
+  windowMs: AUTH_WINDOW_MS,
   limit: Number(process.env.AUTH_RATE_LIMIT) || 20,
   skipSuccessfulRequests: true, // only FAILED attempts count — legit citizens never locked
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "TOO_MANY_ATTEMPTS", code: "TOO_MANY_ATTEMPTS" },
+  keyGenerator: req => `${ipKeyGenerator(req.ip ?? "")}|${attemptWho(req)}`,
+  handler: tooMany(AUTH_WINDOW_MS),
 });
-app.use(["/api/auth/login", "/api/auth/register", "/api/auth/change-password", "/api/auth/v2/login", "/api/auth/v2/claim-legacy", "/api/auth/v2/signup", "/api/auth/v2/signup/send", "/api/auth/v2/signup/resend", "/api/auth/v2/signup/verify", "/api/auth/v2/developer/start", "/api/auth/v2/developer/resend", "/api/auth/v2/developer/send", "/api/auth/v2/developer/enable", "/api/auth/v2/developer/verify", "/api/auth/v2/google", "/api/auth/v2/device/verify", "/api/auth/v2/device/send", "/api/auth/v2/forgot/verify", "/api/auth/v2/forgot/reset"], authLimiter);
+const authIpLimiter = rateLimit({
+  windowMs: AUTH_WINDOW_MS,
+  limit: Number(process.env.AUTH_IP_RATE_LIMIT) || 300,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: req => ipKeyGenerator(req.ip ?? ""),
+  handler: tooMany(AUTH_WINDOW_MS),
+});
+// Code sends (forgot password, sign-up) are already paced per phone/e-mail by the OTP cooldown; this only caps one IP.
+const SEND_WINDOW_MS = 10 * 60 * 1000;
+const authSendLimiter = rateLimit({
+  windowMs: SEND_WINDOW_MS,
+  limit: 60,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: req => ipKeyGenerator(req.ip ?? ""),
+  handler: tooMany(SEND_WINDOW_MS),
+});
+const AUTH_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/change-password", "/api/auth/v2/login", "/api/auth/v2/claim-legacy", "/api/auth/v2/signup", "/api/auth/v2/signup/send", "/api/auth/v2/signup/resend", "/api/auth/v2/signup/verify", "/api/auth/v2/developer/start", "/api/auth/v2/developer/resend", "/api/auth/v2/developer/send", "/api/auth/v2/developer/enable", "/api/auth/v2/developer/verify", "/api/auth/v2/google", "/api/auth/v2/device/verify", "/api/auth/v2/device/send", "/api/auth/v2/forgot/verify", "/api/auth/v2/forgot/reset"];
+app.use(AUTH_PATHS, authIpLimiter, authLimiter);
+app.use(["/api/auth/v2/forgot/send", "/api/auth/v2/forgot/email/send"], authSendLimiter);
 
 // AI-powered endpoints are expensive — 30 requests / 5 min per IP.
 const aiLimiter = rateLimit({
