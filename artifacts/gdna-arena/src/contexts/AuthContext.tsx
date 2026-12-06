@@ -68,7 +68,7 @@ interface AuthContextType {
   recoverAccess: (idToken: string, returnTo: string) => Promise<void>;
   recoveryAccessPending: boolean;
   /** POST to /api/auth/v2/<path>; a finished sign-in updates the session user. */
-  authV2: (path: "login" | "signup" | "signup/verify" | "google" | "device/verify" | "developer/verify", body: Record<string, unknown>) => Promise<AuthV2Result>;
+  authV2: (path: "login" | "register" | "google" | "device/verify", body: Record<string, unknown>) => Promise<AuthV2Result>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -315,7 +315,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = (username: string, password: string, birthDate: string) =>
     mutate(() => performRegister(username, password, birthDate));
   const logout = () => mutate(performLogout);
-  const authV2 = (path: "login" | "signup" | "signup/verify" | "google" | "device/verify" | "developer/verify", body: Record<string, unknown>) => {
+  const authV2 = (path: "login" | "register" | "google" | "device/verify", body: Record<string, unknown>) => {
     let result!: AuthV2Result;
     return mutate(async () => {
       recoveryDestinationRef.current = null;
@@ -334,9 +334,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A new account with a phone to verify stays on screen until that step ends:
       // accepting the user now would remount the page and lose the open sign-up panel.
       // The caller finishes with refreshUser(), which accepts the (already signed-in) session.
-      const pendingPhone = path === "signup" && !!data.phoneChallengeId;
+      const pendingPhone = false;
       if (data.status === "ok" && !pendingPhone && generation === authGenerationRef.current) {
-        trackEvent(path === "signup" ? "auth_register_success" : "auth_login_success", { method: path === "google" ? "google" : "email" });
+        trackEvent(path === "register" ? "auth_register_success" : "auth_login_success", { method: path === "google" ? "google" : "email" });
         acceptUser(validUser(data.user), true, true);
         externalChangeRef.current = false;
         setAuthUnavailable(false);
