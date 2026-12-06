@@ -24,7 +24,7 @@ const SUGGESTED: Record<string, string[]> = {
 const WELCOME: Record<string, string> = {
   en: "Neural grid online. ✅ GDN-SMART SYSTEM: ACTIVE — monitoring Gaming, Education, Business, Social, Competitions & XP in real time. Ask me for your personalised report.",
   ar: "الشبكة العصبية متصلة. ✅ نظام GDN-SMART: نشط — يراقب الألعاب، التعليم، الأعمال، الاجتماعي، المسابقات وXP في الوقت الفعلي. اسألني عن تقريرك الشخصي.",
-  fr: "Grille neurale en ligne. ✅ GDN-SMART SYSTEM: ACTIF — surveillance Gaming, Education, Business, Social, Competitions & XP en temps reel. Demandez votre rapport personnalise.",
+  fr: "Grille neurale en ligne. ✅ GDN-SMART SYSTEM: ACTIF — surveillance Gaming, Education, Business, Social, Competitions & XP en temps réel. Demandez votre rapport personnalise.",
   es: "Red neuronal en línea. ✅ SISTEMA GDN-SMART: ACTIVO — supervisa juegos, educación, negocios, redes sociales, competiciones y XP en tiempo real. Pídeme tu informe personalizado.",
   de: "Neuronales Netz online. ✅ GDN-SMART SYSTEM: AKTIV — überwacht Gaming, Bildung, Business, Soziales, Wettbewerbe und XP in Echtzeit. Frage nach deinem persönlichen Bericht.",
   dz: "الشبكة العصبية متصلة. ✅ نظام GDN-SMART: نشط — يراقب الألعاب، التعليم، البيزنس، السوشيال وXP. سول على تقريرك الشخصي.",

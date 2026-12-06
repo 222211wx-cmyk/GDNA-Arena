@@ -1,4 +1,4 @@
-// Reels chrome icons: top bar (hamburger, camera, search, more), the center
+// Clips chrome icons: top bar (hamburger, camera, search, more), the center
 // fullscreen ("Plein écran") button, and the bottom flat navigation bar.
 // Rendered white with currentColor; no emojis anywhere. Sized by CSS.
 
@@ -10,7 +10,7 @@ function svg(paths: string, opts: { size?: number; filled?: boolean; stroke?: nu
   }" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 }
 
-export const reelsIcons = {
+export const clipsIcons = {
   hamburger: () =>
     svg('<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>'),
   camera: () =>
@@ -38,7 +38,7 @@ export const reelsIcons = {
   // ── Bottom navigation (flat) ──────────────────────────────────────────
   navHome: (active = false) =>
     svg('<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9"/>', { filled: active, size: 24 }),
-  navReels: (active = false) =>
+  navClips: (active = false) =>
     svg('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><path d="M8 4l2.5 5"/><path d="M14 4l2.5 5"/><path d="M11 12.5v4l3.5-2Z"/>', { filled: active, size: 24 }),
   navFriends: (active = false) =>
     svg('<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.2a3 3 0 0 1 0 5.6"/><path d="M17.5 13.4a5.2 5.2 0 0 1 3 4.6"/>', { filled: active, size: 24 }),

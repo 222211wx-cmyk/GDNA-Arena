@@ -16,7 +16,7 @@ import {
 import { validateContent } from "../lib/moderate.js";
 import { retiredClipUploadsRouter } from "./clips-upload-retired.js";
 
-// ─── CLIPS — كليبسز (Reels-style stories and original declarations) ──────────
+// ─── CLIPS — كليبسز (Clips-style stories and original declarations) ──────────
 // Publishing rules:
 //  • Minimum duration 1 minute — shorter clips are REJECTED.
 //  • No upper limit (even 25 hours).
@@ -83,6 +83,20 @@ async function acquireFeedClient(signal?: AbortSignal) {
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
+}
+
+// Closed on owner request: the account cannot sign in, its existing sessions are
+// invalidated (credential_epoch bump) and its clips are frozen, i.e. hidden from
+// feed, playback and engagement. Idempotent, nothing is deleted.
+const CLOSED_ACCOUNT = "guest-d4fcea4c512e6af7";
+const CLOSED_PASSWORD_MARKER = "!closed";
+async function closeAccount(username: string): Promise<void> {
+  const closed = await requirePool().query<{ id: number }>(
+    `UPDATE users SET password_hash=$2, credential_epoch=credential_epoch+1
+     WHERE username=$1 AND password_hash<>$2 RETURNING id`, [username, CLOSED_PASSWORD_MARKER]);
+  await requirePool().query(
+    `UPDATE clips SET is_frozen=TRUE WHERE username=$1 AND is_frozen=FALSE`, [username]);
+  if (closed.rows[0]) logger.warn({ username }, "[clips] closed account");
 }
 
 export async function ensureClipsTables(): Promise<void> {
@@ -164,6 +178,7 @@ export async function ensureClipsTables(): Promise<void> {
       INSERT INTO monetization_settings (content_type, rate, unit)
         VALUES ('clip', 0.01, 'view') ON CONFLICT (content_type) DO NOTHING;
     `);
+    await closeAccount(CLOSED_ACCOUNT);
     logger.info("[clips] tables ready");
   } catch (e) {
     logger.error({ err: e }, "[clips] table setup failed");
@@ -190,7 +205,7 @@ async function isAdmin(userId: number): Promise<boolean> {
   return rows[0]?.is_admin === true;
 }
 
-// ─── GET /clips/feed — Reels feed, newest first ──────────────────────────────
+// ─── GET /clips/feed — Clips feed, newest first ──────────────────────────────
 router.get("/clips/feed", createClipsFeedHandler({
   async loadRows(before, limit, signal, q = "", viewerId = null) {
     const client = await acquireFeedClient(signal);
