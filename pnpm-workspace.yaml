@@ -1,5 +1,6 @@
 packages:
   - artifacts/*
+  - lib/*
   - scripts
 
 allowBuilds:
