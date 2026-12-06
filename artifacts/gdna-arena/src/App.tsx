@@ -18,7 +18,7 @@ import AgeGate from "@/components/legal/AgeGate";
 import GeoBlock from "@/components/legal/GeoBlock";
 import { Navbar } from "@/components/layout/navbar";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
-import Home from "@/pages/home";
+import Gate from "@/pages/gate";
 import Login from "@/pages/login";
 import RecoverAccount from "@/pages/recover-account";
 import RecoveryPhone from "@/pages/recovery-phone";
@@ -171,7 +171,7 @@ function PageWrapper() {
     <main key={location} className="flex-1 page-transition">
       <ErrorBoundary key={location}>
         <Switch>
-          <Route path="/" component={Home} />
+          <Route path="/" component={Gate} />
           <Route path="/login"><Login /></Route>
           <Route path="/recover-account" component={RecoverAccount} />
           <Route path="/recovery-phone" component={RecoveryPhone} />
