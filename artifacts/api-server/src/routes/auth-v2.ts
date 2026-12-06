@@ -5,7 +5,6 @@ import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db, usersTable, pool as nullablePool } from "@workspace/db";
 import { disconnectSessionSockets, disconnectUserSockets } from "../lib/signaling";
-import { normalizeBirthDate } from "../lib/age";
 import { configureSessionLifetime } from "../lib/session-policy";
 import { authorizeNewSession } from "../lib/session-security";
 import { revokeCallPushSession } from "../lib/firebase-call-push";
@@ -19,7 +18,7 @@ import {
   mintResetToken, normalizePhone, openChallenge, resolveChannel, sendChallengeCode, trustDevice,
 } from "../lib/auth-store";
 import { serializeWithProfile } from "./auth";
-import { DEVELOPER_PARTICLE, createBaselineArchonSession, developerSchemaReady } from "../lib/developer-registration";
+import { DEVELOPER_PARTICLE, developerSchemaReady } from "../lib/developer-registration";
 import { claimLegacyAccount, loginWithLegacyPassword } from "../lib/legacy-plus-claim";
 
 const pool = nullablePool!;
@@ -108,84 +107,31 @@ router.get(`${BASE}/config`, (_req, res) => {
   });
 });
 
-// ── Sign up with email: the account is created only after a code is verified ──
-// The user picks SMS, WhatsApp or Email on every send. Nothing is remembered.
-router.post(`${BASE}/signup`, async (req, res) => {
+// ── Sign up: full name + e-mail + password. No code, no phone, no Google. Signed in as soon as the account exists. ──
+router.post(`${BASE}/register`, async (req, res) => {
   try {
-    await developerSchemaReady();
     const name = str(req.body?.name, 40);
     const email = str(req.body?.email, 254).toLowerCase();
     const password = req.body?.password;
-    const phoneRaw = str(req.body?.phone, 30);
-    const phone = phoneRaw ? normalizePhone(phoneRaw) : null;
-    const birthDate = normalizeBirthDate(req.body?.birthDate);
-    if (name.length < 2) throw new AuthError(400, "NAME_INVALID");
+    if (name.length < 3 || hasBlockedKeyword(name)) throw new AuthError(400, "NAME_INVALID");
     if (!EMAIL_RE.test(email)) throw new AuthError(400, "EMAIL_INVALID");
     if (!passwordOk(password)) throw new AuthError(400, "PASSWORD_WEAK");
-    if (phoneRaw && !phone) throw new AuthError(400, "PHONE_INVALID");
-    if (!birthDate) throw new AuthError(400, "BIRTHDATE_INVALID");
-    if (hasBlockedKeyword(name)) throw new AuthError(400, "NAME_INVALID");
-    if (!channelOptions({ phone, email }).length) throw new AuthError(503, "CHANNEL_UNAVAILABLE");
-
     const taken = await pool.query(
       `SELECT 1 FROM users WHERE LOWER(email)=$1 UNION SELECT 1 FROM auth_profiles WHERE LOWER(email)=$1`, [email]);
     if (taken.rowCount) throw new AuthError(409, "EMAIL_TAKEN");
-
     const passwordHash = await bcrypt.hash(password, 10);
-    const challengeId = await openChallenge("signup", phone ?? email, null);
-    await pool.query(`DELETE FROM auth_pending_citizens WHERE LOWER(email)=$1 OR created_at < now() - interval '${PENDING_TTL}'`, [email]);
-    await pool.query(
-      `INSERT INTO auth_pending_citizens (challenge_id, email, display_name, password_hash, phone_e164, birth_date) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [challengeId, email, name, passwordHash, phone, birthDate]);
-    res.json({ challengeId, channels: channelOptions({ phone, email }) });
-  } catch (e) { fail(req, res, e); }
-});
-
-async function pendingCitizen(challengeId: string) {
-  const r = await pool.query(
-    `SELECT * FROM auth_pending_citizens WHERE challenge_id=$1 AND created_at > now() - interval '${PENDING_TTL}'`, [challengeId]);
-  if (!r.rows[0]) throw new AuthError(400, "OTP_EXPIRED");
-  return r.rows[0];
-}
-
-const signupSend = async (req: Request, res: Response) => {
-  try {
-    await developerSchemaReady();
-    const challengeId = str(req.body?.challengeId, 64);
-    const p = await pendingCitizen(challengeId);
-    const { channel, destination } = resolveChannel(req.body?.channel, { phone: p.phone_e164, email: p.email });
-    const c = await sendChallengeCode(challengeId, "signup", channel, destination);
-    res.json({ challengeId, channel, resendIn: c.resendIn });
-  } catch (e) { fail(req, res, e); }
-};
-router.post(`${BASE}/signup/send`, signupSend);
-router.post(`${BASE}/signup/resend`, signupSend);
-
-router.post(`${BASE}/signup/verify`, async (req, res) => {
-  try {
-    await developerSchemaReady();
-    const challengeId = str(req.body?.challengeId, 64);
-    const rememberMe = req.body?.rememberMe !== false;
-    const p = await pendingCitizen(challengeId);
-    const ch = await pool.query(`SELECT channel FROM auth_otps WHERE id=$1`, [challengeId]);
-    const channel: string | null = ch.rows[0]?.channel ?? null;
-    await checkOtp(challengeId, req.body?.code, "signup");
-    // The phone is verified only when the code arrived on it (SMS or WhatsApp).
-    const phoneVerified = !!p.phone_e164 && channel !== "email";
-    const username = await uniqueUsername(p.display_name);
+    const username = await uniqueUsername(name);
 
     let userId: number;
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       const u = await client.query(
-        `INSERT INTO users (username, email, password_hash, birth_date) VALUES ($1,$2,$3,$4) RETURNING id`,
-        [username, p.email, p.password_hash, p.birth_date]);
+        `INSERT INTO users (username, email, password_hash) VALUES ($1,$2,$3) RETURNING id`, [username, email, passwordHash]);
       userId = u.rows[0].id;
       await client.query(
-        `INSERT INTO auth_profiles (user_id, email, display_name, phone_e164, phone_verified) VALUES ($1,$2,$3,$4,$5)`,
-        [userId, p.email, p.display_name, p.phone_e164, phoneVerified]);
-      await client.query(`DELETE FROM auth_pending_citizens WHERE challenge_id=$1`, [challengeId]);
+        `INSERT INTO auth_profiles (user_id, email, display_name, phone_e164, phone_verified) VALUES ($1,$2,$3,NULL,false)`,
+        [userId, email, name]);
       await client.query("COMMIT");
     } catch (e: any) {
       await client.query("ROLLBACK").catch(() => {});
@@ -193,68 +139,11 @@ router.post(`${BASE}/signup/verify`, async (req, res) => {
       throw e;
     } finally { client.release(); }
 
-    await respondLoggedIn(req, res, userId, rememberMe, 201);
+    await respondLoggedIn(req, res, userId, true, 201);
   } catch (e) { fail(req, res, e); }
 });
 
-// ── Developer registration: email + username + password -> SMS code -> account ──
-// Nothing is created until the code is verified. The pending row only holds a bcrypt hash.
-const USERNAME_RE = /^[\p{L}\p{N}_]{3,20}$/u;
-const PENDING_TTL = "30 minutes";
-
-router.post(`${BASE}/developer/start`, async (req, res) => {
-  try {
-    await developerSchemaReady();
-    const email = str(req.body?.email, 254).toLowerCase();
-    const username = str(req.body?.username, 40);
-    const password = req.body?.password;
-    const phone = normalizePhone(req.body?.phone);
-    if (!EMAIL_RE.test(email)) throw new AuthError(400, "EMAIL_INVALID");
-    if (!USERNAME_RE.test(username) || hasBlockedKeyword(username)) throw new AuthError(400, "USERNAME_INVALID");
-    if (!passwordOk(password)) throw new AuthError(400, "PASSWORD_WEAK");
-    if (!phone) throw new AuthError(400, "PHONE_INVALID");
-    // At least one channel must really deliver in production; the user picks which one on each send.
-    if (!channelOptions({ phone, email }).length) throw new AuthError(503, "CHANNEL_UNAVAILABLE");
-
-    const mailTaken = await pool.query(
-      `SELECT 1 FROM users WHERE LOWER(email)=$1 UNION SELECT 1 FROM auth_profiles WHERE LOWER(email)=$1`, [email]);
-    if (mailTaken.rowCount) throw new AuthError(409, "EMAIL_TAKEN");
-    const nameTaken = await pool.query(`SELECT 1 FROM users WHERE LOWER(username)=LOWER($1)`, [username]);
-    if (nameTaken.rowCount) throw new AuthError(409, "USERNAME_TAKEN");
-    if (await findUserIdByVerifiedPhone(phone)) throw new AuthError(409, "PHONE_TAKEN");
-
-    const passwordHash = await bcrypt.hash(password, 10);
-    // No code is sent here: the user chooses SMS, WhatsApp or Email on the next step.
-    const challengeId = await openChallenge("developer-signup", phone, null);
-    await pool.query(`DELETE FROM auth_pending_signups WHERE LOWER(email)=$1 OR created_at < now() - interval '${PENDING_TTL}'`, [email]);
-    await pool.query(
-      `INSERT INTO auth_pending_signups (challenge_id, email, username, password_hash, phone_e164) VALUES ($1,$2,$3,$4,$5)`,
-      [challengeId, email, username, passwordHash, phone]);
-    res.json({ challengeId, channels: channelOptions({ phone, email }) });
-  } catch (e) { fail(req, res, e); }
-});
-
-// The user picks the channel on every send. Each send replaces the code on the same challenge.
-async function pendingSignup(challengeId: string) {
-  const r = await pool.query(
-    `SELECT * FROM auth_pending_signups WHERE challenge_id=$1 AND created_at > now() - interval '${PENDING_TTL}'`, [challengeId]);
-  if (!r.rows[0]) throw new AuthError(400, "OTP_EXPIRED");
-  return r.rows[0];
-}
-
-const developerSend = async (req: Request, res: Response) => {
-  try {
-    await developerSchemaReady();
-    const challengeId = str(req.body?.challengeId, 64);
-    const p = await pendingSignup(challengeId);
-    const { channel, destination } = resolveChannel(req.body?.channel, { phone: p.phone_e164, email: p.email });
-    const c = await sendChallengeCode(challengeId, "developer-signup", channel, destination);
-    res.json({ challengeId, channel, resendIn: c.resendIn });
-  } catch (e) { fail(req, res, e); }
-};
-router.post(`${BASE}/developer/send`, developerSend);
-router.post(`${BASE}/developer/resend`, developerSend);
-
+// ── Developer access: an existing account + its password turns developer on. Same login, same account. ──
 // Grants developer access to the signed-in account. Same login, same account, no new user.
 router.post(`${BASE}/developer/enable`, async (req, res) => {
   try {
@@ -269,45 +158,6 @@ router.post(`${BASE}/developer/enable`, async (req, res) => {
       `INSERT INTO developer_particles (user_id, particle, value) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
       [userId, DEVELOPER_PARTICLE.key, DEVELOPER_PARTICLE.value]);
     res.json({ status: "ok", developer: true });
-  } catch (e) { fail(req, res, e); }
-});
-
-router.post(`${BASE}/developer/verify`, async (req, res) => {
-  try {
-    await developerSchemaReady();
-    const challengeId = str(req.body?.challengeId, 64);
-    const rememberMe = req.body?.rememberMe !== false;
-    await checkOtp(challengeId, req.body?.code, "developer-signup");
-    const pending = await pool.query(
-      `SELECT * FROM auth_pending_signups WHERE challenge_id=$1 AND created_at > now() - interval '${PENDING_TTL}'`, [challengeId]);
-    const p = pending.rows[0];
-    if (!p) throw new AuthError(400, "OTP_EXPIRED");
-
-    let userId: number;
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const u = await client.query(
-        `INSERT INTO users (username, email, password_hash) VALUES ($1,$2,$3) RETURNING id`,
-        [p.username, p.email, p.password_hash]);
-      userId = u.rows[0].id;
-      await client.query(
-        `INSERT INTO auth_profiles (user_id, email, display_name, phone_e164, phone_verified) VALUES ($1,$2,$3,$4,true)`,
-        [userId, p.email, p.username, p.phone_e164]);
-      await client.query(`INSERT INTO citizen_profiles (user_id, display_name) VALUES ($1,$2) ON CONFLICT (user_id) DO NOTHING`, [userId, p.username]);
-      await client.query(
-        `INSERT INTO developer_particles (user_id, particle, value) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
-        [userId, DEVELOPER_PARTICLE.key, DEVELOPER_PARTICLE.value]);
-      await client.query(`DELETE FROM auth_pending_signups WHERE challenge_id=$1`, [challengeId]);
-      await client.query("COMMIT");
-    } catch (e: any) {
-      await client.query("ROLLBACK").catch(() => {});
-      if (e?.code === "23505") throw new AuthError(409, /username/i.test(String(e.constraint ?? e.detail)) ? "USERNAME_TAKEN" : "EMAIL_TAKEN");
-      throw e;
-    } finally { client.release(); }
-
-    await createBaselineArchonSession(userId);
-    await respondLoggedIn(req, res, userId, rememberMe, 201);
   } catch (e) { fail(req, res, e); }
 });
 

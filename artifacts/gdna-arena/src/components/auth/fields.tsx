@@ -37,36 +37,6 @@ export function PhoneField({ dial, local, onDial, onLocal, label, codeLabel, req
   );
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/**
- * Day / Month / Year dropdowns. Never <input type="date">: browsers translate its
- * placeholder and it breaks in RTL. Labels are fixed Latin digits, always LTR.
- */
-export function DobSelect({ value, onChange, label }: { value: { d: string; m: string; y: string }; onChange: (v: { d: string; m: string; y: string }) => void; label: string }) {
-  const thisYear = new Date().getFullYear();
-  const years = Array.from({ length: thisYear - 1899 }, (_, i) => String(thisYear - i));
-  const set = (k: "d" | "m" | "y") => (e: React.ChangeEvent<HTMLSelectElement>) => onChange({ ...value, [k]: e.target.value });
-  return (
-    <fieldset className="space-y-1">
-      <legend className="text-sm font-medium">{label}</legend>
-      <div dir="ltr" className="grid grid-cols-3 gap-2">
-        <select aria-label="DD" value={value.d} onChange={set("d")} className={field} data-testid="dob-day" required>
-          <option value="">DD</option>{Array.from({ length: 31 }, (_, i) => <option key={i} value={pad(i + 1)}>{pad(i + 1)}</option>)}
-        </select>
-        <select aria-label="MM" value={value.m} onChange={set("m")} className={field} data-testid="dob-month" required>
-          <option value="">MM</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={pad(i + 1)}>{pad(i + 1)}</option>)}
-        </select>
-        <select aria-label="YYYY" value={value.y} onChange={set("y")} className={field} data-testid="dob-year" required>
-          <option value="">YYYY</option>{years.map(y => <option key={y} value={y}>{y}</option>)}
-        </select>
-      </div>
-    </fieldset>
-  );
-}
-
-export const dobToIso = (v: { d: string; m: string; y: string }) => (v.d && v.m && v.y ? `${v.y}-${v.m}-${v.d}` : "");
-
 /** Six boxes, auto-advance, backspace goes back, paste fills all. */
 export function OtpInput({ value, onChange, onComplete, autoFocus = true }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void; autoFocus?: boolean }) {
   const refs = useRef<Array<HTMLInputElement | null>>([]);
@@ -139,21 +109,6 @@ export function PasswordField({ id, label, value, onChange, autoComplete, requir
           {shown ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
         </button>
       </div>
-    </div>
-  );
-}
-
-/** Four bars that fill as the password gets stronger. Text labels say which level it is. */
-export function StrengthMeter({ score, labels, label }: { score: number; labels: [string, string, string, string]; label: string }) {
-  const color = ["bg-destructive", "bg-orange-500", "bg-yellow-500", "bg-emerald-500"][Math.max(score - 1, 0)];
-  return (
-    <div className="space-y-1" aria-live="polite">
-      <div className="flex gap-1" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={4} aria-valuenow={score}>
-        {[0, 1, 2, 3].map(i => (
-          <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i < score ? color : "bg-muted"}`} />
-        ))}
-      </div>
-      {score > 0 && <p className="text-xs text-muted-foreground">{label}: <b>{labels[score - 1]}</b></p>}
     </div>
   );
 }
