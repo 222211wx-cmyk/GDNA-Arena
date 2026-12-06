@@ -177,13 +177,25 @@ router.post(`${BASE}/login`, async (req, res) => {
        FROM users u LEFT JOIN auth_profiles p ON p.user_id = u.id
        WHERE LOWER(p.email) = $1 OR LOWER(u.email) = $1 OR LOWER(u.username) = $1
        ORDER BY email_match DESC, u.id LIMIT 5`, [lower]);
+    // Accounts made through the sign-up form are named after the full name typed there, so the same
+    // full name is accepted here as long as it points at exactly one account (the password is still checked).
+    if (found.rowCount === 0) {
+      const byName = await pool.query(
+        `SELECT u.id, u.password_hash, false AS email_match FROM auth_profiles p JOIN users u ON u.id = p.user_id
+         WHERE LOWER(p.display_name) = $1 LIMIT 2`, [lower]);
+      if (byName.rowCount === 1) found.rows.push(byName.rows[0]);
+    }
     let matched: { id: number } | undefined;
     if (found.rowCount === 0) await bcrypt.compare(password, "$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali").catch(() => false);
     for (const row of found.rows) {
       if (await bcrypt.compare(password, row.password_hash).catch(() => false)) { matched = row; break; }
       if (await loginWithLegacyPassword(row.id, password)) { matched = row; break; } // migrated Clips Plus account, old password
     }
-    if (!matched) throw new AuthError(401, "INVALID_CREDENTIALS");
+    if (!matched) {
+      // Reason only, never the identifier or the password: lets a wrong-credentials report be traced to its cause.
+      req.log.warn({ candidates: found.rows.length }, "auth v2 login rejected");
+      throw new AuthError(401, "INVALID_CREDENTIALS");
+    }
     const userId: number = matched.id;
 
     if (!(await isTrustedDevice(userId, readCookie(req, DEVICE_COOKIE)))) {
@@ -302,19 +314,7 @@ router.post(`${BASE}/google`, async (req, res) => {
   } catch (e) { fail(req, res, e); }
 });
 
-// ── Forgot password: phone → SMS code → new password ─────────
-router.post(`${BASE}/forgot/send`, async (req, res) => {
-  try {
-    const phone = normalizePhone(req.body?.phone);
-    if (!phone) throw new AuthError(400, "PHONE_INVALID");
-    if (!getSmsProvider()) throw new AuthError(503, "SMS_UNAVAILABLE");
-    const userId = await findUserIdByVerifiedPhone(phone);
-    // Unknown numbers get an identical response so the endpoint cannot be used to look up members.
-    const c = userId ? await issueOtp("forgot", phone, userId) : decoyChallenge();
-    res.json({ challengeId: c.id, resendIn: c.resendIn });
-  } catch (e) { fail(req, res, e); }
-});
-
+// ── Forgot password: e-mail link only. No phone, no code. ──
 // Email reset: emails a link that carries a one-time token in the URL hash (never in a query string or logs).
 // The response is the same whether or not the address belongs to a member.
 router.post(`${BASE}/forgot/email/send`, async (req, res) => {
@@ -322,23 +322,18 @@ router.post(`${BASE}/forgot/email/send`, async (req, res) => {
     const email = str(req.body?.email, 254).toLowerCase();
     if (!EMAIL_RE.test(email)) throw new AuthError(400, "EMAIL_INVALID");
     if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM) throw new AuthError(503, "CHANNEL_UNAVAILABLE");
+    // The address can live on the profile or, for older accounts, only on the user row.
     const found = await pool.query<{ user_id: number }>(
-      `SELECT user_id FROM auth_profiles WHERE LOWER(email)=$1 AND user_id IS NOT NULL ORDER BY user_id LIMIT 1`, [email]);
+      `SELECT user_id FROM auth_profiles WHERE LOWER(email)=$1 AND user_id IS NOT NULL
+       UNION SELECT id FROM users WHERE LOWER(email)=$1 AND password_hash <> 'DELETED'
+       ORDER BY user_id LIMIT 1`, [email]);
     const userId = found.rows[0]?.user_id;
     if (userId) {
       const token = await mintResetToken(userId, email);
       const base = (process.env.APP_PUBLIC_URL || "https://www.gdnaarena.app").replace(/\/$/, "");
-      await sendResetEmail(email, `${base}/login#reset-token=${token}`);
+      await sendResetEmail(email, `${base}/login#reset-token=${token}`).catch(err => { req.log.error(err, "reset email failed"); throw new AuthError(502, "EMAIL_SEND_FAILED"); });
     }
     res.json({ ok: true });
-  } catch (e) { fail(req, res, e); }
-});
-
-router.post(`${BASE}/forgot/verify`, async (req, res) => {
-  try {
-    const { userId, phone } = await checkOtp(req.body?.challengeId, req.body?.code, "forgot");
-    if (!userId) throw new AuthError(400, "OTP_INVALID");
-    res.json({ resetToken: await mintResetToken(userId, phone) });
   } catch (e) { fail(req, res, e); }
 });
 
