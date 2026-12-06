@@ -13,7 +13,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
   const copy = authCopy(lang);
   const [state, setState] = useState<{ view: AuthView; n: number } | null>(null);
   const open = useCallback((v: "login" | "signup" = "login") =>
-    setState(s => ({ view: v === "login" ? "login-choice" : "signup-choice", n: (s?.n ?? 0) + 1 })), []);
+    setState(s => ({ view: v === "login" ? "login-choice" : "signup", n: (s?.n ?? 0) + 1 })), []);
   return (
     <AuthModalContext.Provider value={{ open }}>
       {children}
