@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta name="build-id" content="{{BUILD_ID}}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>{{BRAND_NAME}}</title>
+<meta property="og:title" content="{{OG_TITLE}}">
+<meta property="og:site_name" content="{{BRAND_NAME}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{PAGE_URL}}">
+<link rel="canonical" href="{{PAGE_URL}}">
+<meta name="arena-base" content="{{CANONICAL_URL}}">
+<meta name="arena-site" content="{{SITE_URL}}">
+<meta name="arena-brand" content="{{BRAND_NAME}}">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{gold:'#FFD700'}}}}</script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<link rel="stylesheet" href="/upload.css?v={{BUILD_ID}}">
+<script src="/i18n.js?v={{BUILD_ID}}"></script>
+<style>
+  html,body{height:100%;margin:0;background:#000;overflow:hidden;overscroll-behavior:none}
+  [hidden]{display:none!important}
+  .txs{text-shadow:0 1px 4px rgba(0,0,0,.8)}
+  .ico svg{width:100%;height:100%}
+  .rail-btn.on svg{fill:#ff2d55;stroke:#ff2d55}
+  .rail-btn.saved svg,.rail-btn.fav svg{fill:#FFD700;stroke:#FFD700}
+  #l-rail{position:fixed;z-index:30;left:max(12px,calc(50vw - 240px + 12px));top:calc(env(safe-area-inset-top) + 96px)}
+  .tab.active{color:#fbbf24}.tab{color:rgba(255,255,255,.65)}
+  svg.lucide{stroke-width:2}
+  .glass{background:rgba(20,20,20,.65);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  @keyframes dotpulse{0%{box-shadow:0 0 0 0 rgba(251,191,36,.7)}70%{box-shadow:0 0 0 7px rgba(251,191,36,0)}100%{box-shadow:0 0 0 0 rgba(251,191,36,0)}}
+  .dot-pulse{animation:dotpulse 1.8s infinite}
+  .slide-up{animation:slu .28s ease-out}.slide-down{animation:sld .28s ease-out}
+  @keyframes slu{from{transform:translateY(100%)}to{transform:none}}
+  @keyframes sld{from{transform:translateY(-100%)}to{transform:none}}
+  .up-sheet,.sh-sheet{z-index:75}
+  #hdr.bare{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;padding-bottom:0}
+  #hdr.bare #search-form{display:none}
+  #hdr{position:fixed;top:0;left:0;right:0;margin:0 auto;max-width:480px;z-index:9999}
+  #phone{height:var(--vh,100dvh)}
+  #hdr.bare ~ #b-set{top:calc(env(safe-area-inset-top) + 50px)}
+  #page{padding-top:32px!important}
+  #vid,#vid2{transform-origin:center center}
+  .invisible{visibility:hidden}
+  #phone.light{filter:invert(1) hue-rotate(180deg)}
+  #phone.light video,#phone.light img{filter:invert(1) hue-rotate(180deg)}
+  /* Arena-Clips UI polish: contrast + glass controls (CSS only, no logic changes) */
+  :root{--ac-gold:#facc15;--ac-glass:rgba(15,15,15,.45);--ac-glass-border:rgba(255,255,255,.14)}
+  .rail-btn svg,#b-tools svg{filter:drop-shadow(0 2px 6px rgba(0,0,0,.85))}
+  #l-rail .rail-btn,#r-snd,#b-tools{background:var(--ac-glass)!important;border:1px solid var(--ac-glass-border);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 8px rgba(0,0,0,.75);transition:transform .15s ease,background .15s ease}
+  #l-rail .rail-btn:active,#r-snd:active,#b-tools:active{transform:scale(.92);background:rgba(255,255,255,.18)!important}
+  #views{background:var(--ac-glass)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid var(--ac-glass-border)}
+  #l-eq-t{border-color:var(--ac-gold)!important}
+  #up-open{box-shadow:0 4px 14px rgba(250,204,21,.35);transition:transform .15s ease}
+  #up-open:active{transform:scale(.95)}
+  #tab-clips{letter-spacing:.4px}
+  .tab{color:#a1a1aa}.tab.active{color:var(--ac-gold);font-weight:700}
+</style>
+</head>
+<body>
+<div id="phone" class="relative mx-auto w-full max-w-[480px] overflow-hidden bg-black text-white font-sans">
+
+  <!-- Media: real clip from R2 (poster first, then the video) -->
+  <img id="poster" alt="" class="absolute inset-0 h-full w-full object-cover hidden">
+  <video id="vid" class="absolute inset-0 h-full w-full object-cover" muted playsinline webkit-playsinline preload="metadata"></video>
+  <div id="txt-ov" class="pointer-events-none absolute inset-x-6 top-[58%] z-10 text-center text-2xl font-extrabold leading-tight text-white" style="text-shadow:0 2px 8px #000" aria-hidden="true"></div>
+  <div id="wm-ov" hidden class="pointer-events-none absolute right-16 z-10 text-xs font-bold text-white/60 bottom-[calc(env(safe-area-inset-bottom)+112px)]" aria-hidden="true"></div>
+  <div id="acc-ov" class="pointer-events-none absolute left-1/2 top-[38%] z-10 -translate-x-1/2 whitespace-nowrap text-5xl" aria-hidden="true"></div>
+  <div class="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent"></div>
+  <div class="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-black/90 via-black/35 to-transparent"></div>
+  <div id="empty" class="absolute inset-0 hidden items-center justify-center px-8 text-center text-white/80">Aucun clip pour le moment. Appuyez sur Importer pour publier le premier.</div>
+
+  <!-- Fixed top bar on every page: [ < ] [ Home ] [ Arena Clips ] [ > ] [ X ], then the one search bar + Importer -->
+  <header id="hdr" class="glass px-2 pb-2 pt-[calc(env(safe-area-inset-top)+6px)]">
+    <div class="flex h-11 items-center gap-1">
+      <button id="b-prev" aria-label="Précédent" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 aria-disabled:opacity-30"><i data-lucide="chevron-left" class="h-4 w-4"></i></button>
+      <button id="b-home" aria-label="Accueil" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 aria-disabled:opacity-30"><i data-lucide="house" class="h-4 w-4"></i></button>
+      <button id="tab-clips" aria-label="Arena-Clips" aria-current="page" title="gdnaarena.app/Arena-Clips" class="flex min-w-0 flex-1 items-center justify-center whitespace-nowrap border-b-2 border-amber-400 pb-0.5 text-[13px] font-extrabold text-amber-400" data-notr>Arena-Clips</button>
+      <button id="b-lang" aria-label="Langue" title="Langue" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-400/90 text-black"><i data-lucide="languages" class="h-4 w-4"></i></button>
+      <button id="b-next" aria-label="Suivant" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 aria-disabled:opacity-30"><i data-lucide="chevron-right" class="h-4 w-4"></i></button>
+      <button id="b-x" aria-label="Fermer" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 aria-disabled:opacity-30"><i data-lucide="x" class="h-4 w-4"></i></button>
+    </div>
+    <div class="mt-1 flex items-center justify-end gap-2">
+      <form id="search-form" role="search" action="javascript:void(0)" class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/10 px-3">
+        <i data-lucide="search" class="h-5 w-5 shrink-0"></i>
+        <input id="q" type="search" placeholder="Titre, légende, #tag ou créateur" enterkeyhint="search" autocomplete="off" aria-label="Recherche" class="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-white/70 outline-none">
+        <button id="q-clear" type="button" hidden aria-label="Effacer la recherche" class="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-xs">✕</button>
+      </form>
+      <button id="up-open" aria-label="Importer" class="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-amber-400 px-3 text-sm font-bold text-black"><i data-lucide="upload" class="h-4 w-4"></i>Importer</button>
+    </div>
+  </header>
+  <!-- Settings button: top-left, directly above T (replaces the old vertical ellipsis) -->
+  <button id="b-set" aria-label="Paramètres" title="Paramètres" class="absolute left-[54px] top-[calc(env(safe-area-inset-top)+96px)] z-[10000] flex h-10 w-10 items-center justify-center rounded-full bg-white/25 ring-2 ring-white/70 shadow-lg"><i data-lucide="settings" class="h-5 w-5 text-white"></i></button>
+  <button id="r-snd" aria-label="Son" class="rail-btn absolute right-3 top-[calc(env(safe-area-inset-top)+112px)] z-[30] flex h-9 w-9 items-center justify-center rounded-full bg-black/45"><i data-lucide="volume-x" class="h-5 w-5"></i></button>
+  <button id="replay" hidden aria-label="Revoir" class="absolute left-1/2 top-[42%] z-[30] flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/70 px-6 py-3 text-base font-extrabold ring-1 ring-white/40"><i data-lucide="rotate-ccw" class="h-5 w-5"></i>Revoir</button>
+
+  <!-- Right rail: Like, Comment, Share, Save (all stored in the database) -->
+  <aside class="absolute right-3 z-[30] flex flex-col items-center gap-4 bottom-[calc(env(safe-area-inset-bottom)+124px)]">
+    <button id="r-like" class="rail-btn flex w-11 flex-col items-center gap-0.5" aria-label="J'aime"><i data-lucide="heart" class="h-6 w-6"></i><span class="text-[11px] font-bold txs" data-n>0</span></button>
+    <button id="r-comment" class="rail-btn flex w-11 flex-col items-center gap-0.5" aria-label="Commentaires"><i data-lucide="message-circle" class="h-6 w-6"></i><span class="text-[11px] font-bold txs" data-n>0</span></button>
+    <button id="r-share" class="rail-btn flex w-11 flex-col items-center gap-0.5" aria-label="Partager"><i data-lucide="share-2" class="h-6 w-6"></i><span class="text-[11px] font-bold txs" data-n>0</span></button>
+    <button id="r-save" class="rail-btn flex w-11 flex-col items-center gap-0.5" aria-label="Enregistrer"><i data-lucide="bookmark" class="h-6 w-6"></i><span class="text-[11px] font-bold txs" data-n>0</span></button>
+    <button id="r-more" class="rail-btn flex w-11 flex-col items-center gap-0.5" aria-label="Plus d'options" title="Plus d'options"><i data-lucide="ellipsis" class="h-6 w-6"></i></button>
+  </aside>
+
+  <!-- Left rail, vertical, under the Toolbox button: Title/Caption, Favorite (my profile and Settings sit in the creator row at the bottom) -->
+  <aside id="l-rail" class="flex flex-col items-center gap-3">
+    <button id="l-cap" aria-label="Titre et légende" class="rail-btn flex h-10 w-10 items-center justify-center rounded-full bg-black/55 ring-1 ring-white/25"><i data-lucide="type" class="h-5 w-5"></i></button>
+    <button id="l-fav" aria-label="Favori" aria-pressed="false" class="rail-btn flex h-10 w-10 items-center justify-center rounded-full bg-black/55 ring-1 ring-white/25"><i data-lucide="star" class="h-5 w-5"></i></button>
+    <button id="t-card" aria-label="Citizen Card" title="Citizen Card" class="flex h-10 w-10 items-center justify-center rounded-full rail-btn bg-black/55 ring-1 ring-white/25"><i data-lucide="id-card" class="h-5 w-5"></i></button>
+    <button id="t-msg" aria-label="Message" title="Message" class="flex h-10 w-10 items-center justify-center rounded-full rail-btn bg-black/55 ring-1 ring-white/25"><i data-lucide="send" class="h-5 w-5"></i></button>
+    <button id="t-ai" aria-label="Ask AI" title="Ask AI" class="flex h-10 w-10 items-center justify-center rounded-full rail-btn bg-black/55 ring-1 ring-white/25"><i data-lucide="sparkles" class="h-5 w-5 text-gold"></i></button>
+  </aside>
+
+  <!-- Bottom-left stack, right above Accueil: Profil, then Trash (middle of the screen stays empty) -->
+  <div id="l-bottom" class="absolute left-3 z-20 flex flex-col items-start gap-2 pr-16 bottom-[calc(env(safe-area-inset-bottom)+72px)]">
+    <div class="flex items-center gap-2">
+      <button id="l-eq" aria-label="Mon profil" class="flex min-w-0 items-center gap-2 text-left"><span id="l-eq-t" class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-amber-400 text-sm font-extrabold text-black">EQ</span><span class="min-w-0 leading-tight"><span id="l-eq-n" class="block truncate text-[15px] font-bold txs"></span><span id="l-eq-h" class="block truncate text-xs text-white/75 txs"></span></span></button>
+      <button id="follow" class="ml-1 shrink-0 rounded-full border border-white px-3 py-1 text-xs font-bold">Suivre</button>
+    </div>
+    <button id="l-del" aria-label="Supprimer" title="Supprimer" class="rail-btn flex h-10 w-10 items-center justify-center rounded-full bg-black/55 ring-1 ring-white/25"><i data-lucide="trash-2" class="h-5 w-5"></i></button>
+  </div>
+
+  <!-- Bottom: creator + Follow (one place), caption, music, tools, navigation -->
+  <section class="absolute inset-x-0 z-20 px-3 bottom-[calc(env(safe-area-inset-bottom)+176px)] pr-16">
+    <p class="mt-2 line-clamp-2 text-sm leading-snug txs"><b id="c-title" class="font-extrabold"></b> <span id="caption"></span></p>
+  </section>
+
+
+  <!-- Views: real count from the database, bottom-right above Profil -->
+  <div id="eye-row" class="absolute right-3 z-20 flex items-center gap-2 bottom-[calc(env(safe-area-inset-bottom)+68px)]">
+    <div id="views" class="flex shrink-0 items-center gap-1 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold ring-1 ring-white/20" aria-label="Vues"><span aria-hidden="true">👁️</span><span id="views-n">0</span></div>
+  </div>
+  <!-- Zoom bar (opened from the Toolbox) -->
+  <div id="zoom-bar" hidden class="absolute left-1/2 z-[55] flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/80 px-3 py-2 ring-1 ring-white/30 bottom-[calc(env(safe-area-inset-bottom)+130px)]">
+    <button id="z-out" aria-label="Zoom moins" class="h-10 w-10 rounded-full bg-white/15 text-xl font-bold">−</button>
+    <span id="z-v" class="w-12 text-center text-sm font-bold">100%</span>
+    <button id="z-in" aria-label="Zoom plus" class="h-10 w-10 rounded-full bg-white/15 text-xl font-bold">+</button>
+    <button id="z-reset" class="h-10 rounded-full bg-amber-400 px-3 text-sm font-extrabold text-black">Reset</button>
+    <button id="z-x" aria-label="Fermer le zoom" class="h-10 w-10 rounded-full bg-white/15">✕</button>
+  </div>
+
+  <nav class="absolute inset-x-0 bottom-0 z-40 flex h-[calc(64px+env(safe-area-inset-bottom))] items-start border-t border-white/10 bg-black/70 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+    <button class="tab active flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px]" data-tab="home"><i data-lucide="house" class="h-6 w-6"></i>Accueil</button>
+    <button class="tab flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px]" data-tab="search"><i data-lucide="search" class="h-6 w-6"></i>Recherche</button>
+    <button class="tab flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px]" data-tab="clips"><i data-lucide="clapperboard" class="h-6 w-6"></i>Clips</button>
+    <button class="tab flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px]" data-tab="messages"><span class="relative"><i data-lucide="mail" class="h-6 w-6"></i><span id="msg-badge" hidden class="absolute -right-2 -top-1 min-w-[16px] rounded-full bg-red-500 px-1 text-center text-[10px] font-extrabold leading-4 text-white">0</span></span>Messages</button>
+    <button class="tab flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px]" data-tab="profile"><i data-lucide="user-round" class="h-6 w-6"></i>Profil</button>
+  </nav>
+
+  <!-- Pages: Recherche, Clips, Messages, Profil -->
+  <main id="page" hidden class="absolute inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] top-[calc(env(safe-area-inset-top)+116px)] overflow-y-auto bg-neutral-950 p-4" style="z-index:45"></main>
+
+  <!-- Modal layer (comments, citizen card, message, Ask AI, menu, share toast) -->
+  <div id="back" hidden class="absolute inset-0 z-[66] bg-black/60"></div>
+  <div id="modal" hidden class="absolute inset-x-0 bottom-0 z-[70] max-h-[85%] overflow-y-auto rounded-t-3xl bg-neutral-900 p-4 pb-[calc(env(safe-area-inset-bottom)+16px)] shadow-2xl"></div>
+  <div id="toast" hidden class="absolute inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+130px)] z-[80] rounded-xl bg-gold px-4 py-2.5 text-center text-sm font-bold text-black"></div>
+
+  <!-- Importer (upload studio, handled by upload.js) -->
+  <div class="up-sheet" id="up-sheet" hidden>
+    <div class="up-head"><button id="up-back" aria-label="Retour">‹ Retour</button><button id="up-lang" aria-label="Langue" title="Langue"><i data-lucide="languages" class="h-5 w-5"></i></button><span id="up-title">Nouveau clip</span><button id="up-close" aria-label="Fermer">✕</button></div>
+    <div class="st-step" id="st-1">
+      <label class="up-pick" id="up-pick">Galerie, photos, vidéos ou fichiers<input type="file" id="up-file" accept="video/*,image/*,.mp4,.mov,.hevc,.h265,.webm,.mkv,.m4v,.3gp,.avi,.jpg,.jpeg,.png,.heic,.heif,.webp,.zip,.7z,.rar,.tar,.gz,.tgz,.bz2,.xz" hidden></label>
+      <label class="up-pick up-alt">Filmer avec la caméra<input type="file" id="up-cam" accept="video/*" capture="environment" hidden></label>
+      <label class="up-pick up-alt">Photo ou selfie<input type="file" id="up-selfie" accept="image/*" capture="user" hidden></label>
+      <div class="st-hint" id="up-drop" tabindex="0" style="text-align:center;padding:14px;border:2px dashed #888;border-radius:16px">Glissez-déposez un fichier ici, ou collez-le (Ctrl+V)</div>
+      <button type="button" id="up-rec" class="up-pick up-alt"><i data-lucide="video" class="h-5 w-5"></i>&nbsp;Enregistrer une vidéo</button>
+      <button type="button" id="up-gal" class="up-pick up-alt">Ma galerie (dans l’appli)</button>
+    </div>
+    <div class="st-step" id="st-2" hidden>
+      <div class="st-grid">
+        <section class="st-left" aria-label="Aperçu et montage">
+          <div class="st-stage"><video id="st-prev" class="st-prev" playsinline controls loop></video></div>
+          <div class="st-tabs" id="st-tabs" role="tablist">
+            <button data-tab="adjust" class="on" role="tab">Réglages</button><button data-tab="filters" role="tab">Filtres</button><button data-tab="cut" role="tab">Couper</button><button data-tab="audio" role="tab">Audio</button><button data-tab="ai" role="tab">AI</button>
+          </div>
+          <!-- Réglage vidéo -->
+          <div class="st-pane" data-pane="adjust">
+            <div class="st-tool">
+              <label>Luminosité <b id="lk-brightness-v">0</b><input id="lk-brightness" data-lk="brightness" type="range" min="-100" max="100" value="0"></label>
+              <label>Contraste <b id="lk-contrast-v">0</b><input id="lk-contrast" data-lk="contrast" type="range" min="-100" max="100" value="0"></label>
+              <label>Saturation <b id="lk-saturation-v">0</b><input id="lk-saturation" data-lk="saturation" type="range" min="-100" max="100" value="0"></label>
+              <label>Température <b id="lk-temperature-v">0</b><input id="lk-temperature" data-lk="temperature" type="range" min="-100" max="100" value="0"></label>
+            </div>
+            <button type="button" id="lk-reset" class="st-ghost">Réinitialiser</button>
+          </div>
+          <!-- Filtres (aperçu direct) -->
+          <div class="st-pane" data-pane="filters" hidden>
+            <div class="st-filters" id="st-filters">
+              <button data-f="" class="on">Normal</button><button data-f="nb">Noir &amp; Blanc</button><button data-f="vintage">Vintage</button><button data-f="cinema">Cinéma</button><button data-f="vif">Vif</button><button data-f="doux">Doux</button><button data-f="chaud">Chaud</button><button data-f="froid">Froid</button>
+            </div>
+          </div>
+          <!-- Couper / Diviser / Supprimer une partie -->
+          <div class="st-pane" data-pane="cut" hidden>
+            <div class="st-tool"><label>Début <b id="st-t0v">0.0</b> s<input id="st-t0" type="range" min="0" max="1" step="0.1" value="0"></label>
+              <label>Fin <b id="st-t1v">0.0</b> s<input id="st-t1" type="range" min="0" max="1" step="0.1" value="1"></label></div>
+            <div class="st-row"><button type="button" id="cut-split" class="st-ghost">Diviser ici (<span id="cut-at">0.0</span> s)</button><button type="button" id="cut-reset" class="st-ghost">Réinitialiser</button></div>
+            <div id="cut-list" class="st-list"></div>
+            <div class="st-tool"><label>Couverture : image à <b id="st-cvv">0.0</b> s<input id="st-cv" type="range" min="0" max="1" step="0.1" value="0"></label></div>
+          </div>
+          <!-- Audio studio -->
+          <div class="st-pane" data-pane="audio" hidden>
+            <button type="button" id="au-rm" class="au-rm" aria-pressed="false">Supprimer l’audio original<span class="ck"> ✓</span></button>
+            <div class="st-tool" id="au-orig"><label>Son original <b id="au-ov-v">100%</b><input id="au-ov" type="range" min="0" max="100" value="100"></label></div>
+            <div class="st-tabs st-sub" id="au-cats">
+              <button data-cat="music" class="on">Musique</button><button data-cat="song">Chansons</button><button data-cat="voice">Voix</button><button data-cat="fx">Effets</button>
+            </div>
+            <input id="au-q" type="search" class="st-q" placeholder="Chercher…" aria-label="Chercher…" autocomplete="off">
+            <div class="au-add">
+              <input id="au-url" type="url" class="st-q" placeholder="Coller un lien MP3 / audio" autocomplete="off" aria-label="Lien audio">
+              <button type="button" id="au-paste" class="st-ghost">Coller</button>
+              <label class="st-ghost au-file">Fichier<input id="au-file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm" hidden></label>
+            </div>
+            <button type="button" id="au-rec" class="st-ghost au-recbtn" hidden>Enregistrer un commentaire vocal</button>
+            <div id="au-msg" class="st-hint" role="status"></div>
+            <div id="au-list" class="st-list"></div>
+            <div class="st-lbl">Mixeur</div>
+            <div id="au-mix" class="st-list"></div>
+            <div class="st-tool" id="au-bus">
+              <label>Musique <b id="bus-music-v">70%</b><input data-bus="music" type="range" min="0" max="100" value="70"></label>
+              <label>Voix <b id="bus-voice-v">100%</b><input data-bus="voice" type="range" min="0" max="100" value="100"></label>
+              <label>Effets <b id="bus-fx-v">50%</b><input data-bus="fx" type="range" min="0" max="100" value="50"></label>
+            </div>
+            <button type="button" id="au-play" class="st-ghost">Aperçu</button>
+          </div>
+          <!-- AI / Robot: optional, OFF by default -->
+          <div class="st-pane" data-pane="ai" hidden>
+            <div class="ai-sw"><span><b>Synchroniser avec AI / Robot</b><small id="ai-state">Désactivé : vous restez en mode réel.</small></span><button type="button" id="ai-toggle" role="switch" aria-checked="false" aria-label="Synchroniser avec AI / Robot"><i></i></button></div>
+            <div id="ai-on" hidden>
+              <div class="ai">
+                <div class="ai-title">✨ Assistant IA</div>
+                <div class="ai-reply" id="ai-reply"></div>
+                <div class="ai-list" id="ai-list"></div>
+                <div class="ai-chips">
+                  <button data-q="Propose-moi une description">Description</button>
+                  <button data-q="Propose-moi un commentaire">Commentaire</button>
+                  <button data-q="Améliore l'image">Améliorer l'image</button>
+                  <button data-q="Quelle musique conviendrait ?">Musique IA selon l’ambiance</button>
+                  <button data-q="Transforme la vidéo en cartoon">Cartoon</button>
+                  <button data-q="Incarne un personnage">Personnage</button>
+                  <button type="button" id="ai-voice">Commentaire vocal IA (écoute)</button>
+                </div>
+                <div class="ai-ask"><input id="ai-q" placeholder="Demandez à l'IA…"><button id="ai-mic" title="Dictée vocale">🎤</button><button id="ai-send" title="Envoyer">➤</button></div>
+                <div class="st-hint">Lip Sync : pas encore disponible (il faut un service AI externe). Vous pouvez désactiver l’IA à tout moment pour revenir au réel.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="st-right" aria-label="Informations">
+          <div class="st-lbl">Titre (obligatoire)</div>
+          <input id="st-title" maxlength="120" placeholder="Titre du clip" autocomplete="off">
+          <div class="st-lbl">Description</div>
+          <textarea id="st-desc" placeholder="Description…"></textarea>
+          <div class="st-lbl">Hashtags</div>
+          <input id="st-tags" maxlength="200" placeholder="#arena #clip" autocomplete="off" autocapitalize="off">
+          <div class="st-lbl">Commentaire</div>
+          <textarea id="st-comment" placeholder="Commentaire…"></textarea>
+          <div class="st-lbl">Visibilité</div>
+          <select id="st-priv" aria-label="Visibilité">
+            <option value="public">Public</option><option value="followers">Abonnés uniquement</option><option value="private">Privé (moi seulement)</option>
+          </select>
+        </section>
+      </div>
+      <div class="st-pubbar"><div class="up-track"><div id="up-bar"></div></div><div id="up-label"></div><div id="up-result"></div><button class="st-pub" id="st-pub">Publier</button></div>
+    </div>
+    <div id="up-langs" class="up-langs" hidden></div>
+  </div>
+
+  <!-- Recording screen: video in the middle, timer on top, buttons at the bottom -->
+  <div id="rec" hidden class="rec" role="dialog" aria-label="Enregistrer une vidéo">
+    <div class="rec-top"><button id="rec-x" aria-label="Fermer">✕</button><span id="rec-t" class="rec-t">00:00</span><button id="rec-flip" aria-label="Changer de caméra"><i data-lucide="refresh-cw" class="h-5 w-5"></i></button></div>
+    <div class="rec-stage"><video id="rec-v" playsinline muted></video><div id="rec-msg" class="rec-msg"></div></div>
+    <div class="rec-bar">
+      <div id="rec-live" class="rec-btns"><button id="rec-go" aria-label="Enregistrer" class="rec-go"><span></span></button></div>
+      <div id="rec-review" class="rec-btns" hidden><button id="rec-redo" class="st-ghost">Refaire</button><button id="rec-use" class="st-pub">Utiliser cette vidéo</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Mode PC: fixed 800x450 window (outside the phone column) -->
+<div id="pc-back" hidden class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70">
+  <div id="pc-win" class="relative overflow-hidden rounded-xl bg-black shadow-2xl ring-1 ring-white/30" style="width:min(800px,calc(100vw - 16px));height:min(450px,calc((100vw - 16px) * 9 / 16 + 44px));max-height:calc(100vh - 16px)">
+    <div class="flex h-11 items-center justify-between bg-neutral-900 px-3 text-sm font-bold"><span id="pc-t" class="truncate"></span><button id="pc-x" aria-label="Fermer" class="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-800">✕</button></div>
+    <video id="pc-v" controls playsinline loop class="block w-full bg-black" style="height:calc(100% - 44px)"></video>
+  </div>
+</div>
+<script defer src="/app.js?v={{BUILD_ID}}"></script>
+<script type="module" src="/upload.js?v={{BUILD_ID}}"></script>
+<!-- ربط Arena-Clips بالوحش - Qaisypro-uploader -->
+<script>
+  // هادا هو الباب بين Arena-Clips و Qaisypro-uploader
+  window.ARENA_LINKED_TO_QAISYPRO = true;
+  console.log("Arena-Clips مربوط بالوحش ✅");
+</script>                                                  
+</body>
+  <body>
+
+<!-- HEADER ORIGINAL GDNA ARENA -->
+<header class="header-arena">
+  <div class="logo">GDNA <span>ARENA</span></div>
+  <div class="search-bar">
+    <input type="text" placeholder="Rechercher..." />
+    <button>🔍</button>
+  </div>
+  <button class="btn-importer" onclick="openInscription()">Importer</button>
+</header>
+
+<!-- ARENA-CLIPS ORIGINAL -->
+<main>
+  <h2>Arena-Clips</h2>
+  <p>Agadir morocco</p>
+  <div id="clips-container"></div>
+</main>
+
+<!-- TABLEAU INSCRIPTION - FIXÉ - RESPECT ORIGINAL -->
+<div id="inscriptionModal" class="gdna-modal" style="display:none;">
+  <div class="gdna-modal-box">
+    <button class="close-btn" onclick="closeInscription()">✕</button>
+    <div class="logo">GDNA <span>ARENA</span></div>
+    <h2>Créer mon compte</h2>
+    <p class="subtitle">Rejoins Arena-Clips - 1GB = 1.05 USD</p>
+
+    <label>Nom complet</label>
+    <input type="text" placeholder="Ex: Youssef El Amrani" />
+
+    <label>Email</label>
+    <input type="email" placeholder="Ex: youssef@gmail.com" />
+
+    <label>Téléphone</label>
+    <input type="tel" placeholder="Ex: 06 00 00 00 00" />
+
+    <label>Mot de passe</label>
+    <input type="password" placeholder="********" />
+
+    <button class="btn-create">Créer mon compte</button>
+    <p class="login-link">J'ai déjà un compte ? <b>Se connecter</b></p>
+  </div>
+</div>
+
+<!-- BOTTOM NAV ORIGINAL -->
+<nav class="bottom-nav">
+  <span>Accueil</span>
+  <span>Recherche</span>
+  <span>Clips</span>
+  <span>Messages</span>
+  <span>Profil</span>
+</nav>
+
+<style>
+.header-arena{display:flex;justify-content:space-between;align-items:center;padding:12px;background:#000;color:#fff}
+.logo{font-size:22px;font-weight:900;color:#fff}.logo span{color:#FFD400}
+.search-bar input{height:36px;border-radius:20px;border:1px solid #333;background:#1a1a1a;color:#fff;padding:0 12px}
+.btn-importer{background:#FFD400;border:none;padding:8px 14px;border-radius:20px;font-weight:800}
+.gdna-modal{position:fixed;inset:0;background:#000;z-index:9999;overflow-y:auto;padding:20px 16px 40px 16px}
+.gdna-modal-box{display:flex;flex-direction:column;gap:10px;max-width:420px;margin:0 auto}
+.close-btn{align-self:flex-end;background:#222;color:#fff;border:none;width:36px;height:36px;border-radius:50%;font-size:18px}
+.gdna-modal-box h2{color:#fff;text-align:center;margin:4px 0 0 0}
+.subtitle{color:#999;text-align:center;font-size:13px;margin:0 0 12px 0}
+.gdna-modal-box label{color:#fff;font-size:14px;font-weight:600;margin-top:6px}
+.gdna-modal-box input{width:100%;height:52px;background:#1a1a1a;border:1px solid #333;border-radius:12px;padding:0 14px;color:#fff;font-size:16px;box-sizing:border-box}
+.gdna-modal-box input:focus{border-color:#FFD400;outline:none}
+.btn-create{width:100%;height:52px;background:#FFD400;color:#000;font-weight:800;font-size:16px;border:none;border-radius:12px;margin-top:16px}
+.login-link{color:#999;text-align:center;font-size:14px}.login-link b{color:#FFD400}
+.bottom-nav{display:flex;justify-content:space-around;padding:12px;background:#111;color:#fff;position:fixed;bottom:0;left:0;right:0}
+body.modal-open .header-arena,body.modal-open .bottom-nav{display:none!important}
+</style>
+
+<script>
+function openInscription(){
+  document.getElementById('inscriptionModal').style.display='block';
+  document.body.classList.add('modal-open');
+}
+function closeInscription(){
+  document.getElementById('inscriptionModal').style.display='none';
+  document.body.classList.remove('modal-open');
+}
+<!-- BAR GDNA - Clips + Vrais Sections - Iframe - Clips intact -->
+<style>
+#gdna-bar{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:#fff;border-top:1px solid #eee;padding:8px 0 10px;z-index:9999}
+#gdna-bar button{flex:1;border:none;background:none;font-size:12px}
+#gdna-frame{position:fixed;inset:0;background:#fff;z-index:9998;display:none}
+#gdna-frame iframe{width:100%;height:100%;border:none}
+</style>
+<div id="gdna-bar">
+  <button onclick="closeFrame()">🎬<br>Clips</button>
+  <button onclick="openFrame('/messages')">💬<br>Messages</button>
+  <button onclick="openFrame('/shop')">🛍️<br>Boutique</button>
+  <button onclick="openFrame('/calls')">📞<br>Appels</button>
+</div>
+<div id="gdna-frame"><iframe id="gdna-iframe" src=""></iframe></div>
+</body>
+</html>
