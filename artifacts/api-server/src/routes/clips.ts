@@ -15,7 +15,7 @@ import {
 import { validateContent } from "../lib/moderate.js";
 import { retiredClipUploadsRouter } from "./clip-upload-retired.js";
 
-// ─── CLIPS — كليبسز (Reels-style stories and original declarations) ──────────
+// ─── CLIPS — كليبسز (Clips-style stories and original declarations) ──────────
 // Publishing rules:
 //  • Minimum duration 1 minute — shorter clips are REJECTED.
 //  • No upper limit (even 25 hours).
@@ -338,7 +338,7 @@ async function isAdmin(userId: number): Promise<boolean> {
   return rows[0]?.is_admin === true;
 }
 
-// ─── GET /clips/feed — Reels feed, newest first ──────────────────────────────
+// ─── GET /clips/feed — Clips feed, newest first ──────────────────────────────
 router.get("/clips/feed", createClipsFeedHandler({
   async loadRows(before, limit, signal, q = "", viewerId = null, filters = {}) {
     const client = await acquireFeedClient(signal);

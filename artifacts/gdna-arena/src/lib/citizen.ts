@@ -1,6 +1,6 @@
 import { apiPath } from "@/lib/network";
 
-/** Scoped Instagram-like light theme wrapper class (see src/index.css). */
+/** Scoped social-style light theme wrapper class (see src/index.css). */
 export const CITIZEN_LIGHT_CLASS = "citizen-light";
 
 /** Public citizen social profile route. Distinct from the archon /citizen/:username page. */

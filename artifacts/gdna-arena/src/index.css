@@ -84,7 +84,7 @@
   a, button { min-height: 44px; display: inline-flex; align-items: center; }
   nav a { min-height: 44px; }
 }
-/* ── Citizen social layer — scoped Instagram-like LIGHT theme ────────────────
+/* ── Citizen social layer — scoped social-style LIGHT theme ────────────────
    The main app runs a dark imperial theme (`.dark` on <html>). Citizen social
    surfaces opt into a clean white/light look by wrapping in `.citizen-light`.
    This re-declares the DS light token set locally so DS components (Button,

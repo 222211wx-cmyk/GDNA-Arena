@@ -1,13 +1,13 @@
-// Fullscreen vertical Reels feed for GDNA citizens. Composes the existing
-// VideoActions rail/meta over each slide, adds Facebook-Reels chrome (top bar,
+// Fullscreen vertical Clips feed for GDNA citizens. Composes the existing
+// VideoActions rail/meta over each slide, adds Facebook-Clips chrome (top bar,
 // center fullscreen button, bottom flat nav, three-column grid, on-screen
 // editing tools via horizontal swipe, search + notifications overlays), and
-// wires the reels-data-contract endpoints. One media plays at a time; offscreen
+// wires the clips-data-contract endpoints. One media plays at a time; offscreen
 // media pauses; playback URLs and posters load lazily; the feed paginates.
 
-import { reelsIcons } from "./reelsIcons";
+import { clipsIcons } from "./clipsIcons";
 import { registerNavigationLayer } from "../../lib/navigation-layers";
-import { buildTabbar } from "./reelsTabbar";
+import { buildTabbar } from "./clipsTabbar";
 import {
   fetchEngagement,
   fetchFeed,
@@ -19,14 +19,14 @@ import {
   type FeedClip,
   type Identity,
   type NotificationItem,
-} from "./reelsApi";
+} from "./clipsApi";
 import { mountVideoActions, type VideoActionState } from "./VideoActions";
 import { getInstallLang, installText, requestSectionInstall } from "../../lib/section-install";
 
 const BASE = import.meta.env.BASE_URL;
 const PAGE_SIZE = 5;
 
-type MountReelsOptions = {
+type MountClipsOptions = {
   /** Called when the camera button is pressed — opens the existing upload composer. */
   onOpenComposer: () => void;
 };
@@ -42,7 +42,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function iconButton(label: string, iconHtml: string, className = "reels-icon-btn"): HTMLButtonElement {
+function iconButton(label: string, iconHtml: string, className = "clips-icon-btn"): HTMLButtonElement {
   const btn = el("button", className, { type: "button", "aria-label": label });
   btn.innerHTML = iconHtml;
   return btn;
@@ -67,46 +67,46 @@ function avatarNode(className: string, url: string | null, name: string): HTMLEl
   return wrap;
 }
 
-export type ReelsController = {
+export type ClipsController = {
   destroy: () => void;
   pause: () => void;
   resume: () => void;
 };
 
-export function mountReels(root: HTMLElement, options: MountReelsOptions): ReelsController {
+export function mountClips(root: HTMLElement, options: MountClipsOptions): ClipsController {
   const identityPromise = resolveIdentity();
   let identity: Identity = { status: "unknown" };
 
   // ── Shell ────────────────────────────────────────────────────────────
-  const shell = el("div", "reels-shell", {
+  const shell = el("div", "clips-shell", {
     "data-tools": "closed",
-    "data-testid": "reels-shell",
+    "data-testid": "clips-shell",
     "data-clip-fullscreen-shell": "",
   });
-  shell.dataset.testid = "reels-shell";
+  shell.dataset.testid = "clips-shell";
 
   // Top bar
-  const topbar = el("div", "reels-topbar");
-  const topLeft = el("div", "reels-topbar-left");
-  const title = el("h1", "reels-title");
-  title.textContent = "Reels";
-  const menuBtn = iconButton("Menu", reelsIcons.hamburger());
+  const topbar = el("div", "clips-topbar");
+  const topLeft = el("div", "clips-topbar-left");
+  const title = el("h1", "clips-title");
+  title.textContent = "Clips";
+  const menuBtn = iconButton("Menu", clipsIcons.hamburger());
   topLeft.append(menuBtn, title);
-  const topRight = el("div", "reels-topbar-right");
-  const searchBtn = iconButton("Rechercher", reelsIcons.search());
-  const uploadBtn = iconButton("Importer une vidéo", reelsIcons.plus());
+  const topRight = el("div", "clips-topbar-right");
+  const searchBtn = iconButton("Rechercher", clipsIcons.search());
+  const uploadBtn = iconButton("Importer une vidéo", clipsIcons.plus());
   uploadBtn.addEventListener("click", () => options.onOpenComposer());
   topRight.append(searchBtn, uploadBtn);
   topbar.append(topLeft, topRight);
 
   // Feed track
-  const track = el("div", "reels-track", { "data-testid": "reels-track", tabindex: "0", "aria-label": "Fil des Clips" });
+  const track = el("div", "clips-track", { "data-testid": "clips-track", tabindex: "0", "aria-label": "Fil des Clips" });
 
   // Tools panel (horizontal-swipe editing tools)
-  const toolsPanel = el("div", "reels-tools-panel", { role: "dialog", "aria-label": "Outils d'édition", "aria-modal": "false" });
+  const toolsPanel = el("div", "clips-tools-panel", { role: "dialog", "aria-label": "Outils d'édition", "aria-modal": "false" });
 
   // Bottom navigation
-  const bottomnav = el("nav", "reels-bottomnav", { "aria-label": "Navigation principale" });
+  const bottomnav = el("nav", "clips-bottomnav", { "aria-label": "Navigation principale" });
 
   shell.append(topbar, track, toolsPanel, bottomnav);
   root.replaceChildren(shell);
@@ -132,7 +132,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
   let bellItem: HTMLButtonElement;
   let bellBadge: HTMLElement | null = null;
   function renderBottomNav() {
-    const built = buildTabbar("reels", {
+    const built = buildTabbar("clips", {
       onNotif: () => openNotifications(),
       avatarUrl: identity.status === "authenticated" ? identity.avatarUrl : null,
     });
@@ -146,7 +146,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     if (!bellItem) return;
     if (unreadCount > 0) {
       if (!bellBadge) {
-        bellBadge = el("span", "reels-badge", { "aria-hidden": "true" });
+        bellBadge = el("span", "clips-badge", { "aria-hidden": "true" });
         bellItem.append(bellBadge);
       }
       bellBadge.textContent = unreadCount > 99 ? "99+" : new Intl.NumberFormat("fr-FR").format(unreadCount);
@@ -178,15 +178,15 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
   function closeSheet() { sheetEl?.remove(); sheetEl = null; }
   function openMoreSheet(clip: FeedClip, isOwner: boolean) {
     closeSheet();
-    const backdrop = el("div", "reels-sheet", { role: "dialog", "aria-modal": "true", "aria-label": "Actions du clip" });
-    const card = el("div", "reels-sheet-card");
+    const backdrop = el("div", "clips-sheet", { role: "dialog", "aria-modal": "true", "aria-label": "Actions du clip" });
+    const card = el("div", "clips-sheet-card");
     const btn = (label: string, onClick: () => void, danger = false) => {
-      const b = el("button", danger ? "reels-sheet-btn danger" : "reels-sheet-btn", { type: "button" });
+      const b = el("button", danger ? "clips-sheet-btn danger" : "clips-sheet-btn", { type: "button" });
       b.textContent = label;
       b.addEventListener("click", onClick);
       return b;
     };
-    const note = el("p", "reels-sheet-note");
+    const note = el("p", "clips-sheet-note");
     note.setAttribute("role", "status");
     const link = clip.code ? `${location.origin}${BASE}clip/${clip.code}` : location.href;
     card.append(
@@ -198,9 +198,9 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     if (isOwner) {
       card.append(btn("🗑️ Supprimer ce clip", () => {
         card.replaceChildren();
-        const ask = el("b", "reels-sheet-ask");
+        const ask = el("b", "clips-sheet-ask");
         ask.textContent = "واش متأكد تمسح هاد الكليب؟";
-        const err = el("p", "reels-sheet-note");
+        const err = el("p", "clips-sheet-note");
         card.append(
           ask,
           btn("Oui - Supprimer", () => {
@@ -220,9 +220,9 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
 
   function createSlide(clip: FeedClip): SlideHandle {
     clipById.set(clip.id, clip);
-    const slide = el("div", "reels-slide", { "data-clip-id": String(clip.id), "data-testid": "reels-slide" });
+    const slide = el("div", "clips-slide", { "data-clip-id": String(clip.id), "data-testid": "clips-slide" });
     slide.tabIndex = -1;
-    const closeViewer = iconButton("Fermer le lecteur et afficher la grille", reelsIcons.close(), "reels-icon-btn reels-viewer-close");
+    const closeViewer = iconButton("Fermer le lecteur et afficher la grille", clipsIcons.close(), "clips-icon-btn clips-viewer-close");
     closeViewer.textContent = "Retour";
     closeViewer.setAttribute("aria-label", "Retour");
     closeViewer.addEventListener("click", () => toggleGrid(true));
@@ -230,21 +230,21 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
 
     // Background from the clip's own poster (never unrelated imagery).
     if (clip.thumb) {
-      const bg = el("div", "reels-bg");
+      const bg = el("div", "clips-bg");
       bg.style.pointerEvents = "none";
       bg.style.backgroundImage = `url("${BASE.replace(/\/$/, "")}${clip.thumb}")`;
       slide.append(bg);
     } else {
-      slide.append(el("div", "reels-bg-fallback"));
+      slide.append(el("div", "clips-bg-fallback"));
     }
 
-    const mediaWrap = el("div", "reels-media-wrap");
+    const mediaWrap = el("div", "clips-media-wrap");
     slide.append(mediaWrap);
 
     // Poster stays visible until the active video actually produces playback.
     let poster: HTMLImageElement | null = null;
     if (clip.thumb) {
-      poster = el("img", "reels-poster", { alt: "", loading: "lazy" }) as HTMLImageElement;
+      poster = el("img", "clips-poster", { alt: "", loading: "lazy" }) as HTMLImageElement;
       poster.style.pointerEvents = "none";
       poster.src = `${BASE.replace(/\/$/, "")}${clip.thumb}`;
       slide.append(poster);
@@ -252,14 +252,14 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
 
     // Center affordances: an always-visible "Plein écran" pill (icon + label) and
     // a play glyph that only overlays while paused. The fullscreen pill stays
-    // visible during playback so the viewer can always expand the active Reel.
-    const center = el("div", "reels-center", { "data-paused": "true" });
+    // visible during playback so the viewer can always expand the active Clip.
+    const center = el("div", "clips-center", { "data-paused": "true" });
     center.style.pointerEvents = "none";
-    const fsBtn = el("button", "reels-center-btn reels-fs-pill", { type: "button", "data-testid": "reels-fullscreen" });
+    const fsBtn = el("button", "clips-center-btn clips-fs-pill", { type: "button", "data-testid": "clips-fullscreen" });
     fsBtn.style.pointerEvents = "auto";
-    const fsIcon = el("span", "reels-fs-pill-icon");
-    fsIcon.innerHTML = reelsIcons.fullscreen(false);
-    const fsLabel = el("span", "reels-fs-pill-label");
+    const fsIcon = el("span", "clips-fs-pill-icon");
+    fsIcon.innerHTML = clipsIcons.fullscreen(false);
+    const fsLabel = el("span", "clips-fs-pill-label");
     fsLabel.textContent = "Plein écran";
     fsBtn.append(fsIcon, fsLabel);
     fsBtn.setAttribute("aria-label", "Plein écran");
@@ -272,7 +272,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     // The visible caption IS the editable title target. Create it up front so the
     // owner title editor (opened from the More menu / horizontal tools) renders
     // its input inside this on-screen element rather than a detached node.
-    const caption = el("p", "reels-caption", { "data-expanded": "false" });
+    const caption = el("p", "clips-caption", { "data-expanded": "false" });
     caption.setAttribute("dir", "auto");
     caption.textContent = clip.title || "";
     let actionsHandle: import("./VideoActions").VideoActionsHandle | null = null;
@@ -385,10 +385,10 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
           return;
         }
         mediaError?.remove();
-        mediaError = el("div", "reels-media-error", { role: "alert" });
+        mediaError = el("div", "clips-media-error", { role: "alert" });
         const text = el("p");
         text.textContent = "Impossible de lire ce clip. Vérifiez la connexion ou réessayez.";
-        const retry = el("button", "reels-btn", { type: "button" });
+        const retry = el("button", "clips-btn", { type: "button" });
         retry.textContent = "Réessayer";
         retry.onclick = event => {
           event.stopPropagation();
@@ -508,9 +508,9 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       const defaultTitle = meta.querySelector(".clip-meta-title");
       const defaultAudio = meta.querySelector(".clip-meta-audio");
 
-      const authorRow = el("div", "reels-author");
+      const authorRow = el("div", "clips-author");
       const avHref = `${BASE}u/${encodeURIComponent(clip.author.username)}`;
-      const avLink = el("a", "reels-avatar", { href: avHref, "aria-label": `Profil de ${clip.author.username}` });
+      const avLink = el("a", "clips-avatar", { href: avHref, "aria-label": `Profil de ${clip.author.username}` });
       if (clip.author.avatarUrl) {
         const img = el("img", undefined, { alt: "", loading: "lazy" }) as HTMLImageElement;
         img.src = clip.author.avatarUrl;
@@ -519,21 +519,21 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       } else {
         avLink.textContent = initials(clip.author.username);
       }
-      const globe = el("span", "reels-globe", { "aria-hidden": "true" });
+      const globe = el("span", "clips-globe", { "aria-hidden": "true" });
       globe.textContent = "🌍";
-      const nameLink = el("a", "reels-author-name", { href: avHref });
+      const nameLink = el("a", "clips-author-name", { href: avHref });
       nameLink.textContent = clip.author.username;
       authorRow.append(avLink, globe, nameLink);
 
-      const music = el("div", "reels-music-name");
+      const music = el("div", "clips-music-name");
       music.textContent = "♫ Son original";
 
       const isOwner = identity.status === "authenticated" && identity.accountId === clip.author.id;
-      const moreBtn = el("button", "reels-more-btn", { type: "button", "aria-label": "Plus d’actions" });
+      const moreBtn = el("button", "clips-more-btn", { type: "button", "aria-label": "Plus d’actions" });
       moreBtn.textContent = "…";
       moreBtn.addEventListener("click", () => openMoreSheet(clip, isOwner));
 
-      const descRow = el("div", "reels-desc");
+      const descRow = el("div", "clips-desc");
       descRow.append(caption, moreBtn);
 
       defaultTitle?.remove();
@@ -592,10 +592,10 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
         anyTarget.webkitRequestFullscreen();
       } else {
         // CSS fallback.
-        shell.classList.toggle("reels-css-fullscreen");
+        shell.classList.toggle("clips-css-fullscreen");
       }
     } catch {
-      shell.classList.toggle("reels-css-fullscreen");
+      shell.classList.toggle("clips-css-fullscreen");
     }
   }
 
@@ -625,7 +625,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
 
   async function advanceAfterNaturalEnd(clipId: number, media: HTMLVideoElement) {
     if (destroyed || suspended || gridOpen || searchOverlay || notifOverlay ||
-        document.hidden || document.querySelector(".reels-composer:not([hidden])") ||
+        document.hidden || document.querySelector(".clips-composer:not([hidden])") ||
         activeSlideId !== clipId) return;
 
     const intentAtEnd = playbackIntentVersion;
@@ -637,7 +637,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     if (!slides[index + 1] && hasMore) await loadPage();
 
     if (destroyed || suspended || gridOpen || searchOverlay || notifOverlay ||
-        document.hidden || document.querySelector(".reels-composer:not([hidden])") ||
+        document.hidden || document.querySelector(".clips-composer:not([hidden])") ||
         playbackIntentVersion !== intentAtEnd || activeSlideId !== clipId) return;
     index = slides.findIndex(slide => slide.id === clipId);
     const next = slides[index + 1];
@@ -729,7 +729,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
         if (slides.length === 0) {
           // A degraded response with no clips is NOT a genuine empty feed — the
           // service is temporarily throttled. Show an explicit retry action, never
-          // a false "no reels yet" message and never a bare pill on a black screen.
+          // a false "no clips yet" message and never a bare pill on a black screen.
           showFullState(page.degraded ? "degraded" : "empty");
         } else if (page.degraded) {
           // We have content but the tail was degraded — a small non-blocking pill.
@@ -754,9 +754,9 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
 
   function showDegraded() {
     if (degradedBanner) return;
-    degradedBanner = el("div", "reels-degraded-banner", { role: "status" });
+    degradedBanner = el("div", "clips-degraded-banner", { role: "status" });
     degradedBanner.textContent = "Service momentanément ralenti — réessayez";
-    const retry = el("button", "reels-btn", { type: "button" });
+    const retry = el("button", "clips-btn", { type: "button" });
     retry.textContent = "Réessayer";
     retry.onclick = () => { void loadPage(true); };
     degradedBanner.append(retry);
@@ -768,18 +768,18 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
   function clearFullState() { fullState?.remove(); fullState = null; }
   function showFullState(kind: "loading" | "empty" | "error" | "degraded") {
     clearFullState();
-    fullState = el("div", "reels-fullstate", { role: "status", "data-testid": `reels-state-${kind}` });
+    fullState = el("div", "clips-fullstate", { role: "status", "data-testid": `clips-state-${kind}` });
     if (kind === "loading") {
-      fullState.append(el("div", "reels-spinner", { "aria-label": "Chargement" }));
-      const p = el("p", "reels-muted"); p.textContent = "Chargement des Clips…"; fullState.append(p);
+      fullState.append(el("div", "clips-spinner", { "aria-label": "Chargement" }));
+      const p = el("p", "clips-muted"); p.textContent = "Chargement des Clips…"; fullState.append(p);
     } else if (kind === "empty") {
       const p = el("p"); p.textContent = searchQuery ? "Aucun résultat pour cette recherche." : "Aucun Clip pour l'instant. Soyez le premier à publier.";
-      const row = el("div", "reels-btn-row");
-      const upload = el("button", "reels-btn", { type: "button" }); upload.textContent = "Publier un clip";
+      const row = el("div", "clips-btn-row");
+      const upload = el("button", "clips-btn", { type: "button" }); upload.textContent = "Publier un clip";
       upload.addEventListener("click", options.onOpenComposer);
-      const searchBtn2 = el("button", "reels-btn reels-btn-secondary", { type: "button" }); searchBtn2.textContent = "Rechercher";
+      const searchBtn2 = el("button", "clips-btn clips-btn-secondary", { type: "button" }); searchBtn2.textContent = "Rechercher";
       searchBtn2.addEventListener("click", openSearch);
-      const gridBtn2 = el("button", "reels-btn reels-btn-secondary", { type: "button" }); gridBtn2.textContent = "Grille";
+      const gridBtn2 = el("button", "clips-btn clips-btn-secondary", { type: "button" }); gridBtn2.textContent = "Grille";
       gridBtn2.addEventListener("click", () => toggleGrid(true));
       row.append(upload, searchBtn2, gridBtn2);
       fullState.append(p, row);
@@ -787,12 +787,12 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       // Service throttled AND no clips returned: this is a temporary failure to
       // load, not a genuine empty feed. Say so plainly and offer a real retry.
       const p = el("p"); p.textContent = "Service momentanément ralenti — les Clips n'ont pas pu se charger.";
-      const retry = el("button", "reels-btn", { type: "button" }); retry.textContent = "Réessayer";
+      const retry = el("button", "clips-btn", { type: "button" }); retry.textContent = "Réessayer";
       retry.addEventListener("click", () => void loadPage(true));
       fullState.append(p, retry);
     } else {
       const p = el("p"); p.textContent = "Les Clips ne sont pas disponibles pour le moment.";
-      const retry = el("button", "reels-btn", { type: "button" }); retry.textContent = "Réessayer";
+      const retry = el("button", "clips-btn", { type: "button" }); retry.textContent = "Réessayer";
       retry.addEventListener("click", () => void loadPage(true));
       fullState.append(p, retry);
     }
@@ -821,7 +821,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       gridView = null;
       if (slides.length === 0) void loadPage();
     }
-    gridToggleBtn.innerHTML = reelsIcons.grid(gridOpen);
+    gridToggleBtn.innerHTML = clipsIcons.grid(gridOpen);
     gridToggleBtn.setAttribute("aria-pressed", String(gridOpen));
     const url = new URL(window.location.href);
     if (gridOpen) url.searchParams.set("view", "grid");
@@ -834,9 +834,9 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     const controller = new AbortController();
     gridController = controller;
     gridView?.remove();
-    gridView = el("div", "reels-grid-view", { "data-testid": "reels-grid" });
+    gridView = el("div", "clips-grid-view", { "data-testid": "clips-grid" });
     const view = gridView;
-    const status = el("p", "reels-muted", { role: "status" });
+    const status = el("p", "clips-muted", { role: "status" });
     status.textContent = "Chargement…";
     view.append(status);
     shell.append(view);
@@ -846,29 +846,29 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     if (page.degraded) throw new Error("Feed temporarily unavailable");
     gridClips = page.clips.slice(0, 6);
     view.replaceChildren();
-    const grid = el("div", "reels-grid");
+    const grid = el("div", "clips-grid");
     if (gridClips.length === 0) {
-      const empty = el("p", "reels-fullstate reels-muted");
+      const empty = el("p", "clips-fullstate clips-muted");
       empty.textContent = "Aucun Clip à afficher.";
       view.append(empty);
     } else {
       for (const clip of gridClips) {
-        const item = el("div", "reels-grid-item", { "data-clip-id": String(clip.id) });
-        const cell = el("button", "reels-grid-cell", { type: "button", "aria-label": clip.title || clip.author.username });
+        const item = el("div", "clips-grid-item", { "data-clip-id": String(clip.id) });
+        const cell = el("button", "clips-grid-cell", { type: "button", "aria-label": clip.title || clip.author.username });
         if (clip.thumb) {
           const img = el("img", undefined, { alt: "", loading: "lazy", decoding: "async" }) as HTMLImageElement;
           img.src = `${BASE.replace(/\/$/, "")}${clip.thumb}`;
           cell.append(img);
         } else {
-          const fb = el("div", "reels-grid-cell-fallback");
+          const fb = el("div", "clips-grid-cell-fallback");
           fb.textContent = clip.title || clip.author.username;
           cell.append(fb);
         }
-        const meta = el("div", "reels-grid-cell-meta");
-        const gridTitle = el("span", "reels-grid-cell-title");
+        const meta = el("div", "clips-grid-cell-meta");
+        const gridTitle = el("span", "clips-grid-cell-title");
         gridTitle.textContent = clip.title;
         gridTitle.dir = "auto";
-        const gridAuthor = el("span", "reels-grid-cell-author");
+        const gridAuthor = el("span", "clips-grid-cell-author");
         gridAuthor.textContent = `@${clip.author.username}`;
         meta.append(gridTitle, gridAuthor);
         cell.append(meta);
@@ -879,7 +879,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
           if (resolved.status !== "authenticated" || !item.isConnected) return;
           const engagement = await fetchEngagement(clip.id);
           if (engagement.isOwner && item.isConnected) {
-            const remove = iconButton("Delete clip", "×", "reels-grid-delete");
+            const remove = iconButton("Delete clip", "×", "clips-grid-delete");
             remove.addEventListener("click", async event => {
               event.stopPropagation();
               if (!window.confirm("Delete this published clip permanently?")) return;
@@ -902,14 +902,14 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       }
       view.append(grid);
     }
-    const nav = el("nav", "reels-grid-pagination", { "aria-label": "Pagination" });
-    const previous = el("button", "reels-btn", { type: "button" });
+    const nav = el("nav", "clips-grid-pagination", { "aria-label": "Pagination" });
+    const previous = el("button", "clips-btn", { type: "button" });
     previous.textContent = "Précédent";
     previous.disabled = gridPage === 0;
     previous.onclick = () => { gridPage--; void buildGrid(); };
-    const label = el("span", "reels-muted", { role: "status" });
+    const label = el("span", "clips-muted", { role: "status" });
     label.textContent = `Page ${gridPage + 1}`;
-    const next = el("button", "reels-btn", { type: "button" });
+    const next = el("button", "clips-btn", { type: "button" });
     next.textContent = "Suivant";
     next.disabled = !page.hasMore || page.nextBefore == null;
     next.onclick = () => {
@@ -922,7 +922,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     } catch {
       if (controller.signal.aborted || destroyed || !gridOpen) return;
       status.textContent = "Impossible de charger la grille.";
-      const retry = el("button", "reels-btn", { type: "button" });
+      const retry = el("button", "clips-btn", { type: "button" });
       retry.textContent = "Réessayer";
       retry.onclick = () => void buildGrid();
       view.replaceChildren(status, retry);
@@ -959,13 +959,13 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     playbackIntentVersion++;
     slides.find(s => s.id === activeSlideId)?.deactivate();
     restoreFocusTo.current = document.activeElement as HTMLElement;
-    searchOverlay = el("div", "reels-search", { role: "dialog", "aria-label": "Recherche", "aria-modal": "true", "data-testid": "reels-search" });
-    const bar = el("div", "reels-search-bar");
-    const back = iconButton("Fermer la recherche", reelsIcons.back());
-    const input = el("input", "reels-search-input", { type: "search", placeholder: "Rechercher des clips, codes, citoyens…", "aria-label": "Recherche" }) as HTMLInputElement;
+    searchOverlay = el("div", "clips-search", { role: "dialog", "aria-label": "Recherche", "aria-modal": "true", "data-testid": "clips-search" });
+    const bar = el("div", "clips-search-bar");
+    const back = iconButton("Fermer la recherche", clipsIcons.back());
+    const input = el("input", "clips-search-input", { type: "search", placeholder: "Rechercher des clips, codes, citoyens…", "aria-label": "Recherche" }) as HTMLInputElement;
     input.value = searchQuery;
     bar.append(back, input);
-    const results = el("div", "reels-search-results", { role: "list" });
+    const results = el("div", "clips-search-results", { role: "list" });
     searchOverlay.append(bar, results);
     shell.append(searchOverlay);
     input.focus();
@@ -975,7 +975,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       const controller = new AbortController();
       searchController = controller;
       const q = input.value.trim();
-      results.replaceChildren(el("p", "reels-muted"));
+      results.replaceChildren(el("p", "clips-muted"));
       (results.firstElementChild as HTMLElement).textContent = q ? "Recherche…" : "Saisissez pour rechercher.";
       if (!q) return;
       try {
@@ -983,23 +983,23 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
         if (controller.signal.aborted) return;
         results.replaceChildren();
         if (page.clips.length === 0) {
-          const p = el("p", "reels-muted"); p.textContent = "Aucun résultat."; results.append(p);
+          const p = el("p", "clips-muted"); p.textContent = "Aucun résultat."; results.append(p);
           return;
         }
         for (const clip of page.clips) {
-          const cell = el("button", "reels-grid-cell", { type: "button", role: "listitem", "aria-label": clip.title || clip.author.username });
+          const cell = el("button", "clips-grid-cell", { type: "button", role: "listitem", "aria-label": clip.title || clip.author.username });
           if (clip.thumb) {
             const img = el("img", undefined, { alt: "", loading: "lazy" }) as HTMLImageElement;
             img.src = `${BASE.replace(/\/$/, "")}${clip.thumb}`;
             cell.append(img);
           } else {
-            const fb = el("div", "reels-grid-cell-fallback"); fb.textContent = clip.title || clip.author.username; cell.append(fb);
+            const fb = el("div", "clips-grid-cell-fallback"); fb.textContent = clip.title || clip.author.username; cell.append(fb);
           }
-          const meta = el("div", "reels-grid-cell-meta");
-          const resultTitle = el("span", "reels-grid-cell-title");
+          const meta = el("div", "clips-grid-cell-meta");
+          const resultTitle = el("span", "clips-grid-cell-title");
           resultTitle.textContent = clip.title;
           resultTitle.dir = "auto";
-          const resultAuthor = el("span", "reels-grid-cell-author");
+          const resultAuthor = el("span", "clips-grid-cell-author");
           resultAuthor.textContent = `@${clip.author.username}`;
           meta.append(resultTitle, resultAuthor);
           cell.append(meta);
@@ -1013,7 +1013,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       } catch {
         if (controller.signal.aborted) return;
         results.replaceChildren();
-        const p = el("p", "reels-muted"); p.textContent = "Recherche indisponible."; results.append(p);
+        const p = el("p", "clips-muted"); p.textContent = "Recherche indisponible."; results.append(p);
       }
     };
 
@@ -1040,15 +1040,15 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     playbackIntentVersion++;
     slides.find(s => s.id === activeSlideId)?.deactivate();
     restoreFocusTo.current = document.activeElement as HTMLElement;
-    notifOverlay = el("div", "reels-notif", { role: "dialog", "aria-label": "Notifications", "aria-modal": "true", "data-testid": "reels-notifications" });
-    const head = el("div", "reels-notif-head");
-    const back = iconButton("Fermer", reelsIcons.back());
+    notifOverlay = el("div", "clips-notif", { role: "dialog", "aria-label": "Notifications", "aria-modal": "true", "data-testid": "clips-notifications" });
+    const head = el("div", "clips-notif-head");
+    const back = iconButton("Fermer", clipsIcons.back());
     const h2 = el("h2"); h2.textContent = "Notifications";
-    const readAll = el("button", "reels-notif-readall", { type: "button" });
+    const readAll = el("button", "clips-notif-readall", { type: "button" });
     readAll.textContent = "Tout marquer comme lu";
     head.append(back, h2, readAll);
-    const list = el("div", "reels-notif-list");
-    const loadingP = el("p", "reels-fullstate reels-muted"); loadingP.textContent = "Chargement…";
+    const list = el("div", "clips-notif-list");
+    const loadingP = el("p", "clips-fullstate clips-muted"); loadingP.textContent = "Chargement…";
     list.append(loadingP);
     notifOverlay.append(head, list);
     shell.append(notifOverlay);
@@ -1066,20 +1066,20 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       currentItems = items;
       container.replaceChildren();
       if (identity.status !== "authenticated") {
-        const p = el("p", "reels-fullstate reels-muted"); p.textContent = "Connectez-vous pour voir vos notifications."; container.append(p);
+        const p = el("p", "clips-fullstate clips-muted"); p.textContent = "Connectez-vous pour voir vos notifications."; container.append(p);
         return;
       }
       if (items.length === 0) {
-        const p = el("p", "reels-fullstate reels-muted"); p.textContent = "Aucune notification."; container.append(p);
+        const p = el("p", "clips-fullstate clips-muted"); p.textContent = "Aucune notification."; container.append(p);
         return;
       }
       for (const n of items) {
-        const item = el("button", "reels-notif-item", { type: "button", "data-unread": String(!n.isRead) });
-        const dot = el("span", "reels-notif-dot", { "aria-hidden": "true" });
-        const body = el("div", "reels-notif-body");
-        const t = el("p", "reels-notif-title"); t.setAttribute("dir", "auto"); t.textContent = n.title || "Notification";
+        const item = el("button", "clips-notif-item", { type: "button", "data-unread": String(!n.isRead) });
+        const dot = el("span", "clips-notif-dot", { "aria-hidden": "true" });
+        const body = el("div", "clips-notif-body");
+        const t = el("p", "clips-notif-title"); t.setAttribute("dir", "auto"); t.textContent = n.title || "Notification";
         body.append(t);
-        if (n.body) { const b = el("p", "reels-notif-text"); b.setAttribute("dir", "auto"); b.textContent = n.body; body.append(b); }
+        if (n.body) { const b = el("p", "clips-notif-text"); b.setAttribute("dir", "auto"); b.textContent = n.body; body.append(b); }
         item.append(dot, body);
         item.addEventListener("click", async () => {
           if (!n.isRead) {
@@ -1097,7 +1097,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
       renderNotifItems(list, notifications);
     }).catch(() => {
       list.replaceChildren();
-      const p = el("p", "reels-fullstate reels-muted"); p.textContent = "Notifications indisponibles."; list.append(p);
+      const p = el("p", "clips-fullstate clips-muted"); p.textContent = "Notifications indisponibles."; list.append(p);
     });
   }
   function closeNotifications() {
@@ -1109,14 +1109,14 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
 
   // ── Editing tools panel (opened via horizontal swipe or the tools button) ─
   function buildToolsPanel() {
-    const close = iconButton("Fermer les outils", reelsIcons.close(), "reels-icon-btn reels-tools-close");
+    const close = iconButton("Fermer les outils", clipsIcons.close(), "clips-icon-btn clips-tools-close");
     close.style.color = "";
-    const heading = el("h2", "reels-tools-title"); heading.textContent = "Outils";
-    const hint = el("p", "reels-tools-hint"); hint.textContent = "Glissez horizontalement pour ouvrir ou fermer les outils.";
+    const heading = el("h2", "clips-tools-title"); heading.textContent = "Outils";
+    const hint = el("p", "clips-tools-hint"); hint.textContent = "Glissez horizontalement pour ouvrir ou fermer les outils.";
     toolsPanel.append(close, heading, hint);
 
     const makeTool = (label: string, onClick: () => void) => {
-      const btn = el("button", "reels-tool-item", { type: "button" });
+      const btn = el("button", "clips-tool-item", { type: "button" });
       btn.textContent = label;
       btn.addEventListener("click", onClick);
       return btn;
@@ -1145,12 +1145,12 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
     });
     const installTool = makeTool(installText(getInstallLang(), "clipsButton"), () => {
       void requestSectionInstall("clips").then(message => {
-        const help = el("div", "reels-install-help", { role: "status" });
+        const help = el("div", "clips-install-help", { role: "status" });
         help.textContent = message;
         const closeHelp = iconButton(installText(getInstallLang(), "dismiss"), "×");
         closeHelp.addEventListener("click", () => help.remove());
         help.append(closeHelp);
-        shell.querySelector(".reels-install-help")?.remove();
+        shell.querySelector(".clips-install-help")?.remove();
         shell.append(help);
       });
     });
@@ -1180,7 +1180,7 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
   const isInteractiveTarget = (target: EventTarget | null) => {
     const targetElement = target as HTMLElement | null;
     return !!targetElement?.closest(
-      "input, textarea, select, button, a, [contenteditable='true'], .clip-comments, .reels-tools-panel",
+      "input, textarea, select, button, a, [contenteditable='true'], .clip-comments, .clips-tools-panel",
     );
   };
 
@@ -1255,12 +1255,12 @@ export function mountReels(root: HTMLElement, options: MountReelsOptions): Reels
   }
 
   const onKey = (event: KeyboardEvent) => {
-    if (searchOverlay || notifOverlay || document.querySelector(".reels-composer")) return;
+    if (searchOverlay || notifOverlay || document.querySelector(".clips-composer")) return;
     if ((event.target as HTMLElement)?.closest("input, textarea")) return;
     if (event.key === "ArrowDown" || event.key === "PageDown" || event.key === "j") { event.preventDefault(); step(1); }
     else if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "k") { event.preventDefault(); step(-1); }
     else if (event.key === "Escape") {
-      if (shell.classList.contains("reels-css-fullscreen")) shell.classList.remove("reels-css-fullscreen");
+      if (shell.classList.contains("clips-css-fullscreen")) shell.classList.remove("clips-css-fullscreen");
       else if (document.fullscreenElement === shell) void document.exitFullscreen();
     }
     else if (event.key === "f") { if (activeSlideId !== null) toggleFullscreen(); }

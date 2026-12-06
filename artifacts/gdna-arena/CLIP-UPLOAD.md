@@ -24,7 +24,7 @@ foreground-only and no reopen recovery; browser background execution is always
 best effort, especially on mobile. No beforeunload blocker is installed.
 
 Build audit: the clip bootstrap preload branch includes clip-entry and the shared
-reels icons chunk, not app-entry or its stylesheet. Citizen/messenger overlays are
+clips icons chunk, not app-entry or its stylesheet. Citizen/messenger overlays are
 dynamic imports activated explicitly. Production cold-request verification should
 also inspect actual browser requests, since older deployed assets can differ from
 the workspace build.

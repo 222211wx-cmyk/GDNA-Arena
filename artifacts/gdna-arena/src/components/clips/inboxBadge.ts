@@ -5,7 +5,7 @@ export function mountInboxBadge(link: HTMLAnchorElement): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let request: AbortController | undefined;
   const badge = document.createElement("span");
-  badge.className = "reels-badge";
+  badge.className = "clips-badge";
   badge.setAttribute("aria-hidden", "true");
   badge.hidden = true;
   link.append(badge);

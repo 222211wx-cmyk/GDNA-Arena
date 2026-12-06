@@ -1,5 +1,5 @@
 import { tokens } from "@workspace/gdna-ds/tokens";
-import { fetchFeed, type FeedClip } from "./components/clips/reelsApi";
+import { fetchFeed, type FeedClip } from "./components/clips/clipsApi";
 import { mountClipsSearchBar, clipsSearchBarCss } from "./components/clips/clipsSearchBar";
 import { CATEGORY_LABELS, recordChoice, type ClipCategory } from "./components/clips/clipsSearch";
 

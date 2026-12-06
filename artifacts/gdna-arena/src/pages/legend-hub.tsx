@@ -302,7 +302,7 @@ function GlobalArenaTab({ legend }: { legend: Legend }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-// TAB 4 — COMMUNICATION HUB (Discord + Instagram style)
+// TAB 4 — COMMUNICATION HUB (Discord-style)
 // ══════════════════════════════════════════════════════════════════════════════
 function CommsTab({ legend }: { legend: Legend }) {
   const { lang } = useLang();

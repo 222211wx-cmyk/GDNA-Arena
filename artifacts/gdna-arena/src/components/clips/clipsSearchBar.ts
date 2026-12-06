@@ -1,4 +1,4 @@
-import { fetchFeed, type FeedClip } from "./reelsApi";
+import { fetchFeed, type FeedClip } from "./clipsApi";
 import {
   CATEGORY_LABELS, loadPrefs, orderedCategories, recordChoice, searchClips,
   type ClipCategory, type ClipType,

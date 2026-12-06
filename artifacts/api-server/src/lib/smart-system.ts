@@ -183,7 +183,7 @@ export function formatSmartReportForAI(report: SmartReport): string {
     .join("\n");
 
   return `
-=== GDN-SMART SYSTEM — RAPPORT EN TEMPS REEL ===
+=== GDN-SMART SYSTEM — RAPPORT EN TEMPS RÉEL ===
 STATUT: ACTIF
 Citoyen: ${report.citizen} | Niveau: ${report.level} | Score global: ${report.overallScore}/100
 
