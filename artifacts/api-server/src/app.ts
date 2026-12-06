@@ -12,6 +12,7 @@ import { startFirebaseCallExpirationSweep } from "./lib/firebase-call-push";
 import { clipAwareJsonBody } from "./lib/clips-metadata-json.js";
 import { PERSISTENT_SESSION_TTL_MS } from "./lib/session-policy";
 import { fenceSessionStore, requireLiveSession } from "./lib/session-security";
+import { sharedCookieDomain } from "./lib/cookie-domain";
 import { startOfflineRecoveryRevocationSweep } from "./lib/offline-recovery-revocation";
 const app: Express = express();
 app.get("/health", (_req, res) => { res.status(200).json({ status: "ok" }); });
@@ -197,6 +198,11 @@ export const sessionMiddleware = session({
   },
 });
 app.use(sessionMiddleware);
+app.use((req, _res, next) => {
+  const domain = sharedCookieDomain(req.hostname);
+  if (domain && req.session) req.session.cookie.domain = domain;
+  next();
+});
 app.use("/api", requireLiveSession);
 // ── Rate limiting (brute-force & abuse shields) ──────────────────────────────
 // Strict shield on credential endpoints: 10 attempts / 15 min per IP.
