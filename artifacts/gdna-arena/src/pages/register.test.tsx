@@ -43,4 +43,14 @@ describe("Register", () => {
     expect(authV2).not.toHaveBeenCalled();
     expect(screen.getByTestId("signup-error")).not.toHaveTextContent("");
   });
+
+  it("eye button shows and hides the password", () => {
+    render(<Register />);
+    const input = screen.getByTestId("signup-password");
+    expect(input).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByTestId("signup-password-eye"));
+    expect(input).toHaveAttribute("type", "text");
+    fireEvent.click(screen.getByTestId("signup-password-eye"));
+    expect(input).toHaveAttribute("type", "password");
+  });
 });

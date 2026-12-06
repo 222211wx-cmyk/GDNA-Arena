@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Input } from "@workspace/gdna-ds/components/ui/input";
 import { Label } from "@workspace/gdna-ds/components/ui/label";
@@ -8,9 +8,9 @@ import { useLang } from "@/contexts/LangContext";
 import { authCopy, authErrorText } from "@/i18n/auth-v2-copy";
 
 const T = {
-  ar: { name: "الاسم الكامل", email: "البريد الإلكتروني", password: "كلمة السر", pw8: "8 أحرف على الأقل", create: "إنشاء حسابي", nameShort: "اكتب اسمك الكامل (3 أحرف على الأقل)", pwShort: "كلمة السر 8 أحرف على الأقل", emailBad: "أدخل بريداً إلكترونياً صحيحاً" },
-  fr: { name: "Nom complet", email: "E-mail", password: "Mot de passe", pw8: "8 caractères minimum", create: "Créer mon compte", nameShort: "Écrivez votre nom complet (3 caractères minimum)", pwShort: "Le mot de passe doit faire 8 caractères minimum", emailBad: "Saisissez une adresse e-mail valide" },
-  en: { name: "Full name", email: "Email", password: "Password", pw8: "At least 8 characters", create: "Create my account", nameShort: "Enter your full name (3 characters minimum)", pwShort: "Password must be at least 8 characters", emailBad: "Enter a valid email address" },
+  ar: { name: "الاسم الكامل", email: "البريد الإلكتروني", password: "كلمة السر", pw8: "8 أحرف على الأقل", create: "إنشاء حسابي", show: "إظهار كلمة السر", hide: "إخفاء كلمة السر", nameShort: "اكتب اسمك الكامل (3 أحرف على الأقل)", pwShort: "كلمة السر 8 أحرف على الأقل", emailBad: "أدخل بريداً إلكترونياً صحيحاً" },
+  fr: { name: "Nom complet", email: "E-mail", password: "Mot de passe", pw8: "8 caractères minimum", create: "Créer mon compte", show: "Afficher le mot de passe", hide: "Masquer le mot de passe", nameShort: "Écrivez votre nom complet (3 caractères minimum)", pwShort: "Le mot de passe doit faire 8 caractères minimum", emailBad: "Saisissez une adresse e-mail valide" },
+  en: { name: "Full name", email: "Email", password: "Password", pw8: "At least 8 characters", create: "Create my account", show: "Show password", hide: "Hide password", nameShort: "Enter your full name (3 characters minimum)", pwShort: "Password must be at least 8 characters", emailBad: "Enter a valid email address" },
 } as const;
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -23,6 +23,7 @@ export function SignupForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,7 +54,12 @@ export function SignupForm({ onDone }: { onDone: () => void }) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="signup-password">{t.password}</Label>
-        <Input id="signup-password" type="password" dir="ltr" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" placeholder={t.pw8} data-testid="signup-password" />
+        <div className="flex items-center gap-2">
+          <Input id="signup-password" type={shown ? "text" : "password"} dir="ltr" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" placeholder={t.pw8} data-testid="signup-password" className="min-w-0 flex-1" />
+          <button type="button" onClick={() => setShown(v => !v)} aria-label={shown ? t.hide : t.show} aria-pressed={shown} data-testid="signup-password-eye" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {shown ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+          </button>
+        </div>
       </div>
       <p role="alert" className="min-h-5 text-sm text-destructive" data-testid="signup-error">{error}</p>
       <Button type="submit" className="w-full" disabled={busy} data-testid="signup-submit">
