@@ -32,6 +32,26 @@ describe("VideoActions", () => {
     expect(media.loop).toBe(false);
   });
 
+  it("shares with navigator.share, falls back to copying the link, and never pauses the video", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ shared: true, shareCount: 1 })));
+    const media = document.querySelector("video") as HTMLVideoElement;
+    const pause = vi.spyOn(media, "pause");
+    const share = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    await mountVideoActions({
+      host: document.getElementById("actions")!, media,
+      titleElement: document.getElementById("title")!, clipId: 42, initial: { ...state },
+    });
+    fireEvent.click(document.querySelector('[aria-label="Partage"]')!);
+    await vi.waitFor(() => expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringContaining("/clips/42") })));
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(document.querySelector('[aria-label="Partage"]')!);
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/clips/42")));
+    expect(pause).not.toHaveBeenCalled();
+  });
+
   it("persists a heart and reflects the returned count", async () => {
     const fetchMock = vi.fn(async () => Response.json({ liked: true, likeCount: 5 }));
     vi.stubGlobal("fetch", fetchMock);

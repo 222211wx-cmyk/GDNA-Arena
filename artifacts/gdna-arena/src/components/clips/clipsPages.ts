@@ -19,7 +19,7 @@ export function mountPage(root: HTMLElement, kind: "profil" | "boite", _onPublis
   const topbar = node("div", "clips-topbar");
   topbar.append(node("span"), node("h1", "clips-title", kind === "profil" ? "Profil" : "Boîte"), node("span"));
   const page = node("div", "clips-page");
-  const { nav } = buildTabbar(kind === "profil" ? "profile" : null, { onNotif: () => location.assign(`${BASE}cli`) });
+  const { nav } = buildTabbar(kind === "profil" ? "profile" : null, { onSearch: () => location.assign(`${BASE}cli?search=1`) });
   shell.append(topbar, page, nav);
   root.replaceChildren(shell);
 
