@@ -19,7 +19,7 @@ export default function Register() {
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-[calc(100dvh-4rem)] items-center justify-center p-4">
       <Card className="w-full max-w-md border-primary/20 bg-card/50 backdrop-blur-sm">
         <CardContent className="pt-6">
-          <AuthFlow initial="signup-choice" onDone={() => setLocation(destination ?? "/social")} />
+          <AuthFlow initial="signup" onDone={() => setLocation(destination ?? "/social")} />
         </CardContent>
       </Card>
     </div>
