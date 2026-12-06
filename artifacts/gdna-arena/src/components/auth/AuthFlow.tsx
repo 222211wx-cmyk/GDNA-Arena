@@ -8,12 +8,12 @@ import { apiPath } from "@/lib/network";
 import { useLang } from "@/contexts/LangContext";
 import { AuthApiError, useAuth } from "@/contexts/AuthContext";
 import { authCopy, authErrorText } from "@/i18n/auth-v2-copy";
-import { ChannelButtons, OtpInput, PasswordField, PhoneField, toE164, useCountdown } from "./fields";
+import { ChannelButtons, OtpInput, PasswordField, useCountdown } from "./fields";
 import { SignupForm } from "./SignupForm";
 
 export type AuthView =
   | "login-choice" | "login-email" | "signup"
-  | "device" | "forgot-phone" | "forgot-code" | "forgot-new";
+  | "device" | "forgot" | "forgot-new";
 
 interface AuthConfig { googleClientId: string | null; googleMock: boolean; sms: boolean; smsReal: boolean; channels?: string[] }
 
@@ -99,8 +99,6 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
   const [password, setPassword] = useState("");
   // Sessions stay signed in until the user clicks Logout. No 30-day option.
   const remember = true;
-  const [dial, setDial] = useState("+212");
-  const [local, setLocal] = useState("");
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<{ id: string; masked: string } | null>(null);
   const [resetToken, setResetToken] = useState("");
@@ -123,7 +121,6 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
   useEffect(() => { v2("config").then(setConfig).catch(() => {}); }, []);
 
   const go = (v: AuthView) => { setView(v); setErrorCode(null); setNotice(null); setCode(""); };
-  const phone = toE164(dial, local);
   const error = errorCode === "PASSWORD_MISMATCH" ? reg.passwordMismatch
     : errorCode ? (reg.errorsExtra[errorCode] ?? authErrorText(copy, errorCode)) : null;
 
@@ -148,16 +145,9 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
   const submitLogin = (e: FormEvent) => { e.preventDefault(); void run(async () => finish(await authV2("login", { identifier, password, rememberMe: remember }))); };
   const google = (credential: string) => void run(async () => finish(await authV2("google", { credential, rememberMe: true })));
 
-  const sendForgot = () => run(async () => {
-    const r = await v2("forgot/send", { phone });
-    setChallenge({ id: r.challengeId, masked: phone }); restart(r.resendIn); go("forgot-code");
-  });
   const sendForgotEmail = () => run(async () => {
     await v2("forgot/email/send", { email });
     setNotice(copy.linkSent);
-  });
-  const resend = () => run(async () => {
-    if (view === "forgot-code") await sendForgot();
   });
   // Sends a fresh code over the channel the user just picked.
   const sendVia = (channel: ChannelOption["channel"]) => {
@@ -170,15 +160,11 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
   };
   // Resend uses the channel the citizen picked for this code; "Change channel" goes back to the chooser.
   const resendCode = () => {
-    if (view === "forgot-code") void resend();
-    else if (lastChannel) void sendVia(lastChannel);
+    if (lastChannel) void sendVia(lastChannel);
   };
   const verifyCode = (value = code) => run(async () => {
     if (!challenge || value.length !== 6) return;
-    if (view === "forgot-code") {
-      const r = await v2("forgot/verify", { challengeId: challenge.id, code: value });
-      setResetToken(r.resetToken); go("forgot-new");
-    } else if (view === "device") {
+    if (view === "device") {
       finish(await authV2("device/verify", { challengeId: challenge.id, code: value, rememberMe: remember }));
     }
   });
@@ -194,10 +180,10 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
   const row = (children: ReactNode) => <div className="space-y-1">{children}</div>;
   const title = ({
     "login-choice": copy.loginTitle, "login-email": copy.loginTitle, signup: copy.signupTitle,
-    device: copy.deviceTitle, "forgot-phone": copy.forgotTitle, "forgot-code": copy.codeTitle, "forgot-new": copy.newPasswordTitle,
+    device: copy.deviceTitle, forgot: copy.forgotTitle, "forgot-new": copy.newPasswordTitle,
   })[view];
   const showBack = view !== initial && view !== "login-choice" && view !== "signup";
-  const backTo: AuthView = view === "forgot-code" || view === "forgot-new" ? "forgot-phone" : "login-choice";
+  const backTo: AuthView = view === "forgot-new" ? "forgot" : "login-choice";
 
   const chooser = () => (
     <div className="space-y-3">
@@ -244,7 +230,7 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
         <div className="space-y-3">
           {google_}
           <Button type="button" variant="outline" className="h-11 w-full" data-testid="continue-email" onClick={() => go("login-email")}>{copy.continueEmail}</Button>
-          <Button type="button" variant="link" className="w-full" data-testid="forgot-link" onClick={() => go("forgot-phone")}>{copy.forgot}</Button>
+          <Button type="button" variant="link" className="w-full" data-testid="forgot-link" onClick={() => go("forgot")}>{copy.forgot}</Button>
           <Button type="button" variant="ghost" className="w-full" onClick={() => go("signup")}>{copy.noAccount}</Button>
         </div>
       )}
@@ -261,19 +247,12 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
           {row(<><Label htmlFor="auth-identifier">{copy.emailOrUsername}</Label><Input id="auth-identifier" dir="ltr" autoComplete="username" required value={identifier} onChange={e => setIdentifier(e.target.value)} className="text-left" /></>)}
           <PasswordField id="auth-password" label={copy.password} value={password} onChange={setPassword} autoComplete="current-password" required showLabel={reg.showPassword} hideLabel={reg.hidePassword} />
           <Button type="submit" className="h-11 w-full" disabled={busy}>{busy ? copy.working : copy.submitLogin}</Button>
-          <Button type="button" variant="link" className="w-full" onClick={() => go("forgot-phone")}>{copy.forgot}</Button>
+          <Button type="button" variant="link" className="w-full" onClick={() => go("forgot")}>{copy.forgot}</Button>
         </form>
       )}
 
-      {view === "forgot-phone" && (
-        <form onSubmit={e => { e.preventDefault(); void sendForgot(); }} className="space-y-3">
-          <p className="text-sm text-muted-foreground">{copy.forgotIntro}</p>
-          <PhoneField id="auth-forgot-phone" dial={dial} local={local} onDial={setDial} onLocal={setLocal} label={copy.phone} codeLabel={copy.countryCode} required />
-          <Button type="submit" className="h-11 w-full" disabled={busy || !phone}>{busy ? copy.working : copy.sendCode}</Button>
-        </form>
-      )}
-      {view === "forgot-phone" && (
-        <form onSubmit={e => { e.preventDefault(); void sendForgotEmail(); }} className="space-y-3 border-t pt-3">
+      {view === "forgot" && (
+        <form onSubmit={e => { e.preventDefault(); void sendForgotEmail(); }} className="space-y-3">
           <p className="text-sm text-muted-foreground">{copy.forgotEmailHint}</p>
           <Label htmlFor="auth-forgot-email">{copy.email}</Label>
           <Input id="auth-forgot-email" type="email" dir="ltr" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
@@ -281,7 +260,6 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
         </form>
       )}
 
-      {view === "forgot-code" && codeBlock(copy.codeSentTo(challenge?.masked ?? ""))}
       {view === "device" && (sent ? codeBlock(copy.deviceBody(challenge?.masked ?? "")) : chooser())}
       {view === "forgot-new" && (
         <form onSubmit={saveNewPassword} className="space-y-3">

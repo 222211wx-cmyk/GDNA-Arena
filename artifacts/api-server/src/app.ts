@@ -27,6 +27,9 @@ app.use(
   helmet({
     contentSecurityPolicy: false, // API only — the frontend is served separately
     crossOriginResourcePolicy: { policy: "cross-origin" }, // allow media/images to the app
+    // Google sign-in opens a popup that talks back to this page through window.opener. helmet's default
+    // "same-origin" cuts that link and the popup stays blank on accounts.google.com/gsi/transform.
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
   }),
 );
 
@@ -222,9 +225,9 @@ const authSendLimiter = rateLimit({
   keyGenerator: req => ipKeyGenerator(req.ip ?? ""),
   handler: tooMany(SEND_WINDOW_MS),
 });
-const AUTH_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/change-password", "/api/auth/v2/login", "/api/auth/v2/register", "/api/auth/v2/claim-legacy", "/api/auth/v2/developer/enable", "/api/auth/v2/google", "/api/auth/v2/device/verify", "/api/auth/v2/device/send", "/api/auth/v2/forgot/verify", "/api/auth/v2/forgot/reset"];
+const AUTH_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/change-password", "/api/auth/v2/login", "/api/auth/v2/register", "/api/auth/v2/claim-legacy", "/api/auth/v2/developer/enable", "/api/auth/v2/google", "/api/auth/v2/device/verify", "/api/auth/v2/device/send", "/api/auth/v2/forgot/reset"];
 app.use(AUTH_PATHS, authIpLimiter, authLimiter);
-app.use(["/api/auth/v2/forgot/send", "/api/auth/v2/forgot/email/send"], authSendLimiter);
+app.use("/api/auth/v2/forgot/email/send", authSendLimiter);
 
 // AI-powered endpoints are expensive — 30 requests / 5 min per IP.
 const aiLimiter = rateLimit({
