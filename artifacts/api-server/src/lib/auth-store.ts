@@ -138,7 +138,11 @@ export async function issueOtp(purpose: string, phone: string, userId: number | 
   );
   if (deliver) {
     try { await provider.send(phone, `GDNA Arena: ${code}`); }
-    catch { throw new AuthError(502, "SMS_FAILED"); }
+    catch {
+      // A code that never left the server must not use up the resend gap or the hourly cap.
+      await pool.query(`DELETE FROM auth_otps WHERE id = $1`, [id]).catch(() => {});
+      throw new AuthError(502, "SMS_FAILED");
+    }
   }
   return { id, resendIn: OTP_RESEND_MS / 1000 };
 }
@@ -176,7 +180,14 @@ export async function sendChallengeCode(id: string, purpose: string, channel: Ot
     [id, hmac(`${id}:${code}`), channel, destination],
   );
   try { await deliverOtp(channel, destination, code); }
-  catch { throw new AuthError(502, "DELIVERY_FAILED"); }
+  catch {
+    // Delivery failed: give the cooldown and the hourly allowance back so the user can retry or pick another channel at once.
+    await pool.query(
+      `UPDATE auth_otps SET code_hash = $2, channel = $3, destination = $4, sent_at = $5 WHERE id = $1`,
+      [id, row.code_hash, row.channel ?? null, row.destination ?? null, row.sent_at ?? null],
+    ).catch(() => {});
+    throw new AuthError(502, "DELIVERY_FAILED");
+  }
   return { resendIn: OTP_RESEND_MS / 1000 };
 }
 
