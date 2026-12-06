@@ -186,6 +186,7 @@ export async function mountVideoActions(options: MountOptions): Promise<VideoAct
     hydrate: snapshot => applyHydration(snapshot),
     dispose: () => {
       removeOutsideClick?.();
+      sheet?.remove();
       overlay.remove();
       shell.remove();
     },
@@ -418,19 +419,55 @@ export async function mountVideoActions(options: MountOptions): Promise<VideoAct
       // Sharing already succeeded for the user; a count failure is non-fatal.
     }
   };
+  // Share sheet: native share when the device has it, plus explicit targets for the
+  // main social networks, copy-link, and a message to any citizen (opens the Message menu action).
+  let sheet: HTMLElement | null = null;
+  const closeSheet = () => { sheet?.remove(); sheet = null; };
+  const openSheet = () => {
+    if (sheet) { closeSheet(); return; }
+    const text = encodeURIComponent(current.title);
+    const u = encodeURIComponent(shareUrl);
+    const targets: Array<[string, string]> = [
+      ["WhatsApp", `https://wa.me/?text=${text}%20${u}`],
+      ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+      ["X", `https://twitter.com/intent/tweet?text=${text}&url=${u}`],
+      ["Telegram", `https://t.me/share/url?url=${u}&text=${text}`],
+      ["Email", `mailto:?subject=${text}&body=${u}`],
+    ];
+    sheet = document.createElement("div");
+    sheet.className = "clip-share-sheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-label", "Partager");
+    sheet.style.cssText = "position:fixed;inset-inline:0;bottom:0;z-index:9998;background:#fff;color:#111;padding:12px 16px 20px;display:flex;flex-wrap:wrap;gap:8px;box-shadow:0 -4px 24px rgba(0,0,0,.4);border-radius:16px 16px 0 0";
+    const chip = (el: HTMLElement) => { el.style.cssText = "padding:10px 14px;border:1px solid #ddd;border-radius:999px;background:#fff;color:#111;font:14px system-ui;text-decoration:none;cursor:pointer"; return el; };
+    for (const [name, href] of targets) {
+      const a = chip(document.createElement("a")) as HTMLAnchorElement;
+      a.textContent = name; a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.addEventListener("click", () => { void recordShare(); closeSheet(); });
+      sheet.append(a);
+    }
+    const copyBtn = chip(document.createElement("button")) as HTMLButtonElement;
+    copyBtn.type = "button"; copyBtn.textContent = "Copier le lien";
+    copyBtn.addEventListener("click", async () => {
+      closeSheet();
+      if (await copyLink(shareUrl)) { await recordShare(); showMessage(status, "Lien copié"); } else showSelectableLink(status, shareUrl);
+    });
+    const citizenBtn = chip(document.createElement("button")) as HTMLButtonElement;
+    citizenBtn.type = "button"; citizenBtn.textContent = "Envoyer à un citoyen";
+    citizenBtn.addEventListener("click", () => { closeSheet(); message.click(); });
+    const closeBtn = chip(document.createElement("button")) as HTMLButtonElement;
+    closeBtn.type = "button"; closeBtn.textContent = "Fermer"; closeBtn.addEventListener("click", closeSheet);
+    sheet.append(copyBtn, citizenBtn, closeBtn);
+    document.body.append(sheet);
+  };
   share.addEventListener("click", async () => {
     try {
-      if (await copyLink(shareUrl)) {
-        await recordShare();
-        showMessage(status, "Lien copié");
-      } else {
-        // Fallback surface — the user must still copy manually, so do not count.
-        showSelectableLink(status, shareUrl);
+      if (typeof navigator.share === "function") {
+        try { await navigator.share({ title: current.title, url: shareUrl }); await recordShare(); return; }
+        catch (error) { if ((error as DOMException)?.name === "AbortError") return; }
       }
-    } catch (error) {
-      // Cancellation (AbortError) must never record a share.
-      if ((error as DOMException)?.name !== "AbortError") showMessage(status, "Partage indisponible", true);
-    }
+      openSheet();
+    } catch { showMessage(status, "Partage indisponible", true); }
   });
 
   // ── Bookmark / Save (persisted per citizen) ──────────────────────────
