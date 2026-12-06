@@ -51,6 +51,8 @@ async function sendWelcomeNotification(userId: number) {
 
 const router: IRouter = Router();
 const SALT_ROUNDS = 10;
+import { sharedCookieDomain } from "../lib/cookie-domain";
+
 const SESSION_COOKIE_OPTIONS = {
   path: "/",
   httpOnly: true,
@@ -92,6 +94,8 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
 
 function clearSessionCookie(res: Response): void {
   res.clearCookie("connect.sid", SESSION_COOKIE_OPTIONS);
+  const domain = sharedCookieDomain(res.req?.hostname);
+  if (domain) res.clearCookie("connect.sid", { ...SESSION_COOKIE_OPTIONS, domain });
 }
 
 router.post("/auth/register", async (req, res): Promise<void> => {
