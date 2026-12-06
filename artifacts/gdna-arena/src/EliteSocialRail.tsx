@@ -11,7 +11,7 @@ const ICONS = {
 } as const;
 
 /**
- * Shared right-side, Instagram-style vertical rail of WHITE OUTLINE icons.
+ * Shared right-side, social-style vertical rail of WHITE OUTLINE icons.
  * Every action is a real link to a verified/official destination with an
  * accessible label. Links open in a new tab and are marked rel="noopener".
  */
