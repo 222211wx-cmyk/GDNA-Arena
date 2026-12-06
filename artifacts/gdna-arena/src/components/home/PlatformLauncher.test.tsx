@@ -29,11 +29,11 @@ describe("platform directory", () => {
     render(<PlatformLauncher />);
     fireEvent.click(screen.getByTestId("copy-module-clips"));
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Could not copy"));
-    expect((screen.getByRole("textbox", { name: "Section link — Reels" }) as HTMLInputElement).value)
+    expect((screen.getByRole("textbox", { name: "Section link — Clips" }) as HTMLInputElement).value)
       .toBe("/clips");
   });
 
-  it("lists Calls & Messages first and Reels second", () => {
+  it("lists Calls & Messages first and Clips second", () => {
     render(<PlatformLauncher />);
     const links = screen.getAllByRole("link");
     expect(links[0].getAttribute("href")).toMatch(/\/messages$/);

@@ -10,7 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 /**
  * Homepage "مواطنون مقترحون للتعارف" — opt-in adult matchmaking suggestions only.
  * Uses matchmaking=true so the backend never leaks minors here. Rendered in the
- * scoped light theme to stay Instagram-like against the dark home page.
+ * scoped light theme to stay social-style against the dark home page.
  *
  * The section is a deliberate, always-present feature: when there are no
  * suggestions yet it shows a call to action to create/complete your profile

@@ -23,7 +23,7 @@ The official Helixly platform must continue to include every existing component 
 
 **How to apply:** The owner now requests a full flat vertical platform directory, with Calls and Messages first and Clips («كليبسز», not «ريلز») second, followed by the existing citizen sections. Keep the current platform name above a horizontal tools/settings/language row. This supersedes the limited four-entry presentation; historical navigation supplies section inventory, not old branding or authentication gates.
 
-Do not retain “Reels” / «ريلز» as customer-facing wording or as a search alias for Clips.
+Do not retain “Clips” / «ريلز» as customer-facing wording or as a search alias for Clips.
 
 **Why:** The owner explicitly repeated that the term was not authorized and requested its removal, including after it had been retained as a search synonym.
 

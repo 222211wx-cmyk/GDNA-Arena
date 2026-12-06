@@ -16,7 +16,7 @@ describe("standalone inbox badge", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(request).toHaveBeenCalledWith("/api/messages/unread-count", expect.objectContaining({ credentials: "include", cache: "no-store" }));
     expect(link.getAttribute("aria-label")).toBe("Inbox, 12 unread messages");
-    expect(link.querySelector(".reels-badge")?.textContent).toBe("12");
+    expect(link.querySelector(".clips-badge")?.textContent).toBe("12");
     hidden = true;
     document.dispatchEvent(new Event("visibilitychange"));
     await vi.advanceTimersByTimeAsync(60_000);

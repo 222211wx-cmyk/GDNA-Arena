@@ -1,6 +1,6 @@
 ---
 name: Empire CLIPS rules
-description: Owner-mandated publishing rules for the Reels-style clips tab
+description: Owner-mandated publishing rules for the Clips-style clips tab
 ---
 
 - Clips has no product-defined file-size ceiling or minimum/maximum duration. **Why:** on 2026-10-03 the owner explicitly superseded the earlier minimum-minute rule and all size ceilings. **How to apply:** never add new product upload restrictions without explicit permission; preserve authentication, valid-media and byte-integrity verification.

@@ -4,8 +4,8 @@ import { createLightweightCallBoundary } from "./lib/lightweight-call-boundary";
 import { announceAccountChange, fetchSharedClipSession, subscribeAccountChanges, subscribeSessionWake } from "./lib/account-session-events";
 import { mountVideoActions, type VideoActionState } from "./components/clips/VideoActions";
 import { clipOverlayCss } from "./components/clips/clipOverlayStyles";
-import { reelsIcons } from "./components/clips/reelsIcons";
-import { fetchEngagement } from "./components/clips/reelsApi";
+import { clipsIcons } from "./components/clips/clipsIcons";
+import { fetchEngagement } from "./components/clips/clipsApi";
 
 const BASE = import.meta.env.BASE_URL;
 const FETCH_TIMEOUT_MS = 12_000;
@@ -200,11 +200,11 @@ export function renderClipPlayer(code: string) {
   root.innerHTML = `
     <div class="direct-clip-shell" data-clip-fullscreen-shell data-testid="clip-player-shell">
       <header class="direct-topbar">
-        <a class="direct-icon" href="${BASE}" aria-label="Retour à l’accueil">${reelsIcons.back()}</a>
+        <a class="direct-icon" href="${BASE}" aria-label="Retour à l’accueil">${clipsIcons.back()}</a>
         <h1>GDNA Arena</h1>
         <div class="direct-topbar-right">
-          <a class="direct-icon" href="${BASE}clips?search=1" aria-label="Recherche">${reelsIcons.search()}</a>
-          <a class="direct-icon" href="${BASE}clips?view=grid" aria-label="Menu">${reelsIcons.hamburger()}</a>
+          <a class="direct-icon" href="${BASE}clips?search=1" aria-label="Recherche">${clipsIcons.search()}</a>
+          <a class="direct-icon" href="${BASE}clips?view=grid" aria-label="Menu">${clipsIcons.hamburger()}</a>
         </div>
       </header>
       <main dir="rtl">
@@ -220,10 +220,10 @@ export function renderClipPlayer(code: string) {
       </section>
       </main>
       <nav class="direct-bottomnav" aria-label="Navigation principale">
-        <a class="direct-nav-item" href="${BASE}">${reelsIcons.navHome(false)}<span>Accueil</span></a>
-        <a class="direct-nav-item" data-active="true" href="${BASE}clips">${reelsIcons.navReels(true)}<span>Clips</span></a>
-        <a class="direct-nav-item" href="${BASE}clips?search=1">${reelsIcons.navSearch(false)}<span>Recherche</span></a>
-        <a class="direct-nav-item" href="${BASE}login">${reelsIcons.navFriends(false)}<span>Profil</span></a>
+        <a class="direct-nav-item" href="${BASE}">${clipsIcons.navHome(false)}<span>Accueil</span></a>
+        <a class="direct-nav-item" data-active="true" href="${BASE}clips">${clipsIcons.navClips(true)}<span>Clips</span></a>
+        <a class="direct-nav-item" href="${BASE}clips?search=1">${clipsIcons.navSearch(false)}<span>Recherche</span></a>
+        <a class="direct-nav-item" href="${BASE}login">${clipsIcons.navFriends(false)}<span>Profil</span></a>
       </nav>
     </div>`;
   const calls = createLightweightCallBoundary(root);

@@ -172,13 +172,13 @@ describe("VideoActions", () => {
   });
 
   it("renders the owner title editor INSIDE the visible caption node (never a detached element)", async () => {
-    // Regression: the Reels feed passed a detached <span> as titleElement, so the
+    // Regression: the Clips feed passed a detached <span> as titleElement, so the
     // owner editor input mounted off-DOM and was invisible. The editor must render
     // into the exact on-screen node the caller supplies, and that node must be
     // connected to the document so the input is actually visible/focusable.
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ clip: { title: "x" } })));
     const caption = document.createElement("p");
-    caption.className = "reels-caption";
+    caption.className = "clips-caption";
     caption.setAttribute("dir", "auto");
     caption.textContent = "Original title";
     document.body.appendChild(caption); // the real, on-screen caption

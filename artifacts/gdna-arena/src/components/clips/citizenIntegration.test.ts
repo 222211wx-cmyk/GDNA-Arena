@@ -39,7 +39,7 @@ describe("clip citizen integration", () => {
     expect(panel).toContain('section: "helixly", clipId: options.clipId');
     expect(panel).toContain('disabled={!consent || !prompt.trim() || busy}');
     expect(panel).toContain("Metadata-only assistance");
-    for (const name of ["../../clip-entry.ts", "../../clip-player-entry.ts", "./reelsFeed.ts"]) {
+    for (const name of ["../../clip-entry.ts", "../../clip-player-entry.ts", "./clipsFeed.ts"]) {
       const source = sourceAt(name);
       expect(source).not.toMatch(/^import .*?(ClipCitizenPanel|UnifiedMessenger|App|react-dom)/m);
     }

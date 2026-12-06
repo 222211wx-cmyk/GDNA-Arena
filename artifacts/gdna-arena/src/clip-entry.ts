@@ -8,12 +8,12 @@ import {
   type ClipUploadMetadata,
 } from "./components/clips/clipUpload";
 import { markGuideSeen } from "./components/clips/guide";
-import { mountPage } from "./components/clips/reelsPages";
+import { mountPage } from "./components/clips/clipsPages";
 import { mountClipsSearchBar, clipsSearchBarCss } from "./components/clips/clipsSearchBar";
 import { readClipDuration } from "./components/clips/readClipDuration";
 import { clipOverlayCss } from "./components/clips/clipOverlayStyles";
-import { reelsShellCss } from "./components/clips/reelsStyles";
-import { mountReels, type ReelsController } from "./components/clips/reelsFeed";
+import { clipsShellCss } from "./components/clips/clipsStyles";
+import { mountClips, type ClipsController } from "./components/clips/clipsFeed";
 
 // ── شروط النشر ديال المواطن ──
 const BASE = import.meta.env.BASE_URL;
@@ -30,10 +30,10 @@ if (!root) throw new Error("Clip root is missing");
 const palette = tokens.color.dark;
 const space = tokens.spacing;
 const style = document.createElement("style");
-style.textContent = ` :root{color-scheme:dark;font-family:${tokens.fontFamily.sans.join(",")};background:${palette.background};color:${palette.foreground}} *{box-sizing:border-box}body{margin:0;background:${palette.background};color:${palette.foreground}} main{padding:calc(${space} * 4);margin:auto;max-width:48rem}header{display:flex;align-items:center;justify-content:space-between} section,form{display:grid;gap:calc(${space} * 3);padding:calc(${space} * 4);margin-block:calc(${space} * 4);background:${palette.card};border:1px solid ${palette.border};border-radius:${tokens.radius}} h1,h2,p{margin-block:calc(${space} * 2)}label{display:grid;gap:calc(${space} * 2)} input,select,button{font:inherit;color:inherit;background:${palette.secondary};border:1px solid ${palette.input};border-radius:${tokens.radius};padding:calc(${space} * 3)} input[type=checkbox],input[type=radio]{inline-size:auto}button{cursor:pointer;background:${palette.primary};color:${palette.primaryForeground};font-weight:700} button.secondary{background:${palette.secondary};color:${palette.secondaryForeground}}button:disabled{opacity:.55;cursor:not-allowed} fieldset{display:grid;gap:calc(${space} * 3);border:1px solid ${palette.border};border-radius:${tokens.radius}} fieldset label{display:flex;align-items:center;gap:calc(${space} * 2)} progress{inline-size:100%;accent-color:${palette.primary}}video,audio{inline-size:100%;max-block-size:60vh;background:${palette.background};display:block} .clip-media-frame{overflow:hidden;position:relative;border-radius:${tokens.radius}} ${clipOverlayCss(palette, space)} .comment-form,.title-edit{display:flex;gap:calc(${space} * 2)}.comment-form input,.title-edit input{min-inline-size:0;flex:1} .copy-link-fallback{inline-size:min(100%,28rem)} .clip-zoomed{transform:scale(1.35);transform-origin:center;position:relative;z-index:2}article{overflow:visible} a{color:${palette.primary}}.muted{color:${palette.mutedForeground}}.error{color:${palette.destructive}}[hidden]{display:none!important} ${clipsSearchBarCss} ${reelsShellCss(palette as unknown as Record<string, string>, space)} #reels-root main{padding:0;margin:0;max-width:none} #reels-root main > header{display:none} .reels-css-fullscreen{background:${palette.background}} .reels-install-help{position:absolute;z-index:30;top:calc(${space} * 18);inset-inline:calc(${space} * 4);padding:calc(${space} * 3);background:${palette.card};color:${palette.cardForeground};border:1px solid ${palette.border};border-radius:${tokens.radius}} .reels-install-help button{margin-inline-start:calc(${space} * 2)} `;
+style.textContent = ` :root{color-scheme:dark;font-family:${tokens.fontFamily.sans.join(",")};background:${palette.background};color:${palette.foreground}} *{box-sizing:border-box}body{margin:0;background:${palette.background};color:${palette.foreground}} main{padding:calc(${space} * 4);margin:auto;max-width:48rem}header{display:flex;align-items:center;justify-content:space-between} section,form{display:grid;gap:calc(${space} * 3);padding:calc(${space} * 4);margin-block:calc(${space} * 4);background:${palette.card};border:1px solid ${palette.border};border-radius:${tokens.radius}} h1,h2,p{margin-block:calc(${space} * 2)}label{display:grid;gap:calc(${space} * 2)} input,select,button{font:inherit;color:inherit;background:${palette.secondary};border:1px solid ${palette.input};border-radius:${tokens.radius};padding:calc(${space} * 3)} input[type=checkbox],input[type=radio]{inline-size:auto}button{cursor:pointer;background:${palette.primary};color:${palette.primaryForeground};font-weight:700} button.secondary{background:${palette.secondary};color:${palette.secondaryForeground}}button:disabled{opacity:.55;cursor:not-allowed} fieldset{display:grid;gap:calc(${space} * 3);border:1px solid ${palette.border};border-radius:${tokens.radius}} fieldset label{display:flex;align-items:center;gap:calc(${space} * 2)} progress{inline-size:100%;accent-color:${palette.primary}}video,audio{inline-size:100%;max-block-size:60vh;background:${palette.background};display:block} .clip-media-frame{overflow:hidden;position:relative;border-radius:${tokens.radius}} ${clipOverlayCss(palette, space)} .comment-form,.title-edit{display:flex;gap:calc(${space} * 2)}.comment-form input,.title-edit input{min-inline-size:0;flex:1} .copy-link-fallback{inline-size:min(100%,28rem)} .clip-zoomed{transform:scale(1.35);transform-origin:center;position:relative;z-index:2}article{overflow:visible} a{color:${palette.primary}}.muted{color:${palette.mutedForeground}}.error{color:${palette.destructive}}[hidden]{display:none!important} ${clipsSearchBarCss} ${clipsShellCss(palette as unknown as Record<string, string>, space)} #clips-root main{padding:0;margin:0;max-width:none} #clips-root main > header{display:none} .clips-css-fullscreen{background:${palette.background}} .clips-install-help{position:absolute;z-index:30;top:calc(${space} * 18);inset-inline:calc(${space} * 4);padding:calc(${space} * 3);background:${palette.card};color:${palette.cardForeground};border:1px solid ${palette.border};border-radius:${tokens.radius}} .clips-install-help button{margin-inline-start:calc(${space} * 2)} `;
 document.head.appendChild(style);
 
-root.innerHTML = `<div id="reels-root" data-testid="clip-shell"></div>
+root.innerHTML = `<div id="clips-root" data-testid="clip-shell"></div>
 <div id="composer" class="pub-backdrop" hidden>
   <div class="pub-sheet" role="dialog" aria-modal="true" aria-label="Importer une vidéo">
     <h2>Importer une vidéo</h2>
@@ -61,7 +61,7 @@ const input = element<HTMLInputElement>("file");
 const chooseFile = element<HTMLButtonElement>("choose-file");
 const progress = element<HTMLProgressElement>("progress");
 const status = element<HTMLParagraphElement>("upload-status");
-const reelsRoot = element<HTMLDivElement>("reels-root");
+const clipsRoot = element<HTMLDivElement>("clips-root");
 const composer = element<HTMLDivElement>("composer");
 const fileName = element<HTMLParagraphElement>("file-name");
 const descInput = element<HTMLInputElement>("desc");
@@ -164,11 +164,11 @@ publishBtn.addEventListener("click", async () => {
   }
 });
 
-let reels: ReelsController | null = null;
+let clips: ClipsController | null = null;
 let lastFocusBeforeComposer: HTMLElement | null = null;
 function openComposer() {
   lastFocusBeforeComposer = document.activeElement as HTMLElement;
-  reels?.pause();
+  clips?.pause();
   composer.hidden = false;
   searchBar.element.hidden = true;
   setStatus("");
@@ -183,43 +183,43 @@ function closeComposer() {
   }
   composer.hidden = true;
   searchBar.element.hidden = false;
-  reels?.resume();
+  clips?.resume();
   lastFocusBeforeComposer?.focus();
 }
 composer.addEventListener("click", event => { if (event.target === composer) closeComposer(); });
 composer.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeComposer();
 });
-function mountReelsFeed() {
-  reels?.destroy();
+function mountClipsFeed() {
+  clips?.destroy();
   try {
-    reels = mountReels(reelsRoot, { onOpenComposer: openComposer });
+    clips = mountClips(clipsRoot, { onOpenComposer: openComposer });
   } catch (error) {
     console.error("Clips feed mount failed", error);
-    reelsRoot.replaceChildren();
+    clipsRoot.replaceChildren();
     const message = document.createElement("p");
     message.setAttribute("role", "alert");
     message.textContent =
       "Impossible d’ouvrir Clips. Réessayez ou revenez à l’accueil.";
     const retry = document.createElement("button");
     retry.textContent = "Réessayer";
-    retry.onclick = mountReelsFeed;
+    retry.onclick = mountClipsFeed;
     const home = document.createElement("a");
     home.href = BASE;
     home.textContent = "Accueil";
-    reelsRoot.append(message, retry, home);
+    clipsRoot.append(message, retry, home);
   }
 }
 function reloadFeedAfterPublish() {
   closeComposer();
-  mountReelsFeed();
+  mountClipsFeed();
 }
 document.body.dataset.clipReady = "true";
 const path = window.location.pathname.replace(/\/$/, "");
 if (path.endsWith("/profil") || path.endsWith("/boite")) {
-  mountPage(reelsRoot, path.endsWith("/profil") ? "profil" : "boite", openComposer);
+  mountPage(clipsRoot, path.endsWith("/profil") ? "profil" : "boite", openComposer);
 } else {
-  mountReelsFeed();
+  mountClipsFeed();
 }
 if (/\/publi(er|sh)$/.test(path)) openComposer();
 
