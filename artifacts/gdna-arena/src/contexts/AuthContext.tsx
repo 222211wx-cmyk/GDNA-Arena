@@ -35,15 +35,6 @@ export interface AuthUser {
   developerParticle?: { key: string; label: string; ar: string; fr: string; en: string; value: number } | null;
 }
 
-/** Error carrying a server error code; the UI translates it from the language files. */
-export class AuthApiError extends Error {
-  constructor(readonly code: string) { super(code); }
-}
-
-export type AuthV2Result =
-  | { status: "ok"; user: AuthUser; phoneChallengeId?: string | null }
-  | { status: "device_verification"; challengeId: string; channels: Array<{ channel: "sms" | "whatsapp" | "email"; masked: string }>; rememberMe: boolean };
-
 const HINT_KEY = "gdna_auth_hint";
 /** Non-sensitive profile snapshot so the header can paint instantly on this device. */
 export function readAuthHint(): { id: number; displayName: string; avatarUrl: string | null } | null {
@@ -61,14 +52,12 @@ interface AuthContextType {
   loading: boolean;
   authError: string | null;
   login: (username: string, password: string, rememberMe?: boolean) => Promise<void>;
-  register: (username: string, password: string, birthDate: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<string>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   recoverAccess: (idToken: string, returnTo: string) => Promise<void>;
   recoveryAccessPending: boolean;
-  /** POST to /api/auth/v2/<path>; a finished sign-in updates the session user. */
-  authV2: (path: "login" | "signup" | "signup/verify" | "google" | "device/verify" | "developer/verify", body: Record<string, unknown>) => Promise<AuthV2Result>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -227,7 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const performRegister = async (username: string, password: string, birthDate: string) => {
+  const performRegister = async (name: string, email: string, password: string) => {
     recoveryDestinationRef.current = null;
     setRecoveryAccessPending(false);
     const { controller, generation } = beginAuthRequest();
@@ -235,7 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify({ username: username.trim(), password, birthDate }),
+      body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
       signal: controller.signal,
     });
     const data = await res.json();
@@ -312,39 +301,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
   const login = (username: string, password: string, rememberMe = true) =>
     mutate(() => performLogin(username, password, rememberMe));
-  const register = (username: string, password: string, birthDate: string) =>
-    mutate(() => performRegister(username, password, birthDate));
+  const register = (name: string, email: string, password: string) =>
+    mutate(() => performRegister(name, email, password));
   const logout = () => mutate(performLogout);
-  const authV2 = (path: "login" | "signup" | "signup/verify" | "google" | "device/verify" | "developer/verify", body: Record<string, unknown>) => {
-    let result!: AuthV2Result;
-    return mutate(async () => {
-      recoveryDestinationRef.current = null;
-      setRecoveryAccessPending(false);
-      const { controller, generation } = beginAuthRequest();
-      let res: Response;
-      try {
-        res = await fetch(apiPath(`/api/auth/v2/${path}`), {
-          method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
-          body: JSON.stringify(body), signal: controller.signal,
-        });
-      } catch { throw new AuthApiError("NETWORK"); }
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new AuthApiError(data.code ?? "SERVER_ERROR");
-      result = data as AuthV2Result;
-      // A new account with a phone to verify stays on screen until that step ends:
-      // accepting the user now would remount the page and lose the open sign-up panel.
-      // The caller finishes with refreshUser(), which accepts the (already signed-in) session.
-      const pendingPhone = path === "signup" && !!data.phoneChallengeId;
-      if (data.status === "ok" && !pendingPhone && generation === authGenerationRef.current) {
-        trackEvent(path === "signup" ? "auth_register_success" : "auth_login_success", { method: path === "google" ? "google" : "email" });
-        acceptUser(validUser(data.user), true, true);
-        externalChangeRef.current = false;
-        setAuthUnavailable(false);
-        setInitialVerified(true);
-        setLoading(false);
-      }
-    }).then(() => result);
-  };
   const recoverAccess = (idToken: string, returnTo: string) => mutate(async () => {
     // Serialize this cookie writer with login/logout and retire any /me request
     // for the old cookie before posting. Wake events queue verification while
@@ -366,7 +325,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // failure with no verified identity, never render guest/login redirects.
   if (!initialVerified) {
     return (
-      <AuthContext.Provider value={{ user, loading, authError, login, register, changePassword, logout, refreshUser, recoverAccess, recoveryAccessPending, authV2 }}>
+      <AuthContext.Provider value={{ user, loading, authError, login, register, changePassword, logout, refreshUser, recoverAccess, recoveryAccessPending }}>
         <div dir={lang === "ar" ? "rtl" : "ltr"} className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background p-6 text-center text-foreground" role="status">
           {loading ? (
             <p>{copy.checking}</p>
@@ -382,7 +341,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, authError, login, register, changePassword, logout, refreshUser, recoverAccess, recoveryAccessPending, authV2 }}>
+    <AuthContext.Provider value={{ user, loading, authError, login, register, changePassword, logout, refreshUser, recoverAccess, recoveryAccessPending }}>
       {authError && (
         <div dir={lang === "ar" ? "rtl" : "ltr"} role="alert" className="flex items-center justify-center gap-3 border-b border-destructive/30 bg-destructive/10 p-3 text-center text-sm text-foreground">
           <span>{authError}</span>

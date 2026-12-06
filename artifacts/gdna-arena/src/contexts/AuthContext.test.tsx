@@ -35,7 +35,7 @@ describe("authoritative web session", () => {
     expect(track).not.toHaveBeenCalled();
     await act(async () => {
       if (action === "login") await state.login("Citizen Name", "secret");
-      else await state.register("Citizen Name", "secret", "2000-01-01");
+      else await state.register("Citizen Name", "citizen@example.com", "secret123");
     });
     expect(track).toHaveBeenCalledExactlyOnceWith(`auth_${action}_success`, { method: "password" });
   });

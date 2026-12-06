@@ -1,37 +1,39 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Register from "./register";
 
-vi.mock("@/contexts/AuthContext", () => ({
-  AuthApiError: class extends Error { constructor(readonly code: string) { super(code); } },
-  useAuth: () => ({ user: null, authV2: vi.fn() }),
-}));
+const register = vi.fn(async () => {});
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: null, register }) }));
+vi.mock("@/contexts/LangContext", () => ({ useLang: () => ({ lang: "en" }) }));
 vi.mock("wouter", () => ({
   Redirect: () => null,
+  Link: ({ children }: { children: unknown }) => <a>{children as never}</a>,
   useLocation: () => ["/register", vi.fn()],
   useSearch: () => "",
 }));
 
-afterEach(() => { cleanup(); localStorage.clear(); });
+afterEach(() => { cleanup(); register.mockClear(); });
 
-describe("Register (new sign-up flow)", () => {
-  it("offers Google first, then email sign-up with Day/Month/Year dropdowns and no date input", () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ googleClientId: null, googleMock: false, sms: true, smsReal: false })));
+describe("Register", () => {
+  it("asks only for full name, e-mail and password", () => {
     render(<Register />);
-    expect(screen.getByTestId("google-button")).toBeVisible();
-    fireEvent.click(screen.getByTestId("continue-email"));
-    expect(screen.getByTestId("dob-day")).toBeVisible();
-    expect(screen.getByTestId("dob-month")).toBeVisible();
-    expect(screen.getByTestId("dob-year")).toBeVisible();
-    expect(document.querySelector('input[type="date"]')).toBeNull();
-    // the date placeholders are fixed Latin tokens, never translated or reversed
-    expect(screen.getByTestId("dob-day").closest("div")).toHaveAttribute("dir", "ltr");
-    expect(screen.getByTestId("dob-day")).toHaveTextContent("DD");
-    expect(screen.getByTestId("dob-month")).toHaveTextContent("MM");
-    expect(screen.getByTestId("dob-year")).toHaveTextContent("YYYY");
-    // phone is a +212 country selector plus number, always LTR
-    expect(screen.getByTestId("auth-phone-dial")).toHaveValue("+212");
-    expect(screen.getByTestId("auth-phone-number")).toHaveAttribute("dir", "ltr");
+    expect(document.querySelectorAll("input")).toHaveLength(3);
+    expect(screen.getByTestId("signup-name")).toBeVisible();
+    expect(screen.getByTestId("signup-email")).toBeVisible();
+    expect(screen.getByTestId("signup-password")).toBeVisible();
+  });
+
+  it("rejects a short password without calling the server, then submits valid input", async () => {
+    render(<Register />);
+    fireEvent.change(screen.getByTestId("signup-name"), { target: { value: "Youssef El Amrani" } });
+    fireEvent.change(screen.getByTestId("signup-email"), { target: { value: "y@example.com" } });
+    fireEvent.change(screen.getByTestId("signup-password"), { target: { value: "short" } });
+    fireEvent.click(screen.getByTestId("signup-submit"));
+    expect(screen.getByTestId("signup-error")).not.toBeEmptyDOMElement();
+    expect(register).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId("signup-password"), { target: { value: "longenough1" } });
+    fireEvent.click(screen.getByTestId("signup-submit"));
+    await waitFor(() => expect(register).toHaveBeenCalledWith("Youssef El Amrani", "y@example.com", "longenough1"));
   });
 });
