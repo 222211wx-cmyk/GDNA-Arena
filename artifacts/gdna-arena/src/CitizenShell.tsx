@@ -19,7 +19,7 @@ const TABS: { key: NonNullable<CitizenShellProps["activeTab"]>; label: string; h
 
 /**
  * Outer wrapper that scopes citizen social surfaces into the clean light theme
- * (Instagram-like white cards), separate from the imperial dark main theme.
+ * (social-style white cards), separate from the imperial dark main theme.
  */
 export function CitizenShell({ children, className, activeTab }: CitizenShellProps) {
   return (

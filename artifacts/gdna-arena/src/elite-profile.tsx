@@ -103,7 +103,7 @@ export default function EliteProfilePage() {
                 {profile.role} · {profile.nationality}
               </p>
 
-              {/* Right-side Instagram-style rail (top on mobile) */}
+              {/* Right-side social-style rail (top on mobile) */}
               <div className="mt-5 md:hidden">
                 <EliteSocialRail links={profile.social} name={profile.name} className="flex-row" />
               </div>
