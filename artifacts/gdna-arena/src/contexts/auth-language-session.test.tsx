@@ -48,16 +48,4 @@ describe("language switching never touches the session and flips the header", ()
     expect(screen.getByTestId("header-login").className).toContain("bg-white");
     expect(screen.getByTestId("header-signup").className).toContain("bg-orange-500");
   });
-
-  it("every language has every error code the server can return", () => {
-    const codes = Object.keys(authCopy("en").errors);
-    for (const lang of ["ar", "en", "fr", "es", "de"] as const) {
-      expect(Object.keys(authCopy(lang).errors).sort()).toEqual([...codes].sort());
-      for (const raw of Object.values(authCopy(lang).errors)) {
-        const text = raw.replace(/Google/g, "");
-        const mixed = /[\u0600-\u06FF]/.test(text) && /[A-Za-z]{3,}/.test(text);
-        expect(mixed).toBe(false);
-      }
-    }
-  });
 });

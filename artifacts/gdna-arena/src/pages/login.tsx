@@ -16,7 +16,7 @@ import { unlimitedMessagingAccessCopy } from "@/lib/messaging-subscription-copy"
 import { recoveryCopy } from "@/i18n/recovery-copy";
 import { recoveryEnrollmentReturnPath, recoveryRoute } from "@/lib/recovery-links";
 import { MESSAGES_ENTRY_PATH, messagesAuthUrl, messagesReturnPath } from "@/lib/messages-entry";
-import { AuthFlow } from "@/components/auth/AuthFlow";
+import { LoginForm } from "@/components/auth/AuthForms";
 
 const BRAND_STATEMENT =
   "منصة إمبراطورية حديثة - سمارت ودكاء اصطناعي حيوي مستقل ذات نظام داخلي سمارت لتطوير الذات والتنبؤات المستقبلية";
@@ -135,8 +135,7 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
           >
             <Card className="bg-card/50 backdrop-blur-sm border-primary/20 shadow-[0_0_50px_rgba(0,212,255,0.1)]">
               <CardContent className="pt-6">
-                <AuthFlow
-                  initial="login-choice"
+                <LoginForm
                   onDone={() => { if (destination) setLocation(destination); else setMode("choice"); }}
                 />
               </CardContent>

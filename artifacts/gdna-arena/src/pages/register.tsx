@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 import { messagesReturnPath } from "@/lib/messages-entry";
 import { recoveryEnrollmentReturnPath } from "@/lib/recovery-links";
-import { AuthFlow } from "@/components/auth/AuthFlow";
+import { SignupForm } from "@/components/auth/AuthForms";
 
 export default function Register() {
   const [, setLocation] = useLocation();
@@ -19,7 +19,7 @@ export default function Register() {
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-[calc(100dvh-4rem)] items-center justify-center p-4">
       <Card className="w-full max-w-md border-primary/20 bg-card/50 backdrop-blur-sm">
         <CardContent className="pt-6">
-          <AuthFlow initial="signup-choice" onDone={() => setLocation(destination ?? "/social")} />
+          <SignupForm onDone={() => setLocation(destination ?? "/social")} />
         </CardContent>
       </Card>
     </div>

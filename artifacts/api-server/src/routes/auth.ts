@@ -100,65 +100,66 @@ function clearSessionCookie(res: Response): void {
 
 router.post("/auth/register", async (req, res): Promise<void> => {
   try {
-  const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
+  // Sign-up takes exactly three fields: full name, e-mail, password.
+  const name = typeof req.body?.name === "string" ? req.body.name.trim().replace(/\s+/g, " ") : "";
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   const password = typeof req.body?.password === "string" ? req.body.password : "";
-  const birthDate = normalizeBirthDate(req.body?.birthDate);
-  if (!username || !password || !birthDate) {
-    res.status(400).json({ error: "الاسم وكلمة السر وتاريخ الميلاد مطلوبون — Nom, mot de passe et date de naissance requis" });
+  if (name.length < 3 || name.length > 40) {
+    res.status(400).json({ error: "الاسم الكامل من 3 إلى 40 حرفاً — Nom complet : 3 à 40 caractères", field: "name" });
     return;
   }
-  if (username.length < 3 || username.length > 20) {
-    res.status(400).json({ error: "اسم المستخدم يجب أن يكون بين 3 و20 حرفاً — Nom d'utilisateur: 3 à 20 caractères" });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 200) {
+    res.status(400).json({ error: "البريد الإلكتروني غير صالح — Adresse e-mail invalide", field: "email" });
     return;
   }
-  if (password.length < 6) {
-    res.status(400).json({ error: "كلمة السر يجب أن تكون 6 أحرف على الأقل — Mot de passe: 6 caractères minimum" });
-    return;
-  }
-
-  // ── Username content filter ───────────────────────────────────────────────
-  if (hasBlockedKeyword(username)) {
-    res.status(400).json({ error: "اسم المستخدم يحتوي على كلمات ممنوعة — Nom d'utilisateur interdit" });
-    return;
-  }
-  // allowTrivial: usernames are short by nature (3–20 chars) — only run the
-  // profanity/meme/OpenAI checks, not the 15-char "substance" rule.
-  const usernameMod = await moderateText(username, { allowTrivial: true });
-  if (!usernameMod.ok) {
-    res.status(400).json({ error: "اسم المستخدم رفضه فلتر المحتوى — اختر اسماً آخر | Nom rejeté par le filtre" });
+  if (password.length < 8 || password.length > 200) {
+    res.status(400).json({ error: "كلمة السر 8 أحرف على الأقل — Mot de passe : 8 caractères minimum", field: "password" });
     return;
   }
 
-  const existing = await db
-    .select()
+  // ── Name content filter ───────────────────────────────────────────────────
+  if (hasBlockedKeyword(name)) {
+    res.status(400).json({ error: "الاسم يحتوي على كلمات ممنوعة — Nom interdit", field: "name" });
+    return;
+  }
+  const nameMod = await moderateText(name, { allowTrivial: true });
+  if (!nameMod.ok) {
+    res.status(400).json({ error: "الاسم رفضه فلتر المحتوى — اختر اسماً آخر | Nom rejeté par le filtre", field: "name" });
+    return;
+  }
+
+  const emailTaken = await db
+    .select({ id: usersTable.id })
     .from(usersTable)
-    .where(sql`LOWER(${usersTable.username}) = LOWER(${username})`)
+    .where(sql`LOWER(${usersTable.email}) = ${email}`)
     .limit(1);
-
-  if (existing.length > 0) {
-    res.status(409).json({
-      error: "اسم المستخدم مأخوذ — اختر اسماً آخر | Nom d'utilisateur déjà pris",
-    });
+  if (emailTaken.length > 0) {
+    res.status(409).json({ error: "هذا البريد مسجل مسبقاً — Cette adresse e-mail a déjà un compte", field: "email" });
     return;
   }
 
   const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-  // Legacy/system tables still require a unique internal email value. Citizens
-  // never provide, receive, or authenticate with this private placeholder.
-  const internalEmail = `citizen-${randomUUID()}@gdna.internal`;
+  // The handle shown in the app is derived from the full name (max 20 chars);
+  // a short random suffix is added when it is already taken.
   let user;
-  try {
-    [user] = await db
-      .insert(usersTable)
-      .values({ username, email: internalEmail, passwordHash, birthDate })
-      .returning();
-  } catch (err: any) {
-    if (err?.code === "23505" || err?.cause?.code === "23505") {
-      // Unique-index race: someone registered the same username concurrently.
-      res.status(409).json({ error: "اسم المستخدم مأخوذ — اختر اسماً آخر | Nom d'utilisateur déjà pris" });
-      return;
+  for (let attempt = 0; !user; attempt++) {
+    const suffix = attempt === 0 ? "" : `-${randomUUID().slice(0, 4)}`;
+    const username = name.slice(0, 20 - suffix.length).trim() + suffix;
+    try {
+      [user] = await db
+        .insert(usersTable)
+        .values({ username, email, passwordHash })
+        .returning();
+    } catch (err: any) {
+      const code = err?.code ?? err?.cause?.code;
+      const detail = String(err?.detail ?? err?.cause?.detail ?? err?.constraint ?? err?.cause?.constraint ?? "");
+      if (code !== "23505") throw err;
+      if (/email/i.test(detail)) {
+        res.status(409).json({ error: "هذا البريد مسجل مسبقاً — Cette adresse e-mail a déjà un compte", field: "email" });
+        return;
+      }
+      if (attempt >= 5) throw err;
     }
-    throw err;
   }
 
   // Simple flow: register → logged in immediately, persistent rolling session.
@@ -249,7 +250,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   const matches = await db
     .select({ user: usersTable, credentialEpoch: sql<number>`credential_epoch` })
     .from(usersTable)
-    .where(sql`LOWER(${usersTable.username}) = LOWER(${username})`)
+    .where(sql`LOWER(${usersTable.username}) = LOWER(${username}) OR LOWER(${usersTable.email}) = LOWER(${username})`)
     .orderBy(usersTable.id)
     .limit(2);
 
