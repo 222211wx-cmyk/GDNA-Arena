@@ -1,3 +1,5 @@
+import { hubText } from "../../i18n/comm-hub-copy";
+import { getInstallLang } from "../../lib/section-install";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountClips, type ClipsController } from "./clipsFeed";
 
@@ -93,9 +95,9 @@ describe("critical Clips navigation", () => {
     controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     const labels = [...document.querySelectorAll(".clips-bottomnav .clips-nav-item")]
       .map(node => node.getAttribute("aria-label"));
-    expect(labels).toEqual(["Accueil", "Clips", "Recherche", "Boîte de réception", "Profil"]);
+    expect(labels).toEqual(["Accueil", "Clips", "Recherche", hubText(getInstallLang(), "title"), "Profil"]);
     expect(document.querySelector('.clips-bottomnav [data-nav="publish"]')).toBeNull();
-    expect(document.querySelector('[data-nav="inbox"]')?.getAttribute("href")).toBe("/messages");
+    expect(document.querySelector('[data-nav="comms"]')?.getAttribute("href")).toBe("/messages-calls");
     expect(document.querySelector('[data-nav="profile"]')?.getAttribute("href")).toBe("/profil");
     expect(document.querySelector(".clips-title")?.textContent).toBe("Clips");
   });

@@ -4,6 +4,8 @@ export function mountInboxBadge(link: HTMLAnchorElement): () => void {
   let pageHidden = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let request: AbortController | undefined;
+  // Keep the tab's own (localized) name in the accessible label; "Inbox" only when the link has none.
+  const base = link.getAttribute("aria-label") || "Inbox";
   const badge = document.createElement("span");
   badge.className = "clips-badge";
   badge.setAttribute("aria-hidden", "true");
@@ -28,12 +30,12 @@ export function mountInboxBadge(link: HTMLAnchorElement): () => void {
       if (controller.signal.aborted) return;
       badge.hidden = data.count === 0;
       badge.textContent = data.count > 99 ? "99+" : String(data.count);
-      link.setAttribute("aria-label", data.count > 0 ? `Inbox, ${data.count} unread messages` : "Inbox, no unread messages");
+      link.setAttribute("aria-label", data.count > 0 ? `${base}, ${data.count} unread messages` : `${base}, no unread messages`);
       link.removeAttribute("title");
     } catch {
       if (!controller.signal.aborted) {
         badge.hidden = true;
-        link.setAttribute("aria-label", "Inbox, unread count unavailable");
+        link.setAttribute("aria-label", `${base}, unread count unavailable`);
         link.title = "Unread count unavailable";
       }
     } finally {

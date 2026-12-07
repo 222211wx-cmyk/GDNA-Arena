@@ -527,7 +527,7 @@ export function clipsShellCss(palette: Palette, space: string): string {
     justify-content:space-around;align-items:center}
   .clips-nav-item{flex:1;min-width:44px;min-height:44px;padding:2px 0;background:none;border:0;
     display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;color:#9a9a9a;cursor:pointer;position:relative}
-  .clips-nav-item[data-nav="inbox"]{flex:1.7}
+  .clips-nav-item[data-nav="comms"]{flex:1.7}
   .clips-nav-label{font-size:10px;line-height:1.1;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .clips-nav-item svg{width:24px;height:24px}
   .clips-nav-item[data-active="true"]{color:#fff}

@@ -1,11 +1,13 @@
-// Persistent bottom tab bar: Accueil, Clips, Recherche, Boîte de réception
+// Persistent bottom tab bar: Accueil, Clips, Recherche, Messages et Appels
 // (unread badge), Profil (avatar). Shared by the feed and /profil.
 
+import { getInstallLang } from "../../lib/section-install";
+import { hubText } from "../../i18n/comm-hub-copy";
 import { clipsIcons } from "./clipsIcons";
 
 const BASE = import.meta.env.BASE_URL;
 
-export type TabKey = "home" | "clips" | "search" | "inbox" | "profile";
+export type TabKey = "home" | "clips" | "search" | "comms" | "profile";
 
 function tab(tag: "a" | "button", key: TabKey, label: string, iconHtml: string, active: boolean) {
   const node = document.createElement(tag);
@@ -38,7 +40,8 @@ export function buildTabbar(
   const clips = link("clips", "Clips", `${BASE}cli`, clipsIcons.navClips(active === "clips"));
   const search = tab("button", "search", "Recherche", clipsIcons.navSearch(active === "search"), active === "search") as HTMLButtonElement;
   search.addEventListener("click", opts.onSearch);
-  const inbox = link("inbox", "Boîte de réception", `${BASE}messages`, clipsIcons.navInbox(active === "inbox"));
+  // One section for conversations, calls and contacts (replaces the single inbox entry); named in the user's language.
+  const inbox = link("comms", hubText(getInstallLang(), "title"), `${BASE}messages-calls`, clipsIcons.navComms(active === "comms"));
   const profile = link("profile", "Profil", `${BASE}profil`, clipsIcons.navUser(active === "profile"));
   if (opts.avatarUrl) {
     const img = document.createElement("img");
