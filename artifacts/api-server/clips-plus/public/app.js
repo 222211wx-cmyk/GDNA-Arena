@@ -1336,8 +1336,8 @@
     msgMenu = document.createElement('div');
     msgMenu.className = 'absolute bottom-[calc(72px+env(safe-area-inset-bottom))] right-3 z-50 flex gap-2 rounded-full border border-white/15 bg-black/90 p-2 shadow-lg';
     [['Messages et appels', function () { nav('/messages'); }, 'M3 4h12a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 15 13H8l-3 2.5V13H3a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 3 4z'],
-     ['Boutique', function () { goSite('/shop'); }, 'M4 7h16l-1 12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1ZM8.5 7a3.5 3.5 0 0 1 7 0'],
-     ['Arène', function () { goSite('/games'); }, 'M5 7h14a4 4 0 0 1 0 11H5a4 4 0 0 1 0-11zM7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01']].forEach(function (it) {
+     ['Arène', function () { goSite('/games'); }, 'M5 7h14a4 4 0 0 1 0 11H5a4 4 0 0 1 0-11zM7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01'],
+     ['Boutique', function () { goSite('/shop'); }, 'M4 7h16l-1 12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1ZM8.5 7a3.5 3.5 0 0 1 7 0']].forEach(function (it) {
       var b = document.createElement('button');
       b.setAttribute('aria-label', it[0]); b.title = it[0];
       b.className = 'flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white';

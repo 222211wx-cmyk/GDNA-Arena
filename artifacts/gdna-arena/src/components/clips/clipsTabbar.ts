@@ -52,8 +52,8 @@ export function buildTabbar(
   };
   menu.append(
     entry("Messages et appels", `${BASE}messages`, clipsIcons.navMessages()),
-    entry("Boutique", `${BASE}shop`, clipsIcons.navShop(false)),
     entry("Arène", `${BASE}games`, clipsIcons.navGames()),
+    entry("Boutique", `${BASE}shop`, clipsIcons.navShop(false)),
   );
   messages.setAttribute("aria-haspopup", "true");
   messages.setAttribute("aria-expanded", "false");
