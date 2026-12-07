@@ -57,6 +57,7 @@ import StoriesPage from "@/pages/stories";
 import EventsPage from "@/pages/events";
 import MessagesPage from "@/pages/messages";
 import MissedCallsPage from "@/pages/missed-calls";
+import CommHubPage from "@/pages/comm-hub";
 import CelebrationsPage from "@/pages/celebrations";
 import Hub from "@/pages/hub";
 import Empire from "@/pages/empire";
@@ -243,6 +244,7 @@ function PageWrapper() {
             <Redirect to={`${MESSAGES_ENTRY_PATH}${window.location.search}${window.location.hash}`} replace />
           </Route>
           <Route path="/missed-calls" component={MissedCallsPage} />
+          <Route path="/messages-calls" component={CommHubPage} />
           <Route path="/celebrations" component={CelebrationsPage} />
           <Route path="/press" component={PressPage} />
           <Route path="/neural-core" component={NeuralCorePage} />
