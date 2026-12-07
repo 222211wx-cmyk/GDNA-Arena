@@ -304,7 +304,6 @@
   function updateBar() {
     dis($('b-prev'), !(ov || canClip(-1) || canHist(-1)));
     dis($('b-next'), !(!ov && (canClip(1) || canHist(1))));
-    dis($('b-x'), !ov && PATHN() === '/');
   }
   // on the feed or the viewer the arrows step through clips; on other pages (and at the ends) they walk the history
   function prevNext(d) {
@@ -314,7 +313,7 @@
   $('b-prev').onclick = function () { prevNext(-1); };
   $('b-next').onclick = function () { prevNext(1); };
   // X closes the open sheet, else the clip viewer, else leaves the page for the feed; it never closes the site
-  $('b-x').onclick = function () { if (ov) closeOverlay(); else if (viewer) goBack(); else if (PATHN() !== '/') nav('/'); };
+  $('b-x').onclick = function () { if (ov) closeOverlay(); else if (viewer) goBack(); else if (PATHN() !== '/') nav('/'); else { try { window.parent.postMessage({ type: 'clips-plus-back' }, window.location.origin); } catch (e) { /* ignore */ } } };
 
   // swipe right = previous, swipe left = next (anywhere except inputs and horizontally scrolling rows)
   var sx = null, sy = 0;
