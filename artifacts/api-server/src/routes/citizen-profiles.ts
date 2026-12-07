@@ -128,6 +128,8 @@ router.post("/citizen-profiles/me/media", auth, limited, (req, res, next) => {
       const account = await tx.execute(sql`SELECT id FROM users WHERE id=${id} AND password_hash <> 'DELETED' FOR UPDATE`);
       if (!account.rows.length) throw new Error("Account no longer available");
       await tx.insert(citizenProfilesTable).values({ userId: id, ...field }).onConflictDoUpdate({ target: citizenProfilesTable.userId, set: field });
+      // The header, Clips profile and /auth/me read the avatar from auth_profiles: keep it in step with the saved upload.
+      if (kind === "avatar") await tx.execute(sql`INSERT INTO auth_profiles (user_id, avatar_url) VALUES (${id}, ${url}) ON CONFLICT (user_id) DO UPDATE SET avatar_url = EXCLUDED.avatar_url`);
       await tx.execute(sql`UPDATE clip_storage_cleanup SET retry_at=NOW() WHERE clip_id=${-id} AND object_name LIKE 'r2:citizen-media/%'`);
     });
     persisted = true;

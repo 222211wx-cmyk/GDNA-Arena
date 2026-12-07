@@ -168,7 +168,7 @@ function PublicProfile({ profile }: { profile: CitizenProfile; username: string 
 // ── Owner (editable) profile ──────────────────────────────────────────────────
 function OwnProfile({ profile }: { profile: CitizenProfile }) {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const meta = useCitizenMeta();
   const update = useUpdateMyProfile();
   const upload = useUploadProfileMedia();
@@ -223,7 +223,10 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
       return;
     }
     upload.mutate({ kind, file }, {
-      onSuccess: () => toast({ title: kind === "avatar" ? "تم حفظ الصورة الشخصية" : "تم حفظ صورة الغلاف", description: "ستظهر في ملفك الآن." }),
+      onSuccess: () => {
+        if (kind === "avatar") void refreshUser(); // header and Clips read the avatar from the session user
+        toast({ title: kind === "avatar" ? "تم حفظ الصورة الشخصية" : "تم حفظ صورة الغلاف", description: "الصورة محفوظة وستبقى ظاهرة في ملفك." });
+      },
       onError: (e) => toast({ title: "فشل الرفع", description: profileErrorMessage(e), variant: "destructive" }),
     });
   };

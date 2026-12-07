@@ -209,7 +209,10 @@ export function useUploadProfileMedia() {
         { method: "POST", body: form },
       );
     },
-    onSuccess: () => {
+    onSuccess: (data, { kind }) => {
+      // Runs only after the server stored the image and saved its URL: show the saved URL, then re-read the profile.
+      qc.setQueryData<CitizenProfile>(citizenKeys.me(scope), (old) =>
+        old ? { ...old, ...(kind === "avatar" ? { avatarUrl: data.url } : { coverUrl: data.url }) } : old);
       void qc.invalidateQueries({ queryKey: citizenKeys.me(scope) });
     },
   });
