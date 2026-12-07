@@ -30,12 +30,22 @@ router.get("/citizen-profiles/me", auth, async (req, res) => {
   res.json(await citizenProjection(req.session.userId!, req.session.userId));
 });
 router.put("/citizen-profiles/me", auth, limited, async (req, res) => {
-  const parsed = CitizenSaveProfileBody.strict().safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "Invalid profile fields" }); return; }
+  // The editor sends an empty bio as null/blank; the column is NOT NULL, so store "" instead of rejecting the whole save.
+  const raw = req.body && typeof req.body === "object" ? { ...req.body } : req.body;
+  if (raw && typeof raw === "object") {
+    if (raw.bio === null) raw.bio = "";
+    if (typeof raw.displayName === "string") raw.displayName = raw.displayName.trim();
+    if (typeof raw.bio === "string") raw.bio = raw.bio.trim();
+  }
+  const parsed = CitizenSaveProfileBody.strict().safeParse(raw);
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    res.status(400).json({ error: "Invalid profile fields", code: "invalid_profile_field", field }); return;
+  }
   const data = parsed.data;
   if (!validCity(data.city) || data.interests?.some(i => !CITIZEN_INTERESTS.includes(i)) ||
     Object.keys(data.fieldVisibility ?? {}).some(k => !CITIZEN_FIELDS.includes(k)) || (data.displayName !== undefined && !data.displayName.trim())) {
-    res.status(400).json({ error: "Use the allowed cities, interests and privacy fields" }); return;
+    res.status(400).json({ error: "Use the allowed cities, interests and privacy fields", code: "invalid_profile_choice" }); return;
   }
   const id = req.session.userId!;
   const user = (await pool.query("SELECT birth_date FROM users WHERE id=$1", [id])).rows[0];
@@ -83,14 +93,21 @@ router.get("/citizen-profiles/map", discover);
 
 router.post("/citizen-profiles/me/media", auth, limited, (req, res, next) => {
   if (!["avatar", "cover"].includes(String(req.query.kind))) { res.status(400).json({ error: "kind must be avatar or cover" }); return; }
-  if (!r2Config()) { res.status(503).json({ error: "Image storage unavailable" }); return; }
-  upload.single("image")(req, res, error => { if (error) { res.status(400).json({ error: "Upload one image, maximum 5 MiB" }); return; } next(); });
+  if (!r2Config()) { res.status(503).json({ error: "Image storage unavailable", code: "storage_unavailable" }); return; }
+  upload.single("image")(req, res, error => {
+    if (error) {
+      const tooLarge = (error as { code?: string }).code === "LIMIT_FILE_SIZE";
+      res.status(tooLarge ? 413 : 400).json({ error: "Upload one image, maximum 5 MiB", code: tooLarge ? "image_too_large" : "image_upload_invalid" }); return;
+    }
+    next();
+  });
 }, async (req, res) => {
   const file = req.file;
   const contentType = file ? citizenImageType(file.buffer) : null;
-  if (!file || !contentType || file.mimetype !== contentType) { res.status(400).json({ error: "Valid JPEG, PNG or WebP image required" }); return; }
+  // The file's real bytes decide the type; browsers/phones report image/jpg or an empty mimetype for valid photos.
+  if (!file || !contentType) { res.status(400).json({ error: "Valid JPEG, PNG or WebP image required", code: "image_type_invalid" }); return; }
   try {
-    if (!await validateCitizenImage(file.buffer)) { res.status(400).json({ error: "Image cannot be decoded or exceeds the 25-megapixel limit" }); return; }
+    if (!await validateCitizenImage(file.buffer)) { res.status(400).json({ error: "Image cannot be decoded or exceeds the 25-megapixel limit", code: "image_undecodable" }); return; }
   } catch {
     res.status(503).json({ error: "Image validation is temporarily unavailable" }); return;
   }
