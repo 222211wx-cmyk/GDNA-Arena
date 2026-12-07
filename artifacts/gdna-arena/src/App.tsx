@@ -79,6 +79,7 @@ import FortressPage from "@/pages/fortress";
 import SearchPage from "@/pages/search";
 import AmisPage from "@/pages/amis";
 import { Footer } from "@/components/layout/footer";
+import { CoreTabs, isCoreTabsPath } from "@/components/layout/core-tabs";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import CinemaPage   from "@/pages/cinema";
 import AdminRevenuePage from "@/pages/admin-revenue";
@@ -289,6 +290,7 @@ function Router() {
       </div>
       <PageWrapper />
       {!isChoiceEntry && !isMessagesEntry && <Footer />}
+      {isCoreTabsPath(location) && <CoreTabs />}
       <CookieBanner />
       <AgeGate />
       <GeoBlock />
