@@ -2,7 +2,6 @@
 // Notifications (badge), Profil (avatar). Shared by the feed and /profil.
 
 import { clipsIcons } from "./clipsIcons";
-import { mountInboxBadge } from "./inboxBadge";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -35,9 +34,8 @@ export function buildTabbar(
   const clips = link("clips", "Clips", `${BASE}cli`, clipsIcons.navClips(active === "clips"));
   const friends = link("friends", "Amis", `${BASE}friends`, clipsIcons.navFriends(active === "friends"));
   const market = link("market", "Boutique", `${BASE}shop`, clipsIcons.navShop(active === "market"));
-  // One button for calls and messages; a tap opens three icons: Messages et appels, Boutique, Arène.
+  // One button for calls and messages; a tap opens three icons: Messages et appels, Arène, Boutique.
   const messages = tab("button", "messages", "Messages et appels", clipsIcons.navMessages(), false) as HTMLButtonElement;
-  mountInboxBadge(messages);
   const menu = document.createElement("div");
   menu.className = "clips-nav-menu";
   menu.hidden = true;
