@@ -5,7 +5,7 @@ import { clipsIcons } from "./clipsIcons";
 
 const BASE = import.meta.env.BASE_URL;
 
-export type TabKey = "home" | "clips" | "friends" | "market" | "notif" | "profile";
+export type TabKey = "home" | "clips" | "messages" | "friends" | "market" | "notif" | "profile";
 
 function tab(tag: "a" | "button", key: TabKey, label: string, iconHtml: string, active: boolean) {
   const node = document.createElement(tag);
@@ -34,6 +34,31 @@ export function buildTabbar(
   const clips = link("clips", "Clips", `${BASE}cli`, clipsIcons.navClips(active === "clips"));
   const friends = link("friends", "Amis", `${BASE}friends`, clipsIcons.navFriends(active === "friends"));
   const market = link("market", "Boutique", `${BASE}shop`, clipsIcons.navShop(active === "market"));
+  // One button for calls and messages; a tap opens three icons: Messages et appels, Arène, Boutique.
+  const messages = tab("button", "messages", "Messages et appels", clipsIcons.navMessages(), false) as HTMLButtonElement;
+  const menu = document.createElement("div");
+  menu.className = "clips-nav-menu";
+  menu.hidden = true;
+  const entry = (label: string, href: string, icon: string) => {
+    const a = document.createElement("a");
+    a.className = "clips-nav-menu-item";
+    a.href = href;
+    a.setAttribute("aria-label", label);
+    a.title = label;
+    a.innerHTML = icon;
+    return a;
+  };
+  menu.append(
+    entry("Messages et appels", `${BASE}messages`, clipsIcons.navMessages()),
+    entry("Arène", `${BASE}games`, clipsIcons.navGames()),
+    entry("Boutique", `${BASE}shop`, clipsIcons.navShop(false)),
+  );
+  messages.setAttribute("aria-haspopup", "true");
+  messages.setAttribute("aria-expanded", "false");
+  const setMenu = (open: boolean) => { menu.hidden = !open; messages.setAttribute("aria-expanded", String(open)); };
+  messages.addEventListener("click", e => { e.stopPropagation(); setMenu(menu.hidden); });
+  document.addEventListener("click", e => { if (!menu.hidden && !menu.contains(e.target as Node)) setMenu(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
   const notif = tab("button", "notif", "Notifications", clipsIcons.navBell(active === "notif"), active === "notif") as HTMLButtonElement;
   notif.addEventListener("click", opts.onNotif);
   const profile = link("profile", "Profil", `${BASE}profil`, clipsIcons.navUser(active === "profile"));
@@ -44,6 +69,6 @@ export function buildTabbar(
     img.src = opts.avatarUrl;
     profile.replaceChildren(img);
   }
-  nav.append(home, clips, friends, market, notif, profile);
+  nav.append(home, clips, friends, market, messages, notif, profile, menu);
   return { nav, notif, profile };
 }

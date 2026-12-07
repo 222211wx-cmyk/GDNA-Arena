@@ -93,11 +93,11 @@ describe("critical Clips navigation", () => {
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/messages/unread-count"))).toBe(false);
   });
 
-  it("keeps the six icon tabs in the persistent bottom nav", () => {
+  it("keeps the icon tabs, with one calls and messages button, in the persistent bottom nav", () => {
     controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     const labels = [...document.querySelectorAll(".clips-bottomnav .clips-nav-item")]
       .map(node => node.getAttribute("aria-label"));
-    expect(labels).toEqual(["Accueil", "Clips", "Amis", "Boutique", "Notifications", "Profil"]);
+    expect(labels).toEqual(["Accueil", "Clips", "Amis", "Boutique", "Messages et appels", "Notifications", "Profil"]);
     expect(document.querySelector('.clips-bottomnav [data-nav="publish"]')).toBeNull();
     expect(document.querySelector('[data-nav="inbox"]')).toBeNull();
     expect(document.querySelector('[data-nav="profile"]')?.getAttribute("href")).toBe("/profil");

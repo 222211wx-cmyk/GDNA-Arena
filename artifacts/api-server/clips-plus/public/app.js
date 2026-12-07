@@ -1327,9 +1327,31 @@
   // fixed tab title: always shown and active; already on /Arena-Clips it stays on the tab, otherwise it opens gdnaarena.app/Arena-Clips
   $('tab-clips').onclick = function () { if (/^\/arena-clips(\/|$)/i.test(location.pathname)) { /* already on the tab: stay */ } else location.href = SITE.replace(/\/?$/, '/') + 'Arena-Clips'; };
   $('b-lang').onclick = languagePicker;
+  // ONE calls-and-messages button: a tap opens three icons (Messages, Boutique, Arène)
+  var msgMenu = null;
+  function closeMsgMenu() { if (msgMenu) { msgMenu.remove(); msgMenu = null; } }
+  function goSite(path) { try { window.top.location.assign(path); } catch (e) { location.href = path; } }
+  function toggleMsgMenu(btn) {
+    if (msgMenu) return closeMsgMenu();
+    msgMenu = document.createElement('div');
+    msgMenu.className = 'absolute bottom-[calc(72px+env(safe-area-inset-bottom))] right-3 z-50 flex gap-2 rounded-full border border-white/15 bg-black/90 p-2 shadow-lg';
+    [['Messages et appels', function () { nav('/messages'); }, 'M3 4h12a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 15 13H8l-3 2.5V13H3a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 3 4z'],
+     ['Arène', function () { goSite('/games'); }, 'M5 7h14a4 4 0 0 1 0 11H5a4 4 0 0 1 0-11zM7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01'],
+     ['Boutique', function () { goSite('/shop'); }, 'M4 7h16l-1 12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1ZM8.5 7a3.5 3.5 0 0 1 7 0']].forEach(function (it) {
+      var b = document.createElement('button');
+      b.setAttribute('aria-label', it[0]); b.title = it[0];
+      b.className = 'flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white';
+      b.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + it[2] + '"/></svg>';
+      b.onclick = function () { closeMsgMenu(); it[1](); };
+      msgMenu.appendChild(b);
+    });
+    btn.closest('nav').appendChild(msgMenu);
+  }
+  document.addEventListener('click', function (e) { if (msgMenu && !msgMenu.contains(e.target) && !(e.target.closest && e.target.closest('[data-tab="messages"]'))) closeMsgMenu(); });
   document.querySelectorAll('.tab').forEach(function (t) {
     t.onclick = function () {
       var g = t.dataset.tab;
+      if (g === 'messages') return toggleMsgMenu(t);
       if (g === 'home') return nav('/');
       if (g === 'search') { nav('/search' + (qEl.value.trim() ? '?q=' + encodeURIComponent(qEl.value.trim()) : '')); qEl.focus(); return; }
       nav(g === 'profile' ? '/profile' : '/' + g);

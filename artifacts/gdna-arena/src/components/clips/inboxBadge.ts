@@ -1,5 +1,5 @@
 /** Authenticated-only, visibility-aware polling for the standalone clip shell. */
-export function mountInboxBadge(link: HTMLAnchorElement): () => void {
+export function mountInboxBadge(link: HTMLElement): () => void {
   let stopped = false;
   let pageHidden = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
