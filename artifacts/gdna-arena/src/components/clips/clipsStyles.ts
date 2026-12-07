@@ -525,15 +525,13 @@ export function clipsShellCss(palette: Palette, space: string): string {
   /* Bottom tab bar. */
   .clips-bottomnav{height:var(--clips-nav-h);background:#0a0a0a;border-top:1px solid rgba(255,255,255,.12);padding:0 4px var(--clips-bottom-safe);
     justify-content:space-around;align-items:center}
-  .clips-nav-item{flex:1;min-width:44px;min-height:44px;padding:2px 0;background:none;border:0;
-    display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;color:#9a9a9a;cursor:pointer;position:relative}
-  .clips-nav-item[data-nav="comms"]{flex:1.7}
-  .clips-nav-label{font-size:10px;line-height:1.1;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .clips-nav-item svg{width:24px;height:24px}
+  .clips-nav-item{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;background:none;border:0;
+    display:flex;align-items:center;justify-content:center;color:#9a9a9a;cursor:pointer;position:relative}
+  .clips-nav-item svg{width:28px;height:28px}
   .clips-nav-item[data-active="true"]{color:#fff}
   .clips-nav-item .clips-badge{top:2px;right:2px;min-width:20px;height:20px;line-height:16px;background:#e41e3f;border:2px solid #0a0a0a;box-shadow:none;font-size:11px;font-weight:700}
   .clips-nav-item[data-nav="clips"][data-active="true"] svg path{stroke:#000}
-  .clips-nav-avatar{width:24px;height:24px;border-radius:50%;object-fit:cover;border:1.5px solid #666}
+  .clips-nav-avatar{width:30px;height:30px;border-radius:50%;object-fit:cover;border:1.5px solid #666}
   .clips-nav-item[data-active="true"] .clips-nav-avatar{border-color:#fff}
 
   /* /profil and /boite pages share the shell. */

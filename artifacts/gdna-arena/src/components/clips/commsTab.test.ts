@@ -9,8 +9,9 @@ describe("Messages et Appels tab", () => {
     expect(hubText("fr", "title")).toBe("Messages et Appels");
   });
   it("replaces the inbox tab and links to the hub", () => {
-    const { nav } = buildTabbar(null, { onSearch: () => {} });
+    const { nav } = buildTabbar(null, { onNotif: () => {} });
     expect(nav.querySelector('[data-nav="inbox"]')).toBeNull();
+    for (const key of ["home", "clips", "friends", "market", "notif", "profile"]) expect(nav.querySelector(`[data-nav="${key}"]`)).not.toBeNull();
     expect(nav.querySelector('[data-nav="comms"]')?.getAttribute("href")).toMatch(/messages-calls$/);
   });
 });

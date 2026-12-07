@@ -50,15 +50,19 @@ describe("critical Clips navigation", () => {
       });
     }));
     controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    await vi.waitFor(() => expect(document.querySelectorAll(".clips-grid-cell")).toHaveLength(8));
+    await vi.waitFor(() => expect(document.querySelectorAll(".clips-grid-cell")).toHaveLength(6));
     expect(document.querySelector("video")).toBeNull();
     expect(document.querySelector(".clips-grid img")?.getAttribute("loading")).toBe("lazy");
-    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/clips/feed"))).toHaveLength(2);
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/clips/feed"))).toHaveLength(1);
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("limit=6"))).toBe(true);
-    // Normal vertical scrolling: the next batch is appended in place, no pager.
-    expect(document.querySelector(".clips-grid-pagination")).toBeNull();
-    expect(document.body.textContent).not.toMatch(/Précédent|Suivant|Page \d/);
+    const buttons = () => document.querySelectorAll<HTMLButtonElement>(".clips-grid-pagination button");
+    expect(buttons()[0].disabled).toBe(true);
+    buttons()[1].click();
+    await vi.waitFor(() => expect(document.querySelectorAll(".clips-grid-cell")).toHaveLength(2));
+    expect(buttons()[1].disabled).toBe(true);
     expect(document.querySelector("video")).toBeNull();
+    buttons()[0].click();
+    await vi.waitFor(() => expect(document.querySelectorAll(".clips-grid-cell")).toHaveLength(6));
   });
 
   it("lets a failed grid request retry without starting the clip feed", async () => {
@@ -91,12 +95,13 @@ describe("critical Clips navigation", () => {
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/messages/unread-count"))).toBe(false);
   });
 
-  it("keeps the five unified tabs in the persistent bottom nav", () => {
+  it("keeps the original icon tabs plus Messages et Appels in the persistent bottom nav", () => {
     controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
     const labels = [...document.querySelectorAll(".clips-bottomnav .clips-nav-item")]
       .map(node => node.getAttribute("aria-label"));
-    expect(labels).toEqual(["Accueil", "Clips", "Recherche", hubText(getInstallLang(), "title"), "Profil"]);
+    expect(labels).toEqual(["Accueil", "Clips", "Amis", "Boutique", hubText(getInstallLang(), "title"), "Notifications", "Profil"]);
     expect(document.querySelector('.clips-bottomnav [data-nav="publish"]')).toBeNull();
+    expect(document.querySelector('[data-nav="inbox"]')).toBeNull();
     expect(document.querySelector('[data-nav="comms"]')?.getAttribute("href")).toBe("/messages-calls");
     expect(document.querySelector('[data-nav="profile"]')?.getAttribute("href")).toBe("/profil");
     expect(document.querySelector(".clips-title")?.textContent).toBe("Clips");
@@ -114,14 +119,51 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Clips unified header", () => {
-  it("has menu, title, search and plus only: no Outils drawer, no close X, no viewer Retour", () => {
+describe("Clips tools panel — close gesture from within the panel", () => {
+  it("closes the open tools panel on a right-swipe that STARTS on the panel", async () => {
     controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
-    const labels = [...document.querySelectorAll(".clips-topbar button")].map(node => node.getAttribute("aria-label"));
-    expect(labels).toEqual(["Menu", "Rechercher", "Importer une vidéo"]);
-    expect(document.querySelector(".clips-tools-panel")).toBeNull();
-    expect(document.body.textContent).not.toContain("Outils");
-    expect(document.querySelector(".clips-viewer-close")).toBeNull();
+    const shell = document.querySelector<HTMLElement>('[data-testid="clips-shell"]')!;
+    const panel = document.querySelector<HTMLElement>(".clips-tools-panel")!;
+
+    // Open the tools via the hamburger (setTools(true)).
+    document.querySelector<HTMLButtonElement>('[aria-label="Menu"]')!.click();
+    expect(shell.dataset.tools).toBe("open");
+
+    // A right-swipe originating on the PANEL (a sibling of the track) must reach
+    // the shared handler and close it — the regression this fixes.
+    swipe(panel, 60, 200);
+    expect(shell.dataset.tools).toBe("closed");
+  });
+
+  it("does not close the panel from a swipe that starts on a text input (editing preserved)", async () => {
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    const shell = document.querySelector<HTMLElement>('[data-testid="clips-shell"]')!;
+    const panel = document.querySelector<HTMLElement>(".clips-tools-panel")!;
+
+    document.querySelector<HTMLButtonElement>('[aria-label="Menu"]')!.click();
+    expect(shell.dataset.tools).toBe("open");
+
+    // Simulate a horizontal drag that begins inside a text field (e.g. the owner
+    // title editor / caret selection): it must be ignored, not treated as close.
+    const input = document.createElement("input");
+    panel.appendChild(input);
+    swipe(input, 60, 200);
+    expect(shell.dataset.tools).toBe("open");
+  });
+
+  it("ignores a vertical drag on the panel (no feed navigation, panel scroll preserved)", async () => {
+    controller = mountClips(document.getElementById("root")!, { onOpenComposer: vi.fn() });
+    const shell = document.querySelector<HTMLElement>('[data-testid="clips-shell"]')!;
+    const panel = document.querySelector<HTMLElement>(".clips-tools-panel")!;
+
+    document.querySelector<HTMLButtonElement>('[aria-label="Menu"]')!.click();
+    expect(shell.dataset.tools).toBe("open");
+
+    // A vertical drag must not close the panel nor navigate the feed.
+    panel.dispatchEvent(touch("touchstart", 100, 100));
+    panel.dispatchEvent(touch("touchmove", 100, 260));
+    panel.dispatchEvent(touch("touchend", 100, 260));
+    expect(shell.dataset.tools).toBe("open");
   });
 });
 
