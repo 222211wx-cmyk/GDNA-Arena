@@ -28,6 +28,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { EnableDeveloperCard } from "@/components/auth/enable-developer-card";
 import { useCaptureBirthDate } from "@/hooks/use-citizen-eligibility";
 import { citizenMediaSrc } from "@/lib/citizen";
+import { profileErrorMessage, validateProfileFields, validateProfileImage } from "@/lib/citizen-validation";
 import {
   useCitizenProfile, useMyCitizenProfile, useUpdateMyProfile, useUploadProfileMedia,
   useCitizenMeta,
@@ -216,21 +217,27 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
 
   const handleUpload = (kind: "avatar" | "cover", file?: File) => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast({ title: "الصورة كبيرة جداً", description: "الحد الأقصى 5 ميغابايت.", variant: "destructive" });
+    const invalid = validateProfileImage(file);
+    if (invalid) {
+      toast({ title: "تعذّر رفع الصورة", description: invalid, variant: "destructive" });
       return;
     }
     upload.mutate({ kind, file }, {
-      onSuccess: () => toast({ title: "تم رفع الصورة" }),
-      onError: (e) => toast({ title: "فشل الرفع", description: (e as Error).message, variant: "destructive" }),
+      onSuccess: () => toast({ title: kind === "avatar" ? "تم حفظ الصورة الشخصية" : "تم حفظ صورة الغلاف", description: "ستظهر في ملفك الآن." }),
+      onError: (e) => toast({ title: "فشل الرفع", description: profileErrorMessage(e), variant: "destructive" }),
     });
   };
 
   const save = () => {
+    const invalid = validateProfileFields({ displayName, bio });
+    if (invalid) {
+      toast({ title: "تحقق من البيانات", description: invalid, variant: "destructive" });
+      return;
+    }
     update.mutate(
       {
         displayName: displayName.trim(),
-        bio: bio.trim() || null,
+        bio: bio.trim(),
         city: city || null,
         interests,
         status,
@@ -240,8 +247,8 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
         fieldVisibility,
       },
       {
-        onSuccess: () => { setEditing(false); toast({ title: "تم حفظ الملف" }); },
-        onError: (e) => toast({ title: "فشل الحفظ", description: (e as Error).message, variant: "destructive" }),
+        onSuccess: () => { setEditing(false); toast({ title: "تم حفظ الملف", description: "تم تحديث معلوماتك وستظهر في ملفك." }); },
+        onError: (e) => toast({ title: "فشل الحفظ", description: profileErrorMessage(e), variant: "destructive" }),
       },
     );
   };
@@ -257,7 +264,7 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
         onSuccess: () => toast({ title: "تم تحديث الخصوصية" }),
         onError: (e) => {
           setVisibility(profile.visibility); // revert to the server value on failure
-          toast({ title: "تعذّر تحديث الخصوصية", description: (e as Error).message, variant: "destructive" });
+          toast({ title: "تعذّر تحديث الخصوصية", description: profileErrorMessage(e), variant: "destructive" });
         },
       },
     );
@@ -303,7 +310,7 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
           >
             {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />} الغلاف
           </Button>
-          <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => handleUpload("cover", e.target.files?.[0])} />
+          <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { handleUpload("cover", e.target.files?.[0]); e.target.value = ""; }} />
         </div>
         <CardContent className="px-4 pb-4 pt-0">
           <div className="-mt-10 flex items-end gap-3">
@@ -321,7 +328,7 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
               >
                 <Camera className="size-4" />
               </Button>
-              <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => handleUpload("avatar", e.target.files?.[0])} />
+              <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { handleUpload("avatar", e.target.files?.[0]); e.target.value = ""; }} />
             </div>
           </div>
         </CardContent>
