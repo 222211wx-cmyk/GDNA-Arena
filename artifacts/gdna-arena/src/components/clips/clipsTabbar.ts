@@ -1,5 +1,5 @@
 // Persistent bottom tab bar, icons only: Clips, Messages et appels, Arène, Boutique,
-// Notifications (badge), Profil (avatar). Shared by the feed and /profil.
+// then Accueil, Amis, Notifications (badge), Profil (avatar). Shared by the feed and /profil.
 
 import { clipsIcons } from "./clipsIcons";
 import { mountInboxBadge } from "./inboxBadge";
@@ -33,6 +33,8 @@ export function buildTabbar(
   };
   const clips = link("clips", "Clips", `${BASE}cli`, clipsIcons.navClips(active === "clips"));
   const market = link("market", "Boutique", `${BASE}shop`, clipsIcons.navShop(active === "market"));
+  const home = link("home", "Accueil", `${BASE}`, clipsIcons.navHome(active === "home"));
+  const friends = link("friends", "Amis", `${BASE}friends`, clipsIcons.navFriends(active === "friends"));
   const games = link("games", "Arène", `${BASE}games`, clipsIcons.navGames(active === "games"));
   const messages = link("messages", "Messages et appels", `${BASE}messages`, clipsIcons.navMessages());
   mountInboxBadge(messages);
@@ -46,7 +48,7 @@ export function buildTabbar(
     img.src = opts.avatarUrl;
     profile.replaceChildren(img);
   }
-  // The four linked core sections come first, led by Clips; then notifications and profile.
-  nav.append(clips, messages, games, market, notif, profile);
+  // The four linked core sections come first, led by Clips; the existing tabs follow unchanged.
+  nav.append(clips, messages, games, market, home, friends, notif, profile);
   return { nav, notif, profile };
 }
