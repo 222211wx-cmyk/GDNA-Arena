@@ -50,6 +50,8 @@ export const clipsIcons = {
     svg('<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>', { filled: active, size: 24 }),
   navInbox: (active = false) =>
     svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>', { filled: active, size: 24 }),
+  navMessages: () =>
+    svg('<path d="M3 4h12a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 15 13H8l-3 2.5V13H3a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 3 4z"/><g transform="translate(11 11) scale(.5)"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor"/></g>', { filled: false, size: 24 }),
   plus: () =>
     svg('<path d="M12 5v14"/><path d="M5 12h14"/>', { size: 28, stroke: 2.4 }),
   navSearch: (active = false) =>
