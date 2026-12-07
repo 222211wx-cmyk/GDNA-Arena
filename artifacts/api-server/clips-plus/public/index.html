@@ -29,7 +29,7 @@
   /* All icon buttons at 0.7 (profile ones excluded: #l-eq, Profil tab) */
   #b-prev,#b-home,#b-lang,#b-next,#b-set,#r-snd,#l-rail .rail-btn,#l-del,aside .rail-btn{scale:.7}
   .tab:not([data-tab="profile"]) svg{scale:.7}
-  #b-x{scale:.85;opacity:1!important;background:#fff!important;color:#000;box-shadow:0 2px 8px rgba(0,0,0,.55)}
+  #b-x{scale:.7;opacity:1!important;background:#fff!important;color:#000;box-shadow:0 2px 8px rgba(0,0,0,.55)}
   #b-set{position:fixed!important;left:max(12px,calc(50vw - 240px + 12px))!important}
   .tab.active{color:#fbbf24}.tab{color:rgba(255,255,255,.65)}
   svg.lucide{stroke-width:2}
@@ -86,7 +86,6 @@
       <button id="b-next" aria-label="Suivant" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 aria-disabled:opacity-30"><i data-lucide="chevron-right" class="h-4 w-4"></i></button>
     </div>
     <div class="mt-1 flex items-center justify-end gap-2">
-      <button id="b-x" aria-label="Retour aux Clips" title="Retour aux Clips" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 aria-disabled:opacity-30"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg></button>
       <form id="search-form" role="search" action="javascript:void(0)" class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/10 px-3">
         <i data-lucide="search" class="h-5 w-5 shrink-0"></i>
         <input id="q" type="search" placeholder="Titre, légende, #tag ou créateur" enterkeyhint="search" autocomplete="off" aria-label="Recherche" class="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-white/70 outline-none">
@@ -97,10 +96,11 @@
   </header>
   <!-- Settings button: top-left, directly above T (replaces the old vertical ellipsis) -->
   <button id="b-set" aria-label="Paramètres" title="Paramètres" class="absolute left-[54px] top-[calc(env(safe-area-inset-top)+96px)] z-[10000] flex h-10 w-10 items-center justify-center rounded-full bg-white/25 ring-2 ring-white/70 shadow-lg"><i data-lucide="settings" class="h-5 w-5 text-white"></i></button>
-  <button id="r-snd" aria-label="Son" class="rail-btn absolute right-3 top-[calc(env(safe-area-inset-top)+112px)] z-[30] flex h-9 w-9 items-center justify-center rounded-full bg-black/45"><i data-lucide="volume-x" class="h-5 w-5"></i></button>
   <button id="replay" hidden aria-label="Revoir" class="absolute left-1/2 top-[42%] z-[30] flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/70 px-6 py-3 text-base font-extrabold ring-1 ring-white/40"><i data-lucide="rotate-ccw" class="h-5 w-5"></i>Revoir</button>
 
-  <!-- Right rail: Like, Comment, Share, Save (all stored in the database) -->
+  <button id="b-x" aria-label="Retour aux Clips" title="Retour aux Clips" class="absolute right-3 top-[calc(env(safe-area-inset-top)+98px)] z-[30] flex h-10 w-10 items-center justify-center rounded-full"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg></button>
+  <button id="r-snd" aria-label="Son" class="rail-btn absolute right-3 top-[calc(env(safe-area-inset-top)+144px)] z-[30] flex h-9 w-9 items-center justify-center rounded-full bg-black/45"><i data-lucide="volume-x" class="h-5 w-5"></i></button>
+  <!-- Right rail: Sound, Like, Comment, Share, Save (all stored in the database) -->
   <aside class="absolute right-3 z-[30] flex flex-col items-center gap-4 bottom-[calc(env(safe-area-inset-bottom)+124px)]">
     <button id="r-like" class="rail-btn flex w-11 flex-col items-center gap-0.5" aria-label="J'aime"><i data-lucide="heart" class="h-6 w-6"></i><span class="text-[11px] font-bold txs" data-n>0</span></button>
     <button id="r-comment" class="rail-btn flex w-11 flex-col items-center gap-0.5" aria-label="Commentaires"><i data-lucide="message-circle" class="h-6 w-6"></i><span class="text-[11px] font-bold txs" data-n>0</span></button>
