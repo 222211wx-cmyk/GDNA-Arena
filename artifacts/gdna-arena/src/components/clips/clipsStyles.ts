@@ -329,6 +329,10 @@ export function clipsShellCss(palette: Palette, space: string): string {
     -webkit-tap-highlight-color:transparent;
   }
   .clips-nav-item svg{width:24px;height:24px}
+  .clips-nav-menu{position:absolute;bottom:calc(100% + 8px);right:12px;display:flex;gap:10px;padding:8px 10px;border-radius:999px;background:${palette.background};border:1px solid ${palette.border};box-shadow:0 4px 16px rgba(0,0,0,.6);z-index:50}
+  .clips-nav-menu[hidden]{display:none}
+  .clips-nav-menu-item{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.08);color:${palette.foreground};text-decoration:none}
+  .clips-nav-menu-item svg{width:24px;height:24px}
   .clips-nav-item[data-active="true"]{color:${palette.foreground}}
   .clips-nav-item:focus-visible{outline:2px solid ${palette.ring};outline-offset:-2px;border-radius:${space}}
   .clips-nav-item.clips-badge-host{position:relative}
