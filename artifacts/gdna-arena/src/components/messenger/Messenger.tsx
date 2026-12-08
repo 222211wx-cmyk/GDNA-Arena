@@ -556,6 +556,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
   const call = useCallContext();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [q, setQ] = useState("");
+  const [tab, setTab] = useState<"citizens" | "mine">("citizens");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -626,7 +627,16 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
         <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, flex: 1 }}>{title}</p>
         <button onClick={onClose} aria-label={st.close ?? st.back} style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
       </div>
-      {!callMode && <ContactSync userId={user?.id} st={st} style={{ paddingTop: 10 }} />}
+      {!callMode && (
+        <div role="tablist" style={{ display: "flex", gap: 6, padding: "10px 14px 0" }}>
+          {([["citizens", st.citizens_tab ?? "المواطنون"], ["mine", st.my_contacts_tab ?? "جهات اتصالي"]] as const).map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`tab-contacts-${k}`}
+              style={{ flex: 1, padding: "9px 10px", borderRadius: 999, cursor: "pointer", fontWeight: 800, fontSize: 13,
+                border: `1px solid ${GOLD_A(0.25)}`, background: tab === k ? GOLD : "transparent", color: tab === k ? "#000" : GOLD }}>{label}</button>
+          ))}
+        </div>
+      )}
+      {!callMode && tab === "mine" ? <ContactSync userId={user?.id} st={st} style={{ paddingTop: 10 }} /> : <>
       <div style={{ padding: "10px 14px" }}>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
@@ -717,6 +727,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
           </div>
         )}
       </div>
+      </>}
     </motion.div>
   );
 }
