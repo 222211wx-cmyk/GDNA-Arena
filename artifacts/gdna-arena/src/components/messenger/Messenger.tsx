@@ -626,7 +626,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
         <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, flex: 1 }}>{title}</p>
         <button onClick={onClose} aria-label={st.close ?? st.back} style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
       </div>
-      {!callMode && <ContactSync st={st} style={{ paddingTop: 10 }} />}
+      {!callMode && <ContactSync userId={user?.id} st={st} style={{ paddingTop: 10 }} />}
       <div style={{ padding: "10px 14px" }}>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
