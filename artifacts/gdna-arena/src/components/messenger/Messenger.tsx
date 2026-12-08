@@ -36,6 +36,7 @@ import Avatar from "../social/Avatar";
 import { Switch } from "@workspace/gdna-ds/components/ui/switch";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Input } from "@workspace/gdna-ds/components/ui/input";
+import ContactSync from "./ContactSync";
 import { GOLD, GOLD_A, timeAgo, api, SOCIAL_T } from "../social/social-i18n";
 import { useCallContext } from "../../contexts/CallContext";
 import { useGroupCallContext } from "../../contexts/GroupCallContext";
@@ -625,6 +626,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
         <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, flex: 1 }}>{title}</p>
         <button onClick={onClose} aria-label={st.close ?? st.back} style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
       </div>
+      {!callMode && <ContactSync st={st} style={{ paddingTop: 10 }} />}
       <div style={{ padding: "10px 14px" }}>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
