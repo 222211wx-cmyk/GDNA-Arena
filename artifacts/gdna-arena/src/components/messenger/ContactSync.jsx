@@ -1,18 +1,19 @@
 import { useState } from "react";
-import { api } from "../social/social-i18n";
+// Linked contacts never leave the device: they live in localStorage, one key per user.
+export const contactsKey = (userId) => `gdna.linkedContacts.${userId ?? "anon"}`;
 
-export const CONTACTS_KEY = "gdna.linkedContacts";
-
-export function loadLinkedContacts() {
-  try { return JSON.parse(localStorage.getItem(CONTACTS_KEY) || "[]"); } catch { return []; }
+export function loadLinkedContacts(userId) {
+  try { return JSON.parse(localStorage.getItem(contactsKey(userId)) || "[]"); } catch { return []; }
 }
 
+export function unlinkContacts(userId) { localStorage.removeItem(contactsKey(userId)); }
+
 // "Link phone contacts": the browser asks for Contacts permission when select() opens,
-// then the picked contacts go to localStorage and to the server (POST /api/contacts/activate).
-export default function ContactSync({ st = {}, onLinked = (/** @type {any} */ _c) => {}, style = /** @type {any} */ ({}) }) {
+// then the picked contacts are saved on this device only (no server).
+export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, onLinked = (/** @type {any} */ _c) => {}, style = /** @type {any} */ ({}) }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [count, setCount] = useState(() => loadLinkedContacts().length);
+  const [count, setCount] = useState(() => loadLinkedContacts(userId).length);
 
   async function link() {
     const picker = navigator.contacts;
@@ -27,20 +28,16 @@ export default function ContactSync({ st = {}, onLinked = (/** @type {any} */ _c
       const contacts = picked
         .map(c => ({ name: c.name?.[0] ?? "", tel: (c.tel ?? []).slice(0, 5) }))
         .filter(c => c.tel.length);
-      localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts));
+      localStorage.setItem(contactsKey(userId), JSON.stringify(contacts));
       setCount(contacts.length);
-      const res = await fetch(api("/api/contacts/activate"), {
-        method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contacts }),
-      });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "sync failed");
       setMsg((st.contacts_linked ?? "Contacts linked") + ` (${contacts.length})`);
       onLinked(contacts);
     } catch (e) {
       if (e?.name !== "AbortError") setMsg(st.contact_share_failed ?? "Could not link contacts.");
     } finally { setBusy(false); }
   }
+
+  function unlink() { unlinkContacts(userId); setCount(0); setMsg(""); }
 
   return (
     <div style={{ padding: "0 14px 8px", ...style }}>
@@ -49,6 +46,9 @@ export default function ContactSync({ st = {}, onLinked = (/** @type {any} */ _c
           background: "#161616", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
         {busy ? "…" : (st.link_phone_contacts ?? "ربط جهات اتصال الهاتف")}{count ? ` · ${count}` : ""}
       </button>
+      {count > 0 && <button onClick={unlink} data-testid="button-unlink-contacts"
+        style={{ marginTop: 6, background: "none", border: 0, color: "#999", fontSize: 12, cursor: "pointer" }}>
+        {st.unlink_contacts ?? "إلغاء الربط"}</button>}
       {msg && <p role="status" style={{ margin: "6px 2px 0", fontSize: 12, color: "#999" }}>{msg}</p>}
     </div>
   );
