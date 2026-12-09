@@ -1,8 +1,9 @@
 import { useState, useMemo } from "react";
+import { MessageCircle, Phone, Video, Mic, Link2 } from "lucide-react";
 import { apiPath } from "@/lib/network";
 
 // Contacts never leave the device: they live in localStorage under "gdna.contacts". No server.
-const byName = (list) => [...list].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", undefined, { sensitivity: "base" }));
+const byName = (list) => [...list].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", "ar", { sensitivity: "base" }));
 export const CONTACTS_KEY = "gdna.contacts";
 const OLD_KEY = (userId) => `gdna.linkedContacts.${userId ?? "anon"}`;
 
@@ -54,6 +55,12 @@ export function sharePayload(p, profile = {}, contacts = []) {
 
 // Section 3 (community) has no settings yet: it stays hidden until it does.
 const hasSection3Settings = false;
+
+// Group letter: Arabic alef variants collapse to "ا"; non-letters go under "#".
+const letterOf = (n) => {
+  const ch = (n || "").trim().charAt(0).replace(/[أإآٱ]/, "ا");
+  return /\p{L}/u.test(ch) ? ch.toLocaleUpperCase() : "#";
+};
 
 const GOLD = "#d4af37";
 const initials = (n) => (n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
@@ -284,19 +291,52 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
         </div>
       )}
 
+      <div data-testid="owner-card" style={{ margin: "0 14px 10px", padding: 14, borderRadius: 16, background: "#161616", border: `1px solid ${GOLD}22`,
+        display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ width: 62, height: 62, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800, fontSize: 20, overflow: "hidden",
+          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{profile.photo ? <img src={profile.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(profile.name)}</div>
+        <div style={{ minWidth: 0 }}>
+          <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 18, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile.name || "—"}</p>
+          <p style={{ margin: "2px 0 0", color: "#5eead4", fontSize: 13 }}>● {st.online_now ?? "متصل الآن"}</p>
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 18px 0", color: "#ddd", fontSize: 13 }}>
+        <span style={{ flex: 1 }}>{st.contact_book ?? "دفتر الاتصالات — مرتب حسب الألفبائية أ-ي"}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: `${GOLD}22`, color: GOLD, borderRadius: 8, padding: "2px 8px", fontSize: 12, fontWeight: 700 }}>
+          <Link2 size={13} />{st.on_device ?? "على الجهاز"}</span>
+      </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "0 8px 12px" }}>
         {contacts.length > 0 && shown.length === 0 && <p style={{ color: "#555", fontSize: 13, textAlign: "center", marginTop: 20 }}>{st.no_contacts ?? "—"}</p>}
         {shown.map((c, i) => {
           const tel = c.tel[0];
           const num = digits(tel);
+          const letter = letterOf(c.name);
+          const header = i === 0 || letterOf(shown[i - 1].name) !== letter;
+          const id = (c.accountId || "").trim();
+          // The ID is what identifies the account. Without one, the buttons open the profile to enter it.
+          const act = (e, fn) => { e.stopPropagation(); if (!id) { setOpen(c); setMsg(st.contact_need_id ?? "دخل ID الحساب باش تخدم الأزرار"); return; } fn(id); };
+          const iconBtn = (label, color, onClick, Icon, tid) => (
+            <button key={tid} onClick={onClick} aria-label={label} title={label} data-testid={`${tid}-${i}`}
+              style={{ width: 34, height: 34, borderRadius: 9, border: `1px solid ${color}77`, background: "transparent", color, display: "flex",
+                alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, flexShrink: 0 }}><Icon size={16} /></button>
+          );
           return (
-            <div key={num + i} role="button" tabIndex={0} onClick={() => setOpen(c)} onKeyDown={e => { if (e.key === "Enter") setOpen(c); }} data-testid={`contact-row-${i}`}
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 8px", borderBottom: "1px solid #ffffff08", cursor: "pointer" }}>
-              <div style={{ width: 44, height: 44, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800,
-                display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }}>{c.photo ? <img src={c.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(c.name)}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: 0, color: "#fff", fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || "—"}</p>
-                <p dir="ltr" style={{ margin: 0, color: "#888", fontSize: 12, textAlign: "start" }}>{tel}</p>
+            <div key={num + i}>
+              {header && <p style={{ margin: "14px 10px 2px", color: GOLD, fontWeight: 800, fontSize: 18 }} data-testid="letter-header">{letter}</p>}
+              <div role="button" tabIndex={0} onClick={() => setOpen(c)} onKeyDown={e => { if (e.key === "Enter") setOpen(c); }} data-testid={`contact-row-${i}`}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 8px", borderBottom: "1px solid #ffffff10", cursor: "pointer" }}>
+                <div style={{ width: 50, height: 50, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800,
+                  display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }}>{c.photo ? <img src={c.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(c.name)}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 16, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || "—"}</p>
+                  <p dir="ltr" style={{ margin: "2px 0 0", color: "#999", fontSize: 12, textAlign: "start" }}>{tel}</p>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  {iconBtn(st.message ?? "Message", GOLD, e => act(e, u => onDm?.(u)), MessageCircle, "button-dm")}
+                  {iconBtn(st.voice_call ?? "Call", GOLD, e => act(e, u => onCall?.(u, false)), Phone, "button-call")}
+                  {iconBtn(st.video_call ?? "Video", GOLD, e => act(e, u => onCall?.(u, true)), Video, "button-video")}
+                  {iconBtn(st.voice_message ?? "Voice message", GOLD, e => act(e, u => onDm?.(u)), Mic, "button-voice")}
+                </div>
               </div>
             </div>
           );
