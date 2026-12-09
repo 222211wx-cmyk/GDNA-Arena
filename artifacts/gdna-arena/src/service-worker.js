@@ -168,9 +168,9 @@ self.addEventListener("push", event => {
     return;
   }
   const fromName = gdnaText(data.fromName || data.callerName);
-  const title = gdnaText(data.title) || (fromName ? "مكالمة واردة من " + fromName : "مكالمة جديدة");
+  const title = gdnaText(data.title) || (fromName ? fromName + " كيعيط ليك" : "كيعيط ليك واحد");
   const options = {
-    body: gdnaText(data.body) || "لديك مكالمة واردة",
+    body: gdnaText(data.body) || "كليكي باش تدخل",
     icon: new URL("icon.png", self.registration.scope).toString(),
     tag: "gdna-incoming-call-" + callId,
     requireInteraction: true,
