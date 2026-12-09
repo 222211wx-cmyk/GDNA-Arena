@@ -24,7 +24,7 @@ import {
   PhoneCall, Video, Settings, Trash2, Copy, MoreVertical, BellOff, Search, Lock,
   Camera, Image as ImageIcon, Paperclip, Smile, Send, Plus, ArrowLeft, ArrowRight, Wifi, LoaderCircle, BellRing,
   ChevronRight, HandHeart, Ear, PartyPopper, CornerUpLeft, ClipboardPaste, ShieldOff, ContactRound,
-  MapPin, Link2, Share2,
+  MapPin, Link2, Share2, Menu,
 } from "lucide-react";
 import SolidarityRelay from "./SolidarityRelay";
 import { MessengerAssistant } from "./MessengerAssistant";
@@ -1288,6 +1288,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   });
   const [rooms,       setRooms]       = useState<DmRoom[]>([]);
   const [roomQuery,   setRoomQuery]   = useState("");
+  // Page menus: "tools" = the three-lines button, "dots" = the three-dots button. Each page lists its own items.
+  const [pageMenu, setPageMenu] = useState<null | "tools" | "dots">(null);
+  const roomSearchRef = useRef<HTMLInputElement>(null);
   useBackLayer(!!roomQuery, () => setRoomQuery(""), 10, () => setRoomQuery(roomQuery));
   const [activeRoom,  setActiveRoom]  = useState<DmRoom | null>(null);
   // Citizen card drawer opened from a conversation row (same page, no navigation).
@@ -3250,14 +3253,43 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     <>
       <div dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: BG, borderRadius: isWidget ? 0 : 14, overflow: "hidden", border: isWidget ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
 
-        {/* ── Top bar ── */}
-        <div style={{ padding: "12px 16px", background: BG_BAR, borderBottom: `1px solid ${GOLD_A(0.071)}`, display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-          <p style={{ margin: 0, fontWeight: 900, color: GOLD, fontSize: 17, flex: 1, letterSpacing: 0.5 }}>{st.messageri ?? "Messenger"}</p>
-          <button onClick={() => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); }} title={st.nav_settings ?? "Settings"}
-            data-testid="button-open-settings"
-            style={{ width: 36, height: 36, borderRadius: "50%", border: "none", cursor: "pointer", background: tab === "settings" ? GOLD_A(0.094) : "transparent", color: tab === "settings" ? GOLD : "#999", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Settings size={18} />
+        {/* ── Top bar: no title. Three dots = this page's settings, three lines = this page's tools ── */}
+        <div style={{ padding: "10px 16px", background: BG_BAR, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
+          <button onClick={() => setPageMenu(m => m === "tools" ? null : "tools")} title={st.page_tools ?? "أدوات"} aria-label={st.page_tools ?? "أدوات"} aria-expanded={pageMenu === "tools"}
+            data-testid="button-page-tools"
+            style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: GOLD_A(0.25), color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Menu size={20} />
           </button>
+          <button onClick={() => setPageMenu(m => m === "dots" ? null : "dots")} title={st.page_settings ?? "إعدادات الصفحة"} aria-label={st.page_settings ?? "إعدادات الصفحة"} aria-expanded={pageMenu === "dots"}
+            data-testid="button-page-dots"
+            style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: pageMenu === "dots" ? GOLD : "#999", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <MoreVertical size={20} />
+          </button>
+          {pageMenu && (() => {
+            const close = () => setPageMenu(null);
+            const items: Array<[string, string, () => void]> = pageMenu === "tools"
+              ? [
+                  ["search", st.search_chats ?? "بحث", () => { setTab("chats"); setTimeout(() => roomSearchRef.current?.focus(), 50); }],
+                  ["new-message", st.new_chat ?? "رسالة جديدة", () => isOnline ? setShowContacts("dm") : blockOffline()],
+                  ["new-group", st.create_group ?? "إنشاء مجموعة", () => { setTab("communities"); setShowGroupNew(true); }],
+                ]
+              : [
+                  ["settings", st.nav_settings ?? "الإعدادات", () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); }],
+                  ["contacts", st.choose_contact ?? "جهات الاتصال", () => isOnline ? setShowContacts("dm") : blockOffline()],
+                ];
+            return (
+              <>
+                <div onClick={close} style={{ position: "fixed", inset: 0 }} />
+                <div role="menu" data-testid={`menu-${pageMenu}`}
+                  style={{ position: "absolute", top: 52, insetInlineStart: pageMenu === "tools" ? 12 : 56, minWidth: 190, background: "#161616", border: `1px solid ${GOLD_A(0.25)}`, borderRadius: 14, padding: 6, boxShadow: "0 10px 30px rgba(0,0,0,.6)" }}>
+                  {items.map(([k, label, fn]) => (
+                    <button key={k} role="menuitem" data-testid={`menu-item-${k}`} onClick={() => { close(); fn(); }}
+                      style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#fff", padding: "11px 12px", fontSize: 15, borderRadius: 10, cursor: "pointer" }}>{label}</button>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
         </div>
 
         {/* ── Tab content (swipeable between adjacent destinations) ── */}
@@ -3274,27 +3306,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         >
         {tab === "chats" && (
           <>
-            <div style={{ padding: "10px 14px 4px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-                  <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
-                  <input value={roomQuery} onChange={e => setRoomQuery(e.target.value)} placeholder={st.search_contacts ?? "Search…"} dir="auto"
-                    style={{ width: "100%", boxSizing: "border-box", background: "#161616", border: `1px solid ${GOLD_A(0.082)}`, borderRadius: 12, padding: "10px 12px", paddingInlineStart: 36, color: "#fff", fontSize: 15, outline: "none" }} />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => isOnline ? setShowContacts("dm") : blockOffline()}
-                  disabled={!isOnline}
-                  title={st.choose_contact ?? "Choose contact"}
-                  aria-label={st.choose_contact ?? "Choose contact"}
-                  data-testid="button-choose-contact"
-                  style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 12, border: `1px solid ${GOLD_A(0.188)}`, background: GOLD_A(0.094), color: GOLD, cursor: isOnline ? "pointer" : "not-allowed", opacity: isOnline ? 1 : 0.45, display: "flex", alignItems: "center", justifyContent: "center" }}
-                >
-                  <ContactRound size={21} />
-                </button>
+            <div style={{ padding: "6px 16px 8px" }}>
+              <div style={{ position: "relative" }}>
+                <Search size={20} style={{ position: "absolute", top: 14, insetInlineStart: 16, color: GOLD }} />
+                <input ref={roomSearchRef} value={roomQuery} onChange={e => setRoomQuery(e.target.value)} placeholder={st.search_chats ?? "بحث"} dir="auto"
+                  data-testid="input-room-search"
+                  style={{ width: "100%", boxSizing: "border-box", height: 48, background: "#0d0d0d", border: `1.5px solid ${GOLD_A(0.6)}`, borderRadius: 999, padding: "0 18px", paddingInlineStart: 46, color: "#fff", fontSize: 16, outline: "none" }} />
               </div>
             </div>
-            <div style={{ flex: 1, overflowY: "auto", padding: "4px 8px 80px" }}>
+            <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 90px" }}>
               {filteredRooms.length === 0 && (
                 <p style={{ color: "#444", fontSize: 13, textAlign: "center", marginTop: 32 }}>{st.no_messages}</p>
               )}
@@ -3311,7 +3331,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 };
                 return (
                   <button key={room.id} onClick={() => openRoom(room)}
-                    style={{ textAlign: "start", padding: "11px 10px", borderRadius: 12, border: "none", cursor: "pointer", background: "transparent", display: "flex", gap: 12, alignItems: "center", width: "100%", borderBottom: "1px solid #ffffff06" }}>
+                    style={{ textAlign: "start", padding: "14px 0", borderRadius: 0, borderBottom: "1px solid #ffffff14", borderTop: "none", borderInline: "none", cursor: "pointer", background: "transparent", display: "flex", gap: 12, alignItems: "center", width: "100%" }}>
                     <span
                       role={isDirect ? "button" : undefined}
                       tabIndex={isDirect ? 0 : undefined}
@@ -3322,8 +3342,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                       style={{ position: "relative", flexShrink: 0, cursor: isDirect ? "pointer" : "inherit", display: "inline-flex" }}
                     >
                       {room.type === "group"
-                        ? <div style={{ width: 48, height: 48, background: "#222", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center" }}><Users size={22} style={{ color: "#666" }} /></div>
-                        : <Avatar name={peerName} size={48} />
+                        ? <div style={{ width: 64, height: 64, background: "#222", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center" }}><Users size={22} style={{ color: "#666" }} /></div>
+                        : <Avatar name={peerName} size={64} />
                       }
                       {isOnline && (
                         <div style={{ position: "absolute", bottom: 1, right: 1, width: 12, height: 12, background: "#22c55e", borderRadius: "50%", border: "2px solid #000" }} />
@@ -3333,19 +3353,19 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                         <p
                           onClick={isDirect ? openCard : undefined}
-                          style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 5, cursor: isDirect ? "pointer" : "inherit" }}
+                          style={{ margin: 0, fontWeight: 800, color: room.unreadCount > 0 && !room.muted ? GOLD : "#fff", fontSize: 16.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 5, cursor: isDirect ? "pointer" : "inherit" }}
                         >
                           {peerName}
                           {room.muted && <BellOff size={12} style={{ color: "#666", flexShrink: 0 }} />}
                         </p>
                         {room.lastMessage && (
-                          <span style={{ fontSize: 11.5, color: room.unreadCount > 0 && !room.muted ? GOLD : "#ffffff30", flexShrink: 0, fontWeight: room.unreadCount > 0 ? 800 : 400 }}>
+                          <span style={{ fontSize: 12.5, color: GOLD, flexShrink: 0, fontWeight: room.unreadCount > 0 ? 800 : 400 }}>
                             {timeAgo(room.lastMessage.createdAt ?? "", st, getMessengerIntlLocale(lang))}
                           </span>
                         )}
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 2 }}>
-                        <p style={{ margin: 0, color: "#ffffff45", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
+                        <p style={{ margin: 0, color: "#ffffff80", fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
                           {room.lastMessage
                             ? (room.lastMessage.type === "audio" ? st.voice_note : room.lastMessage.type === "file" ? st.attach_image : room.lastMessage.type === "video" ? st.call_video : room.lastMessage.content)
                             : "—"}
