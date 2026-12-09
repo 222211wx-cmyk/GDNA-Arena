@@ -567,7 +567,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
   };
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<"citizens" | "mine">("citizens");
+  const [tab, setTab] = useState<"citizens" | "mine">(callMode ? "citizens" : "mine");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -1027,7 +1027,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" }}>
       {/* Search pill with four small icons stuck to it */}
-      <div style={{ padding: "6px 16px 8px", display: "flex", alignItems: "center", gap: 6 }}>
+      <div style={{ width: "92%", margin: "0 auto", padding: "8px 0 8px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 6 }}>
         <button data-testid="calls-icon-group" aria-label="مكالمة جماعية" title="مكالمة جماعية" onClick={() => scrollTo(communityRef.current)} style={tinyBtn}><Users size={18} /></button>
         <button data-testid="calls-icon-log" aria-label="سجل المكالمات" title="سجل المكالمات" onClick={() => scrollTo(diaryRef.current)} style={tinyBtn}><History size={18} /></button>
         <button data-testid="calls-icon-video" aria-label="مكالمة فيديو" title="مكالمة فيديو" onClick={guardCall(onNewCall)} style={tinyBtn}><Video size={18} /></button>
@@ -1036,7 +1036,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
           <Search size={18} style={{ position: "absolute", top: 13, insetInlineStart: 14, color: GOLD }} />
           <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={st.search_chats ?? "بحث"} dir="auto"
             data-testid="input-calls-search"
-            style={{ width: "100%", boxSizing: "border-box", height: 44, background: "#0d0d0d", border: `1.5px solid ${GOLD_A(0.6)}`, borderRadius: 999, padding: "0 12px", paddingInlineStart: 40, color: "#fff", fontSize: 15, outline: "none" }} />
+            style={{ width: "100%", boxSizing: "border-box", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, padding: "0 12px", paddingInlineStart: 40, color: "#fff", fontSize: 15, outline: "none" }} />
         </div>
       </div>
 
@@ -2769,7 +2769,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   );
 
   const containerHeight =
-    variant === "full"     ? (isMobile ? "calc(100dvh - 265px)" : "calc(100dvh - 130px)") :
+    variant === "full"     ? "calc(100dvh - 48px)" :
     variant === "embedded" ? "calc(100dvh - 280px)" : "100%";
 
   const filteredRooms = rooms.filter(r => getPeerName(r).toLowerCase().includes(roomQuery.toLowerCase()));
@@ -3501,19 +3501,19 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <>
-      <div dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: BG, borderRadius: isWidget ? 0 : 14, overflow: "hidden", border: isWidget ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
+      <div dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: BG, borderRadius: isWidget || variant === "full" ? 0 : 14, overflow: "hidden", border: isWidget || variant === "full" ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
 
         {/* ── Top bar: no title. Three dots = this page's settings, three lines = this page's tools ── */}
-        <div style={{ padding: "10px 16px", background: BG_BAR, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
+        <div style={{ padding: "4px 12px", background: BG_BAR, borderBottom: "1px solid #222", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
           <button onClick={() => setPageMenu(m => m === "tools" ? null : "tools")} title={st.page_tools ?? "أدوات"} aria-label={st.page_tools ?? "أدوات"} aria-expanded={pageMenu === "tools"}
             data-testid="button-page-tools"
-            style={{ width: 40, height: 40, minWidth: 0, minHeight: 0, padding: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: GOLD_A(0.25), color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Menu size={20} />
+            style={{ width: 40, height: 40, minWidth: 0, minHeight: 0, padding: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Menu size={24} />
           </button>
           <button onClick={() => setPageMenu(m => m === "dots" ? null : "dots")} title={st.page_settings ?? "إعدادات الصفحة"} aria-label={st.page_settings ?? "إعدادات الصفحة"} aria-expanded={pageMenu === "dots"}
             data-testid="button-page-dots"
-            style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: pageMenu === "dots" ? GOLD : "#999", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <MoreVertical size={20} />
+            style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <MoreVertical size={24} />
           </button>
           {pageMenu && (() => {
             const close = () => setPageMenu(null);
@@ -3583,12 +3583,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         >
         {tab === "chats" && (
           <>
-            <div style={{ padding: "6px 16px 8px" }}>
-              <div style={{ position: "relative" }}>
-                <Search size={20} style={{ position: "absolute", top: 14, insetInlineStart: 16, color: GOLD }} />
+            <div style={{ padding: "8px 0 8px" }}>
+              <div style={{ width: "92%", margin: "0 auto", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, display: "flex", alignItems: "center", overflow: "hidden", position: "relative" }}>
+                <Search size={20} style={{ margin: "0 12px", color: GOLD, flexShrink: 0 }} />
                 <input ref={roomSearchRef} value={roomQuery} onChange={e => setRoomQuery(e.target.value)} placeholder={st.search_chats ?? "بحث"} dir="auto"
                   data-testid="input-room-search"
-                  style={{ width: "100%", boxSizing: "border-box", height: 48, background: "#0d0d0d", border: `1.5px solid ${GOLD_A(0.6)}`, borderRadius: 999, padding: "0 18px", paddingInlineStart: 46, color: "#fff", fontSize: 16, outline: "none" }} />
+                  style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
+                <button type="button" data-testid="button-search-add" aria-label={st.new_chat ?? "+"} title={st.new_chat ?? "+"}
+                  onClick={() => isOnline ? setShowContacts("dm") : blockOffline()}
+                  style={{ width: 58, height: "100%", minWidth: 0, minHeight: 0, padding: 0, border: "none", background: GOLD, color: "#000", fontSize: 32, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}>+</button>
               </div>
             </div>
             <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 90px" }}>
@@ -3784,7 +3787,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
         {/* ── Fixed bottom destination bar (accessible tabs) ── */}
         <div role="tablist" aria-label={st.amis_destinations ?? "AMIS destinations"} data-testid="amis-tabbar"
-          style={{ display: "flex", background: BG_BAR, borderTop: `1px solid ${GOLD_A(0.082)}`, flexShrink: 0, paddingBottom: "env(safe-area-inset-bottom)" }}>
+          style={{ display: "flex", background: BG_BAR, borderTop: `2px solid ${GOLD}`, flexShrink: 0, paddingBottom: "env(safe-area-inset-bottom)" }}>
           {TAB_ORDER.map(k => {
             const active = tab === k;
             const Icon = k === "chats" ? MessageSquare : k === "actus" ? Newspaper : k === "calls" ? Phone : k === "communities" ? Users : Settings;
@@ -3801,7 +3804,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 onClick={() => { setTab(k); activeRoomIdRef.current = null; setActiveRoom(null); onActiveRoomChange?.(null); }}
                 style={{ flex: 1, padding: "9px 0 7px", border: "none", cursor: "pointer", background: "transparent", display: "flex", flexDirection: "column", alignItems: "center", gap: 3, position: "relative" }}>
                 <div style={{ position: "relative" }}>
-                  <Icon size={21} style={{ color: active ? GOLD : "#777" }} />
+                  <Icon size={24} style={{ color: active ? GOLD : "#ffc107cc" }} />
                   {k === "chats" && totalUnread > 0 && (
                     <span style={{ position: "absolute", top: -5, insetInlineEnd: -9, background: GOLD, color: "#000", borderRadius: 9, minWidth: 16, textAlign: "center", fontSize: 9.5, fontWeight: 900, padding: "1px 4px" }}>
                       {totalUnread}
@@ -3817,8 +3820,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                     </span>
                   )}
                 </div>
-                <span style={{ fontSize: 10.5, fontWeight: active ? 900 : 600, color: active ? GOLD : "#777" }}>{label}</span>
-                {active && <div style={{ position: "absolute", top: 0, left: "25%", right: "25%", height: 2.5, background: GOLD, borderRadius: 2 }} />}
+                <span style={{ fontSize: 11, fontWeight: active ? 900 : 600, color: active ? "#000" : GOLD, background: active ? GOLD : "transparent", borderRadius: 6, padding: "1px 7px" }}>{label}</span>
               </button>
             );
           })}
