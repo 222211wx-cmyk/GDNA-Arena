@@ -24,9 +24,10 @@ import {
   PhoneCall, Video, Settings, Trash2, Copy, MoreVertical, BellOff, Search, Lock,
   Camera, Image as ImageIcon, Paperclip, Smile, Send, Plus, ArrowLeft, ArrowRight, Wifi, LoaderCircle, BellRing,
   ChevronRight, HandHeart, Ear, PartyPopper, CornerUpLeft, ClipboardPaste, ShieldOff, ContactRound,
-  MapPin, Link2, Share2, Menu,
+  MapPin, Link2, Share2, Menu, Newspaper,
 } from "lucide-react";
 import SolidarityRelay from "./SolidarityRelay";
+import ActusTab, { type ActusCommand } from "./ActusTab";
 import { MessengerAssistant } from "./MessengerAssistant";
 import { MessengerCitizenDrawer } from "../citizen/MessengerCitizenDrawer";
 import { useMyCitizenProfile, type CitizenProfile } from "../../hooks/use-citizen";
@@ -1158,12 +1159,13 @@ const EMOJI_GROUPS: [string, string[]][] = [
 
 // Four messenger destinations, in fixed left-to-right order.
 // Swiping horizontally moves between adjacent destinations in this order.
-type BottomTab = "chats" | "calls" | "communities" | "settings";
+type BottomTab = "chats" | "actus" | "calls" | "communities" | "settings";
 
-const TAB_ORDER: BottomTab[] = ["chats", "calls", "communities", "settings"];
+const TAB_ORDER: BottomTab[] = ["chats", "actus", "calls", "communities", "settings"];
 
 const TAB_I18N_KEYS: Record<BottomTab, string> = {
   chats: "nav_chats",
+  actus: "nav_actus",
   calls: "nav_calls",
   communities: "nav_communities",
   settings: "nav_settings",
@@ -1171,6 +1173,7 @@ const TAB_I18N_KEYS: Record<BottomTab, string> = {
 
 const TAB_LABELS: Record<BottomTab, string> = {
   chats: "Chats",
+  actus: "Actus",
   calls: "Calls",
   communities: "Communities",
   settings: "Settings",
@@ -1284,7 +1287,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   const [tab,         setTab]         = useState<BottomTab>(() => {
     if (typeof window === "undefined") return "chats";
-    return new URLSearchParams(window.location.search).get("tab") === "calls" ? "calls" : "chats";
+    { const q = new URLSearchParams(window.location.search).get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : "chats"; }
   });
   const [rooms,       setRooms]       = useState<DmRoom[]>([]);
   const [roomQuery,   setRoomQuery]   = useState("");
@@ -1296,6 +1299,11 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const [chatQuery, setChatQuery] = useState("");
   const [chatExtra, setChatExtra] = useState<null | "lang" | "privacy">(null);
   const chatSearchRef = useRef<HTMLInputElement>(null);
+  // Page 3 (Actus): menu commands and the room to come back to with a right swipe.
+  const [actusCmd, setActusCmd] = useState<ActusCommand | null>(null);
+  const sendActus = (name: ActusCommand["name"]) => { setTab("actus"); setActusCmd(c => ({ id: (c?.id ?? 0) + 1, name })); };
+  const lastRoomIdRef = useRef<number | null>(null);
+  const openRoomByIdRef = useRef<((id: number) => Promise<void>) | null>(null);
   const audioRef = useRef<HTMLInputElement>(null);
   const roomSwipeRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
   const [viewportH, setViewportH] = useState<number | null>(null);
@@ -1520,8 +1528,13 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     // Destinations are visually ordered from the start edge; a physical left
     // swipe advances to the next item in both LTR and RTL layouts.
     const forward = dx < 0;
+    // Page 3 (Actus): right swipe returns to page 2 (the last open room) when there is one.
+    if (tab === "actus" && !forward && lastRoomIdRef.current !== null && openRoomByIdRef.current) {
+      void openRoomByIdRef.current(lastRoomIdRef.current);
+      return;
+    }
     goToAdjacentTab(forward ? 1 : -1);
-  }, [goToAdjacentTab]);
+  }, [goToAdjacentTab, tab]);
 
   const onTabKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>, current: BottomTab) => {
     const currentIndex = TAB_ORDER.indexOf(current);
@@ -2877,6 +2890,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   );
 
   // ── Chat page (full screen when open) ───────────────────────────────────────
+  openRoomByIdRef.current = (id: number) => openRoomById(id);
+  if (activeRoom) lastRoomIdRef.current = activeRoom.id;
   const chatPage = activeRoom && (
     <div
       onDragOver={e => { e.preventDefault(); setDragOver(true); }}
@@ -2894,7 +2909,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         // Right swipe = back to Chats, left swipe = forward to the next page.
         stopVoiceNote(true); activeRoomIdRef.current = null; setActiveRoom(null); onActiveRoomChange?.(null);
         setShowEmoji(false); setShowAttachTray(false); setReplyTo(null); setChatMenu(null); setChatQuery(""); setChatExtra(null);
-        setTab(dx > 0 ? "chats" : "calls");
+        setTab(dx > 0 ? "chats" : "actus");
       }}
       style={variant === "full"
         ? { position: "fixed", inset: 0, height: viewportH ? `${viewportH}px` : "100dvh", zIndex: 1200, display: "flex", flexDirection: "column", background: BG_CHAT, overflow: "hidden", overscrollBehavior: "none" }
@@ -3338,7 +3353,21 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           </button>
           {pageMenu && (() => {
             const close = () => setPageMenu(null);
-            const items: Array<[string, string, () => void]> = pageMenu === "tools"
+            const goSettings = () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); };
+            const items: Array<[string, string, () => void]> = tab === "actus"
+              ? (pageMenu === "tools"
+                ? [
+                    ["search", "بحث", () => sendActus("search")],
+                    ["new-post", "إنشاء منشور", () => sendActus("compose")],
+                    ["my-story", "قصتي", () => sendActus("story")],
+                    ["settings", st.nav_settings ?? "الإعدادات", goSettings],
+                  ]
+                : [
+                    ["publish-settings", "إعدادات النشر", () => sendActus("publishSettings")],
+                    ["privacy", "الخصوصية", goSettings],
+                    ["delete-mode", "حذف منشوراتي", () => sendActus("deleteMode")],
+                  ])
+              : pageMenu === "tools"
               ? [
                   ["search", st.search_chats ?? "بحث", () => { setTab("chats"); setTimeout(() => roomSearchRef.current?.focus(), 50); }],
                   ["new-message", st.new_chat ?? "رسالة جديدة", () => isOnline ? setShowContacts("dm") : blockOffline()],
@@ -3462,6 +3491,10 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           </>
         )}
 
+        {tab === "actus" && user && (
+          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} />
+        )}
+
         {tab === "calls" && (
           <AppelsTab
             st={st}
@@ -3569,8 +3602,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           style={{ display: "flex", background: BG_BAR, borderTop: `1px solid ${GOLD_A(0.082)}`, flexShrink: 0, paddingBottom: "env(safe-area-inset-bottom)" }}>
           {TAB_ORDER.map(k => {
             const active = tab === k;
-            const Icon = k === "chats" ? MessageSquare : k === "calls" ? Phone : k === "communities" ? Users : Settings;
-            const label = st[TAB_I18N_KEYS[k]] ?? TAB_LABELS[k];
+            const Icon = k === "chats" ? MessageSquare : k === "actus" ? Newspaper : k === "calls" ? Phone : k === "communities" ? Users : Settings;
+            const label = st[TAB_I18N_KEYS[k]] ?? (k === "actus" && lang === "ar" ? "أكتوس" : TAB_LABELS[k]);
             return (
               <button key={k}
                 role="tab"
