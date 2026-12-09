@@ -114,11 +114,11 @@ function ArenaDocumentTitle() {
   useEffect(() => {
     const messenger = isMessagesEntryPath(location) ||
       ((location === "/login" || location === "/register") && messagesReturnPath(search) !== null);
-    const title = "Hm Messages — Helixly";
-    const description = "Hm Messages — your conversations, groups and calls on Helixly.";
+    const title = "MESS & APPL";
+    const description = "MESS & APPL — your conversations, groups and calls.";
     const metadata = [
       ['meta[name="description"]', "content", description],
-      ['meta[name="application-name"]', "content", "Hm Messages"],
+      ['meta[name="application-name"]', "content", "MESS & APPL"],
       ['meta[property="og:title"]', "content", title],
       ['meta[property="og:description"]', "content", description],
       ['meta[name="twitter:title"]', "content", title],
