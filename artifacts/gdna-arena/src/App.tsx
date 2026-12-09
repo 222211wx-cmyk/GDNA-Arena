@@ -16,6 +16,7 @@ import { ConnectivityBanner } from "@/components/ConnectivityBanner";
 import CookieBanner from "@/components/legal/CookieBanner";
 import AgeGate from "@/components/legal/AgeGate";
 import GeoBlock from "@/components/legal/GeoBlock";
+import { MessagesMenu } from "@/components/layout/messages-menu";
 import { Navbar } from "@/components/layout/navbar";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import Gate from "@/pages/gate";
@@ -279,14 +280,13 @@ function Router() {
     <div className="min-h-screen flex flex-col bg-background text-foreground selection:bg-primary/30 selection:text-white">
       <ArenaDocumentTitle />
       <div className="sticky top-0 z-50">
-      <BackButton />
-      {!isMessagesEntry && <Navbar />}
-      {isMessagesEntry && (
-        <header className="border-b border-border bg-background">
-          <div className="mx-auto flex max-w-6xl justify-end px-3 py-2">
-            <LanguageSwitcher />
-          </div>
-        </header>
+      {isMessagesEntry ? (
+        <BackButton compact><LanguageSwitcher /><MessagesMenu /></BackButton>
+      ) : (
+        <>
+          <BackButton />
+          <Navbar />
+        </>
       )}
       </div>
       <PageWrapper />

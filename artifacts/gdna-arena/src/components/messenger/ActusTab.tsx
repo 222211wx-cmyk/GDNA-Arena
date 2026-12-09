@@ -305,11 +305,14 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     <>
       <div ref={scrollRef} data-testid="actus-scroll" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
         {/* Search pill */}
-        <div style={{ padding: "6px 16px 10px" }}>
-          <div style={{ position: "relative" }}>
-            <Search size={20} style={{ position: "absolute", top: 14, insetInlineStart: 16, color: GOLD }} />
+        <div style={{ padding: "8px 0 8px" }}>
+          <div style={{ width: "92%", margin: "0 auto", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, display: "flex", alignItems: "center", overflow: "hidden" }}>
+            <Search size={20} style={{ margin: "0 12px", color: GOLD, flexShrink: 0 }} />
             <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search} dir="auto" data-testid="input-actus-search"
-              style={{ width: "100%", boxSizing: "border-box", height: 48, background: "#0d0d0d", border: `1.5px solid ${GOLD_A(0.6)}`, borderRadius: 999, padding: "0 18px", paddingInlineStart: 46, color: "#fff", fontSize: 16, outline: "none" }} />
+              style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
+            <button type="button" data-testid="actus-search-add" aria-label={t.newPost} title={t.newPost}
+              onClick={() => { composeBoxRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => composeRef.current?.focus(), 250); }}
+              style={{ ...noMin, width: 58, height: "100%", padding: 0, border: "none", background: GOLD, color: "#000", fontSize: 32, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}>+</button>
           </div>
         </div>
 
