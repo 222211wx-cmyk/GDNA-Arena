@@ -646,7 +646,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
           ))}
         </div>
       )}
-      {!callMode && tab === "mine" ? <ContactSync currentUserId={user?.id} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={username => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username, video) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
+      {!callMode && tab === "mine" ? <ContactSync currentUserId={user?.id} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={(username: string) => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username: string, video: boolean) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
       <div style={{ padding: "10px 14px" }}>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
