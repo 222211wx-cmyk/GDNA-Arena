@@ -77,6 +77,8 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   username: string; lang: string; isOnline: boolean; onOffline: () => void;
   command: ActusCommand | null; showToast: (m: string) => void;
 }) {
+  // A command that was already sent before this tab mounted must not run again.
+  const handledCmd = useRef<number | null>(command?.id ?? null);
   const t: Copy = (COPY as unknown as Record<string, Copy>)[lang] ?? COPY.ar;
   const [stories, setStories] = useState<Story[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -111,7 +113,8 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
 
   // Commands coming from the page menus (three lines / three dots)
   useEffect(() => {
-    if (!command) return;
+    if (!command || command.id === handledCmd.current) return;
+    handledCmd.current = command.id;
     switch (command.name) {
       case "search": scrollRef.current?.scrollTo({ top: 0 }); setTimeout(() => searchRef.current?.focus(), 60); break;
       case "compose": composeBoxRef.current?.scrollIntoView({ block: "center" }); setTimeout(() => composeRef.current?.focus(), 120); break;
