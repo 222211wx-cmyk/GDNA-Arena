@@ -2777,8 +2777,6 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
               minWidth: 0,
               minHeight: 0,
               padding: 0,
-              minWidth: 0,
-              minHeight: 0,
               borderRadius: "50%",
               border: `1px solid ${GOLD_A(0.188)}`,
               background: showAttachTray ? GOLD_A(0.145) : "#252525",
