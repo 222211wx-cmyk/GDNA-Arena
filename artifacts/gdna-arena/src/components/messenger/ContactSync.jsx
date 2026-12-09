@@ -1,16 +1,28 @@
 import { useState, useMemo } from "react";
 
-// Contacts never leave the device: they live in localStorage, one key per user. No server.
-export const contactsKey = (userId) => `gdna.linkedContacts.${userId ?? "anon"}`;
+// Contacts never leave the device: they live in localStorage under "gdna.contacts". No server.
+const byName = (list) => [...list].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", undefined, { sensitivity: "base" }));
+export const CONTACTS_KEY = "gdna.contacts";
+const OLD_KEY = (userId) => `gdna.linkedContacts.${userId ?? "anon"}`;
 
-export function loadLinkedContacts(userId) {
-  try { return JSON.parse(localStorage.getItem(contactsKey(userId)) || "[]"); } catch { return []; }
+export function loadContacts(userId) {
+  try {
+    const cur = localStorage.getItem(CONTACTS_KEY);
+    if (cur) return byName(JSON.parse(cur));
+    const old = localStorage.getItem(OLD_KEY(userId));
+    if (old) { localStorage.setItem(CONTACTS_KEY, old); localStorage.removeItem(OLD_KEY(userId)); return byName(JSON.parse(old)); }
+  } catch {}
+  return [];
 }
-
 
 const GOLD = "#d4af37";
 const initials = (n) => (n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 const digits = (s) => String(s || "").replace(/\D/g, "");
+
+async function toDataUrl(blob) {
+  if (!blob || blob.size > 40000) return "";
+  return new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(""); r.readAsDataURL(blob); });
+}
 
 const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
   background: color + "22", color, border: 0, cursor: "pointer", fontSize: 16, flexShrink: 0 });
@@ -18,8 +30,10 @@ const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", displ
 // "My contacts" tab: the browser's native Contact Picker asks the OS for permission. Once allowed,
 // the list is shown sorted by name, with search. No server calls, no account linking, no SMS, tel: or WhatsApp links.
 // Browsers without a picker get a plain name + number form. Nothing is sent to the server.
-export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, style = /** @type {any} */ ({}) }) {
-  const [contacts, setContacts] = useState(() => loadLinkedContacts(userId));
+export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, style = /** @type {any} */ ({}),
+  onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined) }) {
+  const [open, setOpen] = useState(/** @type {any} */ (null));
+  const [contacts, setContacts] = useState(() => loadContacts(userId));
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
   const [name, setName] = useState("");
@@ -27,16 +41,29 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
   const supported = typeof navigator !== "undefined" && !!navigator.contacts?.select;
 
   const save = (next) => {
-    const sorted = [...next].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", undefined, { sensitivity: "base" }));
-    try { localStorage.setItem(contactsKey(userId), JSON.stringify(sorted)); } catch {}
+    const sorted = byName(next);
+    try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(sorted)); } catch {}
     setContacts(sorted);
   };
+
+  function update(c, patch) {
+    const next = { ...c, ...patch };
+    save(contacts.map(x => x === c ? next : x));
+    setOpen(next);
+  }
 
   async function pick() {
     setMsg("");
     try {
-      const picked = await navigator.contacts.select(["name", "tel"], { multiple: true });
-      const add = picked.map(c => ({ name: c.name?.[0] ?? "", tel: (c.tel ?? []).slice(0, 5) })).filter(c => c.tel.length);
+      const props = ["name", "tel", "email", "icon"];
+      let picked;
+      try { picked = await navigator.contacts.select(props, { multiple: true }); }
+      catch (e) { if (e?.name === "AbortError") throw e; picked = await navigator.contacts.select(["name", "tel"], { multiple: true }); }
+      const add = [];
+      for (const c of picked) {
+        if (!c.tel?.length) continue;
+        add.push({ name: c.name?.[0] ?? "", tel: c.tel.slice(0, 5), email: c.email?.[0] ?? "", photo: await toDataUrl(c.icon?.[0]) });
+      }
       const seen = new Set(contacts.map(c => digits(c.tel[0])));
       save([...contacts, ...add.filter(c => !seen.has(digits(c.tel[0])))]);
     } catch (e) {
@@ -59,6 +86,42 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
 
   const input = { width: "100%", boxSizing: "border-box", background: "#161616", border: "1px solid #ffffff18", borderRadius: 12,
     padding: "10px 12px", color: "#fff", fontSize: 15, outline: "none" };
+
+  if (open) {
+    const id = (open.accountId || "").trim();
+    const go = (fn) => { if (!id) { setMsg(st.contact_need_id ?? "دخل ID الحساب باش تخدم الأزرار"); return; } setMsg(""); fn(); };
+    const row = (label, value) => value ? (
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
+        <span style={{ color: "#888", fontSize: 13 }}>{label}</span>
+        <span dir="auto" style={{ color: "#fff", fontSize: 14, textAlign: "end", wordBreak: "break-all" }}>{value}</span>
+      </div>) : null;
+    return (
+      <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflowY: "auto", padding: "0 14px 16px", ...style }} data-testid="contact-profile">
+        <button onClick={() => { setOpen(null); setMsg(""); }} data-testid="button-contact-back"
+          style={{ alignSelf: "flex-start", background: "none", border: 0, color: GOLD, fontSize: 14, cursor: "pointer", padding: "4px 0 10px" }}>← {st.back ?? "رجوع"}</button>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "6px 0 14px" }}>
+          <div style={{ width: 88, height: 88, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800, fontSize: 30, overflow: "hidden",
+            display: "flex", alignItems: "center", justifyContent: "center" }}>{open.photo ? <img src={open.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(open.name)}</div>
+          <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 18 }}>{open.name || "—"}</p>
+          {id && <p dir="ltr" style={{ margin: 0, color: GOLD, fontSize: 12 }}>ID: {id}</p>}
+        </div>
+        <div style={{ display: "flex", justifyContent: "center", gap: 14, paddingBottom: 12 }}>
+          <button onClick={() => go(() => onDm?.(id))} aria-label={st.message ?? "Message"} data-testid="profile-dm" style={roundBtn("#d4af37")}>💬</button>
+          <button onClick={() => go(() => onCall?.(id, false))} aria-label={st.voice_call ?? "Call"} data-testid="profile-call" style={roundBtn("#22c55e")}>📞</button>
+          <button onClick={() => go(() => onCall?.(id, true))} aria-label={st.video_call ?? "Video"} data-testid="profile-video" style={roundBtn("#3b82f6")}>🎥</button>
+        </div>
+        {msg && <p role="status" style={{ margin: "0 0 8px", fontSize: 12, color: "#f59e0b", textAlign: "center" }}>{msg}</p>}
+        {row(st.name ?? "الاسم", open.name)}
+        {open.tel.map((t, k) => <div key={k}>{row(st.phone ?? "الرقم", t)}</div>)}
+        {row(st.email ?? "الإيميل", open.email)}
+        <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>{st.city ?? "المدينة"}</label>
+        <input defaultValue={open.city ?? ""} onBlur={e => update(open, { city: e.target.value.trim() })} dir="auto" data-testid="input-contact-city" style={input} />
+        <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>ID {st.account ?? "الحساب"}</label>
+        <input defaultValue={open.accountId ?? ""} onBlur={e => update(open, { accountId: e.target.value.trim() })} dir="ltr" data-testid="input-contact-id" style={input} />
+        <p style={{ margin: "6px 0 0", color: "#666", fontSize: 11 }}>{st.contact_local_note ?? "كلشي كيتحفظ فهاتفك فقط."}</p>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, ...style }}>
@@ -97,9 +160,10 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
           const tel = c.tel[0];
           const num = digits(tel);
           return (
-            <div key={num + i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 8px", borderBottom: "1px solid #ffffff08" }}>
+            <div key={num + i} role="button" tabIndex={0} onClick={() => setOpen(c)} onKeyDown={e => { if (e.key === "Enter") setOpen(c); }} data-testid={`contact-row-${i}`}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 8px", borderBottom: "1px solid #ffffff08", cursor: "pointer" }}>
               <div style={{ width: 44, height: 44, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800,
-                display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{initials(c.name)}</div>
+                display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }}>{c.photo ? <img src={c.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(c.name)}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ margin: 0, color: "#fff", fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || "—"}</p>
                 <p dir="ltr" style={{ margin: 0, color: "#888", fontSize: 12, textAlign: "start" }}>{tel}</p>
