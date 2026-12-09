@@ -16,7 +16,7 @@ const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", displ
   background: color + "22", color, border: 0, cursor: "pointer", fontSize: 16, flexShrink: 0 });
 
 // "My contacts" tab: the browser's native Contact Picker asks the OS for permission. Once allowed,
-// the list is shown sorted by name Nothing leaves the site: no SMS, tel: or WhatsApp links.
+// the list is shown sorted by name, with search. No server calls, no account linking, no SMS, tel: or WhatsApp links.
 // Browsers without a picker get a plain name + number form. Nothing is sent to the server.
 export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, style = /** @type {any} */ ({}) }) {
   const [contacts, setContacts] = useState(() => loadLinkedContacts(userId));
