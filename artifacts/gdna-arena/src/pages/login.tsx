@@ -108,7 +108,7 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
         {/* ── Brand header ── */}
         <div className="text-center space-y-3">
           <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-[0.15em] imperial-gold">
-            {messengerLogin ? "Hm Messages" : "ARENA QAISYPRO"}
+            ARENA QAISYPRO
           </h1>
           {!messengerLogin && <p
             className="mx-auto max-w-2xl text-sm sm:text-base leading-relaxed text-muted-foreground"

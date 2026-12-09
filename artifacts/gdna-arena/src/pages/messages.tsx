@@ -49,8 +49,7 @@ export default function MessagesPage() {
     <div dir={dir} lang={lang === "de" ? "de-DE" : lang} className="mx-auto max-w-6xl px-3 py-4">
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <MessageSquare className="size-5 text-primary" aria-hidden="true" />
-        <h1 className="text-xl font-black text-foreground" data-testid="heading-messageri">Hm Messages</h1>
-        <span className="text-xs text-muted-foreground">{st.messages}</span>
+        <h1 className="text-xl font-black text-foreground" data-testid="heading-messageri">{st.messages}</h1>
         <span className="ms-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
           <ShieldCheck className="size-3 text-primary" aria-hidden="true" /> {st.server_encrypted}
         </span>
