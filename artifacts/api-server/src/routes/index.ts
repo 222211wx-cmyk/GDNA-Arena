@@ -19,6 +19,7 @@ import legendsRouter from "./legends";
 import pulseRouter from "./pulse";
 import citizensRouter from "./citizens";
 import citizenProfilesRouter from "./citizen-profiles";
+import contactsPrivacyRouter from "./contacts-privacy";
 import learnRouter from "./learn";
 import storiesRouter from "./stories";
 import messagesRouter from "./messages";
@@ -120,6 +121,7 @@ router.use(smartRouter);
 router.use(searchRouter);
 router.use(messagingSubscriptionsRouter);
 router.use(citizenProfilesRouter);
+router.use(contactsPrivacyRouter);
 router.use(clipsPlusRouter);
 
 export default router;

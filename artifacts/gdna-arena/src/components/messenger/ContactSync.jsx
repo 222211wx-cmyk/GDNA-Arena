@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { apiPath } from "@/lib/network";
 
 // Contacts never leave the device: they live in localStorage under "gdna.contacts". No server.
 const byName = (list) => [...list].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", undefined, { sensitivity: "base" }));
@@ -15,21 +16,39 @@ export function loadContacts(userId) {
   return [];
 }
 
-// Privacy: private by default. Settings live on this device. Nothing is sent unless visibility is not "private",
-// and then only what the toggles enable (see sharePayload).
+// Privacy, four separate sections. Everything is saved on this device ("gdna.contactPrivacy").
+//  1. Personal info: name + avatar + cover are always visible; the rest is opt-in (default off).
+//  2. Messages and calls between two people: always on, nothing to configure.
+//  3. Community: its own section, not affected by the others.
+//  4. Family group: opt-in; the owner picks members from their contacts with "+".
+// After a confirmed change in 1 or 4, only what is enabled is POSTed to /api/contacts/privacy.
 export const PRIVACY_KEY = "gdna.contactPrivacy";
-export const DEFAULT_PRIVACY = { visibility: "private", name: false, phone: false, photo: false, messages: false, calls: false };
+export const DEFAULT_PRIVACY = {
+  personal: { status: false, phone: false, email: false, gallery: false, posts: false },
+  family: { enabled: false, members: /** @type {string[]} */ ([]) },
+};
 export function loadPrivacy() {
-  try { return { ...DEFAULT_PRIVACY, ...JSON.parse(localStorage.getItem(PRIVACY_KEY) || "{}") }; } catch { return { ...DEFAULT_PRIVACY }; }
+  try {
+    const j = JSON.parse(localStorage.getItem(PRIVACY_KEY) || "{}");
+    return { personal: { ...DEFAULT_PRIVACY.personal, ...(j.personal ?? {}) },
+      family: { enabled: !!j.family?.enabled, members: Array.isArray(j.family?.members) ? j.family.members : [] } };
+  } catch { return structuredClone(DEFAULT_PRIVACY); }
 }
-export function sharePayload(p, profile = {}) {
-  if (p.visibility === "private") return null;
-  const out = { visibility: p.visibility };
-  if (p.name) out.name = profile.name ?? null;
-  if (p.phone) out.phone = profile.phone ?? null;
-  if (p.photo) out.photo = profile.photo ?? null;
-  if (p.messages) out.allowMessages = true;
-  if (p.calls) out.allowCalls = true;
+// Only enabled items. Values for status/phone/email come from the user's own profile.
+export function sharePayload(p, profile = {}, contacts = []) {
+  const personal = {};
+  if (p.personal.status) personal.status = profile.status ?? null;
+  if (p.personal.phone) personal.phone = profile.phone ?? null;
+  if (p.personal.email) personal.email = profile.email ?? null;
+  if (p.personal.gallery) personal.gallery = true;
+  if (p.personal.posts) personal.posts = true;
+  const out = {};
+  if (Object.keys(personal).length) out.personal = personal;
+  if (p.family.enabled) {
+    // Only account IDs the owner typed leave the device, never phone numbers or names.
+    const ids = contacts.filter(c => p.family.members.includes(digits(c.tel[0])) && c.accountId).map(c => c.accountId);
+    out.family = { memberIds: ids };
+  }
   return out;
 }
 
@@ -51,18 +70,12 @@ const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", displ
 export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, style = /** @type {any} */ ({}),
   onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined),
   profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined) }) {
+  const [open, setOpen] = useState(/** @type {any} */ (null));
   const [privacy, setPrivacy] = useState(loadPrivacy);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addQ, setAddQ] = useState("");
 
-  function changePrivacy(patch) {
-    if (!window.confirm(st.privacy_confirm ?? "واش متأكد بغيتي تشارك؟")) return;
-    const next = { ...privacy, ...patch };
-    try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(next)); } catch {}
-    setPrivacy(next);
-    const payload = sharePayload(next, profile);
-    if (payload) onShare?.(payload);
-  }
-  const [open, setOpen] = useState(/** @type {any} */ (null));
   const [contacts, setContacts] = useState(() => loadContacts(userId));
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
@@ -75,6 +88,20 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
     try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(sorted)); } catch {}
     setContacts(sorted);
   };
+
+  // Sections 1 and 4 only: ask first, save on the device, then send the enabled items.
+  function changePrivacy(next) {
+    if (!window.confirm(st.privacy_confirm ?? "واش متأكد بغيتي تشارك؟")) return false;
+    try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(next)); } catch {}
+    setPrivacy(next);
+    const payload = sharePayload(next, profile, contacts);
+    fetch(apiPath("/api/contacts/privacy"), { method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => {});
+    onShare?.(payload);
+    return true;
+  }
+  const setPersonal = (k, v) => changePrivacy({ ...privacy, personal: { ...privacy.personal, [k]: v } });
+  const setFamily = (patch) => changePrivacy({ ...privacy, family: { ...privacy.family, ...patch } });
 
   function update(c, patch) {
     const next = { ...c, ...patch };
@@ -114,6 +141,10 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
     return contacts.filter(c => c.name.toLowerCase().includes(s) || c.tel.some(t => digits(t).includes(digits(s) || "\u0000")));
   }, [contacts, q]);
 
+  const card = { padding: 12, borderRadius: 12, background: "#161616", border: "1px solid #ffffff10" };
+  const h4 = { margin: "0 0 6px", color: GOLD, fontSize: 14, fontWeight: 800 };
+  const note = { margin: "0 0 6px", color: "#888", fontSize: 12, lineHeight: 1.5 };
+  const rowStyle = { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", color: "#fff", fontSize: 14, cursor: "pointer" };
   const input = { width: "100%", boxSizing: "border-box", background: "#161616", border: "1px solid #ffffff18", borderRadius: 12,
     padding: "10px 12px", color: "#fff", fontSize: 15, outline: "none" };
 
@@ -162,31 +193,64 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
           🔒 {st.privacy_title ?? "الخصوصية والمشاركة"}
         </button>
         {showPrivacy && (
-          <div data-testid="privacy-section" style={{ marginTop: 8, padding: 12, borderRadius: 12, background: "#161616", border: "1px solid #ffffff10" }}>
-            <p style={{ margin: "0 0 6px", color: "#888", fontSize: 12 }}>{st.visibility ?? "مستوى الرؤية"}</p>
-            {[["private", st.vis_private ?? "خاص - Private", st.vis_private_d ?? "غير أنا كنشوف كونطاكت ديالي"],
-              ["contacts", st.vis_contacts ?? "جهات اتصالي فقط - Contacts Only", ""],
-              ["public", st.vis_public ?? "عام - Public", st.vis_public_d ?? "أي مواطن يقدر يلقاني"]].map(([v, label, d]) => (
-              <label key={v} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", color: "#fff", fontSize: 14, cursor: "pointer" }}>
-                <input type="radio" name="contact-visibility" checked={privacy.visibility === v} data-testid={`radio-visibility-${v}`}
-                  onChange={() => { if (privacy.visibility !== v) changePrivacy({ visibility: v }); }} />
-                <span>{label}{d ? <small style={{ color: "#777" }}> — {d}</small> : null}</span>
+          <div data-testid="privacy-section" style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+            <section data-testid="section-personal" style={card}>
+              <h4 style={h4}>1 · {st.sec_personal ?? "المعلومات الشخصية"}</h4>
+              <p style={note}>{st.always_visible ?? "ديما باينين: الاسم الكامل، أيقونة البروفايل، الشاشة الخلفية."}</p>
+              {[["status", st.p_status ?? "الحالة الاجتماعية"], ["phone", st.p_phone ?? "رقم الهاتف"], ["email", st.p_email ?? "الإيميل"],
+                ["gallery", st.p_gallery ?? "الكاليري"], ["posts", st.p_posts ?? "المنشورات"]].map(([k, label]) => (
+                <label key={k} style={rowStyle}>
+                  <span>{label}</span>
+                  <input type="checkbox" role="switch" checked={!!privacy.personal[k]} data-testid={`toggle-${k}`} onChange={e => setPersonal(k, e.target.checked)} />
+                </label>
+              ))}
+            </section>
+
+            <section data-testid="section-direct" style={card}>
+              <h4 style={h4}>2 · {st.sec_direct ?? "بين الاثنين - الرسائل والمكالمات"}</h4>
+              <p style={note}>{st.direct_note ?? "رسائل، أوديو، صوت، فيديو: خدامين ديما بين طرفين فقط. ما فيهم والو اختياري."}</p>
+            </section>
+
+            <section data-testid="section-community" style={card}>
+              <h4 style={h4}>3 · {st.sec_community ?? "الكومينوتي"}</h4>
+              <p style={note}>{st.community_note ?? "قسم مستقل، ما كيتأثر بالأقسام الأخرى."}</p>
+            </section>
+
+            <section data-testid="section-family" style={card}>
+              <h4 style={h4}>4 · {st.sec_family ?? "الجماعية العائلية"}</h4>
+              <label style={rowStyle}>
+                <span>{st.family_enable ?? "تفعيل الجماعية العائلية"}</span>
+                <input type="checkbox" role="switch" checked={privacy.family.enabled} data-testid="toggle-family" onChange={e => setFamily({ enabled: e.target.checked })} />
               </label>
-            ))}
-            <p style={{ margin: "10px 0 6px", color: "#888", fontSize: 12 }}>{st.sharing ?? "اختيارات المشاركة"}</p>
-            {[["name", st.share_name ?? "مشاركة الاسم"], ["phone", st.share_phone ?? "مشاركة الرقم"], ["photo", st.share_photo ?? "مشاركة الصورة"],
-              ["messages", st.allow_messages ?? "السماح بالرسائل"], ["calls", st.allow_calls ?? "السماح بالمكالمات صوت / فيديو"]].map(([k, label]) => (
-              <label key={k} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", color: "#fff", fontSize: 14, cursor: "pointer" }}>
-                <span>{label}</span>
-                <input type="checkbox" role="switch" checked={!!privacy[k]} data-testid={`toggle-${k}`} onChange={e => changePrivacy({ [k]: e.target.checked })} />
-              </label>
-            ))}
-            <p style={{ margin: "8px 0 0", color: "#666", fontSize: 11 }}>
-              {privacy.visibility === "private" ? (st.privacy_none ?? "خاص: ما كيتبعت والو للسيرفر.") : (st.privacy_some ?? "كيتبعت غير اللي فعلتي.")}
-            </p>
+              {privacy.family.enabled && <>
+                {contacts.filter(c => privacy.family.members.includes(digits(c.tel[0]))).map(c => (
+                  <div key={digits(c.tel[0])} style={{ ...rowStyle, borderTop: "1px solid #ffffff08" }} data-testid="family-member">
+                    <span>{c.name || c.tel[0]}</span>
+                    <button onClick={() => setFamily({ members: privacy.family.members.filter(m => m !== digits(c.tel[0])) })} aria-label={st.remove ?? "Remove"}
+                      style={{ background: "none", border: 0, color: "#f87171", cursor: "pointer", fontSize: 16 }}>×</button>
+                  </div>
+                ))}
+                <button onClick={() => { setAdding(v => !v); setAddQ(""); }} data-testid="button-family-add"
+                  style={{ ...roundBtn(GOLD), width: 38, marginTop: 6 }} aria-label={st.add ?? "Add"}>+</button>
+                {adding && (
+                  <div data-testid="family-picker" style={{ marginTop: 8 }}>
+                    <input value={addQ} onChange={e => setAddQ(e.target.value)} dir="auto" placeholder={st.search_contacts ?? "Search…"} style={{ ...input, padding: "8px 10px", fontSize: 14 }} />
+                    {contacts.length === 0 && <p style={note}>{st.no_contacts_yet ?? "حتى كونطاكت بعد. اختار جهات الاتصال من الهاتف."}</p>}
+                    {contacts.filter(c => !privacy.family.members.includes(digits(c.tel[0])) &&
+                      (!addQ.trim() || c.name.toLowerCase().includes(addQ.trim().toLowerCase()) || digits(c.tel[0]).includes(digits(addQ) || "\u0000"))).map(c => (
+                      <button key={digits(c.tel[0])} onClick={() => { if (setFamily({ members: [...privacy.family.members, digits(c.tel[0])] })) setAdding(false); }} data-testid="family-candidate"
+                        style={{ display: "flex", justifyContent: "space-between", width: "100%", background: "none", border: 0, color: "#fff", padding: "8px 4px", cursor: "pointer", fontSize: 14 }}>
+                        <span>{c.name || "—"}</span><span dir="ltr" style={{ color: "#888", fontSize: 12 }}>{c.tel[0]}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>}
+            </section>
           </div>
         )}
       </div>
+
       {contacts.length === 0 && (
         <div style={{ margin: "4px 14px 10px", padding: 14, borderRadius: 16, background: `linear-gradient(135deg, ${GOLD}22, #161616 70%)`, border: `1px solid ${GOLD}33` }}>
           <p style={{ margin: "0 0 10px", color: "#aaa", fontSize: 12, lineHeight: 1.5 }}>
