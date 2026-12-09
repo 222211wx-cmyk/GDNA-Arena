@@ -52,6 +52,9 @@ export function sharePayload(p, profile = {}, contacts = []) {
   return out;
 }
 
+// Section 3 (community) has no settings yet: it stays hidden until it does.
+const hasSection3Settings = false;
+
 const GOLD = "#d4af37";
 const initials = (n) => (n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 const digits = (s) => String(s || "").replace(/\D/g, "");
@@ -67,7 +70,7 @@ const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", displ
 // "My contacts" tab: the browser's native Contact Picker asks the OS for permission. Once allowed,
 // the list is shown sorted by name, with search. No server calls, no account linking, no SMS, tel: or WhatsApp links.
 // Browsers without a picker get a plain name + number form. Nothing is sent to the server.
-export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, style = /** @type {any} */ ({}),
+export default function ContactSync({ currentUserId = /** @type {any} */ (undefined), userId = currentUserId, st = {}, style = /** @type {any} */ ({}),
   onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined),
   profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined) }) {
   const [open, setOpen] = useState(/** @type {any} */ (null));
@@ -211,10 +214,11 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
               <p style={note}>{st.direct_note ?? "رسائل، أوديو، صوت، فيديو: خدامين ديما بين طرفين فقط. ما فيهم والو اختياري."}</p>
             </section>
 
-            <section data-testid="section-community" style={card}>
-              <h4 style={h4}>3 · {st.sec_community ?? "الكومينوتي"}</h4>
-              <p style={note}>{st.community_note ?? "قسم مستقل، ما كيتأثر بالأقسام الأخرى."}</p>
-            </section>
+            {hasSection3Settings ? (
+              <section data-testid="section-community" style={card}>
+                <h4 style={h4}>3 · {st.sec_community ?? "الكومينوتي"}</h4>
+              </section>
+            ) : null}
 
             <section data-testid="section-family" style={card}>
               <h4 style={h4}>4 · {st.sec_family ?? "الجماعية العائلية"}</h4>
