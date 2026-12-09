@@ -29,7 +29,7 @@ import {
 import SolidarityRelay from "./SolidarityRelay";
 import { MessengerAssistant } from "./MessengerAssistant";
 import { MessengerCitizenDrawer } from "../citizen/MessengerCitizenDrawer";
-import type { CitizenProfile } from "../../hooks/use-citizen";
+import { useMyCitizenProfile, type CitizenProfile } from "../../hooks/use-citizen";
 import { attachmentSizeError, attachmentUploadQuery } from "./attachment-policy";
 import type { GroupRoom } from "../social/social-types";
 import Avatar from "../social/Avatar";
@@ -554,6 +554,16 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
   onOffline: () => void;
 }) {
   const call = useCallContext();
+  const { user: authUser } = useAuth();
+  const { data: myProfile } = useMyCitizenProfile();
+  // Own profile only (never device contacts): what ContactSync may send once the owner enables it.
+  const contactProfile = {
+    name: myProfile?.displayName ?? authUser?.displayName ?? user.username,
+    status: myProfile?.status ?? null,
+    email: authUser?.email ?? null,
+    phone: authUser?.maskedPhone ?? null,
+    photo: myProfile?.avatarUrl ?? authUser?.avatarUrl ?? null,
+  };
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<"citizens" | "mine">("citizens");
@@ -636,7 +646,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
           ))}
         </div>
       )}
-      {!callMode && tab === "mine" ? <ContactSync userId={user?.id} st={st} style={{ paddingTop: 10 }} onDm={username => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username, video) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
+      {!callMode && tab === "mine" ? <ContactSync currentUserId={user?.id} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={username => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username, video) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
       <div style={{ padding: "10px 14px" }}>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
