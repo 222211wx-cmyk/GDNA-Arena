@@ -15,6 +15,24 @@ export function loadContacts(userId) {
   return [];
 }
 
+// Privacy: private by default. Settings live on this device. Nothing is sent unless visibility is not "private",
+// and then only what the toggles enable (see sharePayload).
+export const PRIVACY_KEY = "gdna.contactPrivacy";
+export const DEFAULT_PRIVACY = { visibility: "private", name: false, phone: false, photo: false, messages: false, calls: false };
+export function loadPrivacy() {
+  try { return { ...DEFAULT_PRIVACY, ...JSON.parse(localStorage.getItem(PRIVACY_KEY) || "{}") }; } catch { return { ...DEFAULT_PRIVACY }; }
+}
+export function sharePayload(p, profile = {}) {
+  if (p.visibility === "private") return null;
+  const out = { visibility: p.visibility };
+  if (p.name) out.name = profile.name ?? null;
+  if (p.phone) out.phone = profile.phone ?? null;
+  if (p.photo) out.photo = profile.photo ?? null;
+  if (p.messages) out.allowMessages = true;
+  if (p.calls) out.allowCalls = true;
+  return out;
+}
+
 const GOLD = "#d4af37";
 const initials = (n) => (n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 const digits = (s) => String(s || "").replace(/\D/g, "");
@@ -31,7 +49,19 @@ const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", displ
 // the list is shown sorted by name, with search. No server calls, no account linking, no SMS, tel: or WhatsApp links.
 // Browsers without a picker get a plain name + number form. Nothing is sent to the server.
 export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, style = /** @type {any} */ ({}),
-  onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined) }) {
+  onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined),
+  profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined) }) {
+  const [privacy, setPrivacy] = useState(loadPrivacy);
+  const [showPrivacy, setShowPrivacy] = useState(false);
+
+  function changePrivacy(patch) {
+    if (!window.confirm(st.privacy_confirm ?? "واش متأكد بغيتي تشارك؟")) return;
+    const next = { ...privacy, ...patch };
+    try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(next)); } catch {}
+    setPrivacy(next);
+    const payload = sharePayload(next, profile);
+    if (payload) onShare?.(payload);
+  }
   const [open, setOpen] = useState(/** @type {any} */ (null));
   const [contacts, setContacts] = useState(() => loadContacts(userId));
   const [q, setQ] = useState("");
@@ -125,6 +155,38 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, ...style }}>
+
+      <div style={{ margin: "0 14px 8px" }}>
+        <button onClick={() => setShowPrivacy(v => !v)} aria-expanded={showPrivacy} data-testid="button-privacy-toggle"
+          style={{ width: "100%", textAlign: "start", padding: "10px 12px", borderRadius: 12, border: `1px solid ${GOLD}33`, background: "#161616", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
+          🔒 {st.privacy_title ?? "الخصوصية والمشاركة"}
+        </button>
+        {showPrivacy && (
+          <div data-testid="privacy-section" style={{ marginTop: 8, padding: 12, borderRadius: 12, background: "#161616", border: "1px solid #ffffff10" }}>
+            <p style={{ margin: "0 0 6px", color: "#888", fontSize: 12 }}>{st.visibility ?? "مستوى الرؤية"}</p>
+            {[["private", st.vis_private ?? "خاص - Private", st.vis_private_d ?? "غير أنا كنشوف كونطاكت ديالي"],
+              ["contacts", st.vis_contacts ?? "جهات اتصالي فقط - Contacts Only", ""],
+              ["public", st.vis_public ?? "عام - Public", st.vis_public_d ?? "أي مواطن يقدر يلقاني"]].map(([v, label, d]) => (
+              <label key={v} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", color: "#fff", fontSize: 14, cursor: "pointer" }}>
+                <input type="radio" name="contact-visibility" checked={privacy.visibility === v} data-testid={`radio-visibility-${v}`}
+                  onChange={() => { if (privacy.visibility !== v) changePrivacy({ visibility: v }); }} />
+                <span>{label}{d ? <small style={{ color: "#777" }}> — {d}</small> : null}</span>
+              </label>
+            ))}
+            <p style={{ margin: "10px 0 6px", color: "#888", fontSize: 12 }}>{st.sharing ?? "اختيارات المشاركة"}</p>
+            {[["name", st.share_name ?? "مشاركة الاسم"], ["phone", st.share_phone ?? "مشاركة الرقم"], ["photo", st.share_photo ?? "مشاركة الصورة"],
+              ["messages", st.allow_messages ?? "السماح بالرسائل"], ["calls", st.allow_calls ?? "السماح بالمكالمات صوت / فيديو"]].map(([k, label]) => (
+              <label key={k} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", color: "#fff", fontSize: 14, cursor: "pointer" }}>
+                <span>{label}</span>
+                <input type="checkbox" role="switch" checked={!!privacy[k]} data-testid={`toggle-${k}`} onChange={e => changePrivacy({ [k]: e.target.checked })} />
+              </label>
+            ))}
+            <p style={{ margin: "8px 0 0", color: "#666", fontSize: 11 }}>
+              {privacy.visibility === "private" ? (st.privacy_none ?? "خاص: ما كيتبعت والو للسيرفر.") : (st.privacy_some ?? "كيتبعت غير اللي فعلتي.")}
+            </p>
+          </div>
+        )}
+      </div>
       {contacts.length === 0 && (
         <div style={{ margin: "4px 14px 10px", padding: 14, borderRadius: 16, background: `linear-gradient(135deg, ${GOLD}22, #161616 70%)`, border: `1px solid ${GOLD}33` }}>
           <p style={{ margin: "0 0 10px", color: "#aaa", fontSize: 12, lineHeight: 1.5 }}>
