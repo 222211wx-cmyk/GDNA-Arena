@@ -31,7 +31,7 @@ describe("section install metadata", () => {
     const p = page(route);
     expect(p.manifest()).toBe(`https://example.test/manifest-${section}.json`);
     expect(p.apple()).toBe(`https://example.test/${section}-apple-180.png`);
-    expect(p.title()).toBe(`ARENA ${section === "clips" ? "Clips" : "Messages"}`);
+    expect(p.title()).toBe(section === "clips" ? "ARENA Clips" : "MESS & APPL");
     p.dom.window.close();
   });
 
@@ -113,7 +113,7 @@ describe("localized install guidance", () => {
       expect(installText(lang, key).trim()).not.toBe("");
     }
     expect(installText(lang, "clipsButton")).toContain("Hc");
-    expect(installText(lang, "messagesButton")).toContain("Hm");
+    expect(installText(lang, "messagesButton")).toContain("MESS & APPL");
     expect(installText(lang, "ios")).toMatch(/Safari/);
     expect(installText(lang, "ios")).toMatch(/→/);
   });

@@ -57,6 +57,7 @@ import StoriesPage from "@/pages/stories";
 import EventsPage from "@/pages/events";
 import MessagesPage from "@/pages/messages";
 import MissedCallsPage from "@/pages/missed-calls";
+import CommHubPage from "@/pages/comm-hub";
 import CelebrationsPage from "@/pages/celebrations";
 import Hub from "@/pages/hub";
 import Empire from "@/pages/empire";
@@ -113,11 +114,11 @@ function ArenaDocumentTitle() {
   useEffect(() => {
     const messenger = isMessagesEntryPath(location) ||
       ((location === "/login" || location === "/register") && messagesReturnPath(search) !== null);
-    const title = "Hm Messages — Helixly";
-    const description = "Hm Messages — your conversations, groups and calls on Helixly.";
+    const title = "MESS & APPL";
+    const description = "MESS & APPL — your conversations, groups and calls.";
     const metadata = [
       ['meta[name="description"]', "content", description],
-      ['meta[name="application-name"]', "content", "Hm Messages"],
+      ['meta[name="application-name"]', "content", "MESS & APPL"],
       ['meta[property="og:title"]', "content", title],
       ['meta[property="og:description"]', "content", description],
       ['meta[name="twitter:title"]', "content", title],
@@ -243,6 +244,7 @@ function PageWrapper() {
             <Redirect to={`${MESSAGES_ENTRY_PATH}${window.location.search}${window.location.hash}`} replace />
           </Route>
           <Route path="/missed-calls" component={MissedCallsPage} />
+          <Route path="/messages-calls" component={CommHubPage} />
           <Route path="/celebrations" component={CelebrationsPage} />
           <Route path="/press" component={PressPage} />
           <Route path="/neural-core" component={NeuralCorePage} />

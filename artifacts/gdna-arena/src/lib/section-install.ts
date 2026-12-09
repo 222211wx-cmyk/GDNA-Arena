@@ -5,7 +5,7 @@ type InstallKey = InstallResult | "clipsButton" | "messagesButton" | "dismiss";
 
 const copy: Record<InstallLang, Record<InstallKey, string>> = {
   ar: {
-    clipsButton: "تثبيت Hc · الكليبز", messagesButton: "تثبيت Hm · الرسائل", dismiss: "إغلاق إرشادات التثبيت",
+    clipsButton: "تثبيت Hc · الكليبز", messagesButton: "MESS & APPL", dismiss: "إغلاق إرشادات التثبيت",
     accepted: "طُلب التثبيت. تأكد من المتصفح أو الشاشة الرئيسية؛ لم يُؤكَّد التثبيت بعد.",
     dismissed: "أُلغِي التثبيت. يمكنك المحاولة مجدداً من قائمة المتصفح.",
     ios: "في Safari اضغط مشاركة ← إضافة إلى الشاشة الرئيسية. إذا كنت داخل متصفح تطبيق آخر، افتح هذا القسم في Safari أولاً.",
@@ -14,7 +14,7 @@ const copy: Record<InstallLang, Record<InstallKey, string>> = {
     unsupported: "إذا كان متصفحك يدعم ذلك، اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية من قائمته. أو افتح هذا القسم في Safari أو Chrome.",
   },
   en: {
-    clipsButton: "Install Hc · Clips", messagesButton: "Install Hm · Messages", dismiss: "Dismiss install help",
+    clipsButton: "Install Hc · Clips", messagesButton: "MESS & APPL", dismiss: "Dismiss install help",
     accepted: "Installation requested. Check your browser or home screen to confirm; installation is not yet confirmed.",
     dismissed: "Installation cancelled. You can try again from your browser's menu.",
     ios: "In Safari, tap Share → Add to Home Screen. Open this section in Safari first if you are using an in-app browser.",
@@ -23,7 +23,7 @@ const copy: Record<InstallLang, Record<InstallKey, string>> = {
     unsupported: "If your browser supports it, open its menu and choose Install app or Add to Home Screen. Otherwise open this section in Safari or Chrome.",
   },
   fr: {
-    clipsButton: "Installer Hc · Clips", messagesButton: "Installer Hm · Messages", dismiss: "Fermer l’aide à l’installation",
+    clipsButton: "Installer Hc · Clips", messagesButton: "MESS & APPL", dismiss: "Fermer l’aide à l’installation",
     accepted: "Installation demandée. Vérifiez dans le navigateur ou sur l’écran d’accueil ; elle n’est pas encore confirmée.",
     dismissed: "Installation annulée. Vous pouvez réessayer depuis le menu du navigateur.",
     ios: "Dans Safari, touchez Partager → Sur l’écran d’accueil. Si vous utilisez un navigateur intégré, ouvrez d’abord cette section dans Safari.",
@@ -32,7 +32,7 @@ const copy: Record<InstallLang, Record<InstallKey, string>> = {
     unsupported: "Si votre navigateur le permet, choisissez Installer l’application ou Sur l’écran d’accueil dans son menu. Sinon, ouvrez cette section dans Safari ou Chrome.",
   },
   es: {
-    clipsButton: "Instalar Hc · Clips", messagesButton: "Instalar Hm · Mensajes", dismiss: "Cerrar ayuda de instalación",
+    clipsButton: "Instalar Hc · Clips", messagesButton: "MESS & APPL", dismiss: "Cerrar ayuda de instalación",
     accepted: "Instalación solicitada. Comprueba el navegador o la pantalla de inicio; aún no está confirmada.",
     dismissed: "Instalación cancelada. Puedes intentarlo de nuevo desde el menú del navegador.",
     ios: "En Safari, toca Compartir → Añadir a pantalla de inicio. Si usas un navegador integrado, abre primero esta sección en Safari.",
@@ -41,7 +41,7 @@ const copy: Record<InstallLang, Record<InstallKey, string>> = {
     unsupported: "Si tu navegador lo permite, elige Instalar aplicación o Añadir a pantalla de inicio en su menú. Si no, abre esta sección en Safari o Chrome.",
   },
   de: {
-    clipsButton: "Hc · Clips installieren", messagesButton: "Hm · Nachrichten installieren", dismiss: "Installationshilfe schließen",
+    clipsButton: "Hc · Clips installieren", messagesButton: "MESS & APPL", dismiss: "Installationshilfe schließen",
     accepted: "Installation angefordert. Prüfe den Browser oder Startbildschirm; die Installation ist noch nicht bestätigt.",
     dismissed: "Installation abgebrochen. Du kannst es über das Browsermenü erneut versuchen.",
     ios: "Tippe in Safari auf Teilen → Zum Home-Bildschirm. Öffne diesen Bereich zuerst in Safari, falls du einen In-App-Browser nutzt.",

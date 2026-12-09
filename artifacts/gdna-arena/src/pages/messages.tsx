@@ -3,7 +3,7 @@
  * Branded MESSAGERI. Limited to public chat, groups, and messaging legends and
  * non-private citizens. This is NOT AMIS; it does not embed Social or games.
  */
-import { MessageSquare, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -48,9 +48,7 @@ export default function MessagesPage() {
   return (
     <div dir={dir} lang={lang === "de" ? "de-DE" : lang} className="mx-auto max-w-6xl px-3 py-4">
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <MessageSquare className="size-5 text-primary" aria-hidden="true" />
-        <h1 className="text-xl font-black text-foreground" data-testid="heading-messageri">Hm Messages</h1>
-        <span className="text-xs text-muted-foreground">{st.messages}</span>
+        <h1 className="sr-only" data-testid="heading-messageri">{st.messages}</h1>
         <span className="ms-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
           <ShieldCheck className="size-3 text-primary" aria-hidden="true" /> {st.server_encrypted}
         </span>

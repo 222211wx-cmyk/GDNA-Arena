@@ -4,7 +4,7 @@
   const base = new URL(document.currentScript.src).pathname.replace(/section-pwa\.js$/, "");
   const names = {
     clips: { manifest: "manifest-clips.json", icon: "clips-apple-180.png", title: "ARENA Clips" },
-    messages: { manifest: "manifest-messages.json", icon: "messages-apple-180.png", title: "Hm Messages" },
+    messages: { manifest: "manifest-messages.json", icon: "messages-apple-180.png", title: "MESS & APPL" },
     default: { manifest: "manifest.json", icon: "lite-icon-192.png", title: "ARENA" },
   };
   const current = () => {

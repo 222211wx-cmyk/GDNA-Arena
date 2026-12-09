@@ -24,12 +24,13 @@ import {
   PhoneCall, Video, Settings, Trash2, Copy, MoreVertical, BellOff, Search, Lock,
   Camera, Image as ImageIcon, Paperclip, Smile, Send, Plus, ArrowLeft, ArrowRight, Wifi, LoaderCircle, BellRing,
   ChevronRight, HandHeart, Ear, PartyPopper, CornerUpLeft, ClipboardPaste, ShieldOff, ContactRound,
-  MapPin, Link2, Share2,
+  MapPin, Link2, Share2, Menu, Newspaper,
 } from "lucide-react";
 import SolidarityRelay from "./SolidarityRelay";
+import ActusTab, { type ActusCommand } from "./ActusTab";
 import { MessengerAssistant } from "./MessengerAssistant";
 import { MessengerCitizenDrawer } from "../citizen/MessengerCitizenDrawer";
-import type { CitizenProfile } from "../../hooks/use-citizen";
+import { useMyCitizenProfile, type CitizenProfile } from "../../hooks/use-citizen";
 import { attachmentSizeError, attachmentUploadQuery } from "./attachment-policy";
 import type { GroupRoom } from "../social/social-types";
 import Avatar from "../social/Avatar";
@@ -554,6 +555,16 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
   onOffline: () => void;
 }) {
   const call = useCallContext();
+  const { user: authUser } = useAuth();
+  const { data: myProfile } = useMyCitizenProfile();
+  // Own profile only (never device contacts): what ContactSync may send once the owner enables it.
+  const contactProfile = {
+    name: myProfile?.displayName ?? authUser?.displayName ?? user.username,
+    status: myProfile?.status ?? null,
+    email: authUser?.email ?? null,
+    phone: authUser?.maskedPhone ?? null,
+    photo: myProfile?.avatarUrl ?? authUser?.avatarUrl ?? null,
+  };
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<"citizens" | "mine">("citizens");
@@ -636,7 +647,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
           ))}
         </div>
       )}
-      {!callMode && tab === "mine" ? <ContactSync userId={user?.id} st={st} style={{ paddingTop: 10 }} onDm={username => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username, video) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
+      {!callMode && tab === "mine" ? <ContactSync currentUserId={user?.id} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={(username: string) => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username: string, video: boolean) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
       <div style={{ padding: "10px 14px" }}>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
@@ -867,13 +878,18 @@ function CommunautesTab({ st, myRoomIds, onJoined, onOpen, onCreate, onViewRelay
   );
 }
 
-// ── Appels ────────────────────────────────────────────────────────────────────
-function AppelsTab({ st, lang, user, onNewCall, onCallBack, connectionTest, onTestConnection, isOnline, onOffline, callActive, callExtras, tabActive }: {
+// ── Appels (page 4: calls diary + communities) ────────────────────────────────
+type CallsCommand = { id: number; name: "search" | "settings" | "clearLog" };
+const CALLS_CLEARED_KEY = "gdna.callLogClearedAt";
+
+function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connectionTest, onTestConnection, isOnline, onOffline, callActive, callExtras, tabActive, command, myRoomIds, liveRoomIds, onOpenRoom, onStartGroupCall, onNewGroup, onToast }: {
   st: Record<string, string>;
   lang: string;
   user: { id: number; username: string };
   onNewCall: () => void;
   onCallBack: (call: MissedCall) => void;
+  /** Call a peer again from the diary. */
+  onRecall: (username: string, video: boolean) => void;
   connectionTest: "idle" | "testing" | "ready" | "unstable" | "failed";
   onTestConnection: () => void;
   isOnline: boolean;
@@ -884,9 +900,31 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, connectionTest, onTe
   callExtras: CallExtras;
   /** True when the Calls destination is the visible tab (drives mark-seen). */
   tabActive: boolean;
+  command: CallsCommand | null;
+  myRoomIds: Set<number>;
+  /** Rooms with a group call this device knows is running (own or incoming). */
+  liveRoomIds: Set<number>;
+  onOpenRoom: (roomId: number) => void;
+  onStartGroupCall: (roomId: number) => void;
+  onNewGroup: () => void;
+  onToast: (msg: string) => void;
 }) {
   const [records, setRecords] = useState<CallRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
+  const [clearedAt, setClearedAt] = useState<number>(() => {
+    try { return Number(localStorage.getItem(CALLS_CLEARED_KEY) ?? 0) || 0; } catch { return 0; }
+  });
+  const [groups, setGroups] = useState<GroupRoom[]>([]);
+  const [groupsError, setGroupsError] = useState<string | null>(null);
+  const [joining, setJoining] = useState<number | null>(null);
+  const [joined, setJoined] = useState<Set<number>>(new Set());
+  // A command sent before this tab mounted must not run again.
+  const handledCmd = useRef<number | null>(command?.id ?? null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const diaryRef = useRef<HTMLDivElement>(null);
+  const communityRef = useRef<HTMLDivElement>(null);
 
   // ── Honest network status for the direct WebRTC call path ────────────────
   const network = useNetworkStatus();
@@ -910,6 +948,51 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, connectionTest, onTe
     return () => controller.abort();
   }, [isOnline]);
 
+  const loadGroups = useCallback(async () => {
+    if (!isOnline) return;
+    try {
+      const r = await fetch(api("/api/messages/communities"), { credentials: "include" });
+      if (!r.ok) { setGroupsError(`${st.load_error ?? "Could not load communities"} (${r.status})`); return; }
+      const j = await r.json();
+      setGroups(j.communities ?? []);
+      setGroupsError(null);
+    } catch {
+      setGroupsError(st.load_error ?? "Could not load communities");
+    }
+  }, [isOnline, st]);
+  useEffect(() => { void loadGroups(); }, [loadGroups]);
+
+  async function joinCommunity(roomId: number) {
+    if (!isOnline) { onOffline(); return; }
+    setJoining(roomId);
+    try {
+      const r = await fetch(api(`/api/messages/rooms/${roomId}/join`), { method: "POST", credentials: "include" });
+      if (r.ok || r.status === 409) {
+        setJoined(prev => new Set(prev).add(roomId));
+        onToast("تم الانضمام إلى الكومينوتي");
+      } else {
+        onToast(`${st.load_error ?? "Error"} (${r.status})`);
+      }
+    } finally { setJoining(null); }
+  }
+
+  // Commands coming from the page menus (three lines / three dots).
+  useEffect(() => {
+    if (!command || command.id === handledCmd.current) return;
+    handledCmd.current = command.id;
+    if (command.name === "search") searchRef.current?.focus();
+    if (command.name === "settings") setShowSettings(s => !s);
+    if (command.name === "clearLog") {
+      if (window.confirm("حذف سجل المكالمات من هذا الجهاز؟")) {
+        const now = Date.now();
+        try { localStorage.setItem(CALLS_CLEARED_KEY, String(now)); } catch { /* storage unavailable */ }
+        setClearedAt(now);
+        onToast("تم حذف السجل");
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [command?.id]);
+
   const peer = (r: CallRecord) => r.callerId === user.id ? r.calleeUsername : r.callerUsername;
   const statusLabel = (s: string) =>
     s === "missed" ? (st.call_missed ?? "Missed") : s === "answered" ? (st.call_answered ?? "Answered") : (st.call_ended ?? "Ended");
@@ -927,90 +1010,178 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, connectionTest, onTe
     return <Phone size={14} style={{ color: "#888" }} />;
   }
 
+  const q = query.trim().toLowerCase();
+  const shownRecords = records
+    .filter(r => new Date(r.startedAt).getTime() > clearedAt)
+    .filter(r => !q || peer(r).toLowerCase().includes(q));
+  const shownGroups = groups.filter(g => !q || (g.name ?? "").toLowerCase().includes(q));
+  const scrollTo = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const tinyBtn: React.CSSProperties = {
+    width: 42, height: 42, minWidth: 0, minHeight: 0, padding: 0, flexShrink: 0, borderRadius: 14,
+    border: `1px solid ${GOLD_A(0.35)}`, background: GOLD_A(0.08), color: GOLD, cursor: "pointer",
+    display: "flex", alignItems: "center", justifyContent: "center",
+  };
+  const guardCall = (fn: () => void) => () => (isOnline ? fn() : onOffline());
+  const sectionTitle: React.CSSProperties = { margin: "14px 4px 6px", fontSize: 13, fontWeight: 800, color: GOLD };
+
   return (
-    <div style={{ flex: 1, overflowY: "auto", padding: "8px 12px 16px" }}>
-      <div className="mb-3">
-        <NetworkDisplay status={network} lang={lang} />
-      </div>
-      <MissedCallsInbox
-        lang={lang}
-        missedCalls={callExtras.missedCalls}
-        missedCallCount={callExtras.missedCallCount}
-        loading={callExtras.missedCallsLoading}
-        error={callExtras.missedCallsError}
-        onRetry={callExtras.onRetryMissedCalls}
-        markMissedCallsSeen={callExtras.markMissedCallsSeen}
-        firebaseStatus={callExtras.firebaseStatus}
-        firebaseError={callExtras.firebaseError}
-        pushEnabled={callExtras.pushEnabled}
-        pushReason={callExtras.pushReason}
-        notificationPermission={callExtras.notificationPermission}
-        enableCallNotifications={callExtras.enableCallNotifications}
-        soundBlocked={callExtras.soundBlocked}
-        enableCallSound={callExtras.enableCallSound}
-        active={tabActive}
-        onCallBack={onCallBack}
-        inCall={callActive}
-      />
-      <div className="mb-3 rounded-xl border border-border bg-card p-3">
-        <div className="flex items-center gap-2">
-          <Wifi className="h-4 w-4 shrink-0 text-primary" />
-          <div className="min-w-0 flex-1">
-            <p className="m-0 text-sm font-bold text-card-foreground">{st.call_connection}</p>
-            <p className="m-0 text-xs text-muted-foreground">{st.call_connection_help}</p>
-          </div>
-          <Button size="sm" variant="outline" className="shrink-0 gap-1.5" onClick={() => isOnline ? onTestConnection() : onOffline()} disabled={connectionTest === "testing" || !isOnline}>
-            {connectionTest === "testing" && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-            {connectionTest === "testing" ? st.call_testing : st.call_test}
-          </Button>
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" }}>
+      {/* Search pill with four small icons stuck to it */}
+      <div style={{ padding: "6px 16px 8px", display: "flex", alignItems: "center", gap: 6 }}>
+        <button data-testid="calls-icon-group" aria-label="مكالمة جماعية" title="مكالمة جماعية" onClick={() => scrollTo(communityRef.current)} style={tinyBtn}><Users size={18} /></button>
+        <button data-testid="calls-icon-log" aria-label="سجل المكالمات" title="سجل المكالمات" onClick={() => scrollTo(diaryRef.current)} style={tinyBtn}><History size={18} /></button>
+        <button data-testid="calls-icon-video" aria-label="مكالمة فيديو" title="مكالمة فيديو" onClick={guardCall(onNewCall)} style={tinyBtn}><Video size={18} /></button>
+        <button data-testid="calls-icon-voice" aria-label="مكالمة صوتية" title="مكالمة صوتية" onClick={guardCall(onNewCall)} style={tinyBtn}><Phone size={18} /></button>
+        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+          <Search size={18} style={{ position: "absolute", top: 13, insetInlineStart: 14, color: GOLD }} />
+          <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={st.search_chats ?? "بحث"} dir="auto"
+            data-testid="input-calls-search"
+            style={{ width: "100%", boxSizing: "border-box", height: 44, background: "#0d0d0d", border: `1.5px solid ${GOLD_A(0.6)}`, borderRadius: 999, padding: "0 12px", paddingInlineStart: 40, color: "#fff", fontSize: 15, outline: "none" }} />
         </div>
-        {connectionResult && (
-          <div className={`mt-3 flex items-center gap-2 rounded-md border px-2.5 py-2 text-xs font-semibold ${connectionResult.className}`}>
-            <span className="h-2 w-2 shrink-0 rounded-full bg-current" aria-hidden="true" />
-            <span>{connectionResult.label}</span>
+      </div>
+
+      <div style={{ flex: 1, overflowY: "auto", padding: "0 14px 100px" }}>
+        {showSettings && (
+          <div data-testid="calls-settings" className="mb-3 rounded-xl border border-border bg-card p-3">
+            <div className="mb-3"><NetworkDisplay status={network} lang={lang} /></div>
+            <div className="flex items-center gap-2">
+              <Wifi className="h-4 w-4 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="m-0 text-sm font-bold text-card-foreground">{st.call_connection}</p>
+                <p className="m-0 text-xs text-muted-foreground">{st.call_connection_help}</p>
+              </div>
+              <Button size="sm" variant="outline" className="shrink-0 gap-1.5" data-testid="button-test-connection" onClick={() => isOnline ? onTestConnection() : onOffline()} disabled={connectionTest === "testing" || !isOnline}>
+                {connectionTest === "testing" && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                {connectionTest === "testing" ? st.call_testing : st.call_test}
+              </Button>
+            </div>
+            {connectionResult && (
+              <div className={`mt-3 flex items-center gap-2 rounded-md border px-2.5 py-2 text-xs font-semibold ${connectionResult.className}`}>
+                <span className="h-2 w-2 shrink-0 rounded-full bg-current" aria-hidden="true" />
+                <span>{connectionResult.label}</span>
+              </div>
+            )}
           </div>
         )}
-      </div>
-      {!isOnline && (
-        <p className="mb-2 text-center text-xs text-muted-foreground" data-testid="text-call-blocked-offline">
-          {st.offline_action ?? "Reconnect to place a call."}
-        </p>
-      )}
-      <button onClick={() => isOnline ? onNewCall() : onOffline()} disabled={!isOnline}
-        style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#22c55e12", border: "1px solid #22c55e30", borderRadius: 12, cursor: "pointer", marginBottom: 10 }}>
-        <Phone size={18} style={{ color: "#22c55e" }} />
-        <span style={{ color: "#22c55e", fontWeight: 800, fontSize: 14 }}>{st.voice_call ?? "New call"}</span>
-      </button>
-      {loading && <p style={{ color: "#444", textAlign: "center", padding: 24 }}>…</p>}
-      {!loading && records.length === 0 && (
-        <div style={{ textAlign: "center", color: "#444", padding: 48 }}>
-          <History size={32} style={{ opacity: 0.2, display: "block", margin: "0 auto 10px" }} />
-          <p style={{ margin: 0, fontSize: 13 }}>{st.no_calls ?? "No call history yet"}</p>
-        </div>
-      )}
-      {records.map(r => (
-        <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
-          <Avatar name={peer(r)} size={44} />
-          <div style={{ flex: 1 }}>
-            <p style={{ margin: 0, fontWeight: 700, color: "#fff", fontSize: 15 }}>{peer(r)}</p>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
-              {statusIcon(r)}
-              <span style={{ fontSize: 12, color: r.status === "missed" ? "#ef4444" : "#ffffff50" }}>{statusLabel(r.status)}</span>
-              <span style={{ fontSize: 12, color: "#ffffff30" }}>·</span>
-              <span style={{ fontSize: 12, color: "#ffffff40" }}>
-                {r.callType === "video" ? (st.call_video ?? "Video") : (st.call_audio ?? "Audio")}
-              </span>
-              {r.durationSec > 0 && (
-                <>
-                  <span style={{ fontSize: 12, color: "#ffffff30" }}>·</span>
-                  <span style={{ fontSize: 12, color: "#ffffff40" }}>{Math.floor(r.durationSec / 60)}:{String(r.durationSec % 60).padStart(2, "0")}</span>
-                </>
-              )}
+        {!isOnline && (
+          <p className="mb-2 text-center text-xs text-muted-foreground" data-testid="text-call-blocked-offline">
+            {st.offline_action ?? "Reconnect to place a call."}
+          </p>
+        )}
+
+        {/* Phone diary: recent calls */}
+        <div ref={diaryRef} data-testid="calls-diary">
+          <p style={sectionTitle}>يوميات الهاتف</p>
+          {loading && <p style={{ color: "#444", textAlign: "center", padding: 24 }}>…</p>}
+          {!loading && shownRecords.length === 0 && (
+            <div style={{ textAlign: "center", color: "#555", padding: "24px 0" }}>
+              <History size={28} style={{ opacity: 0.25, display: "block", margin: "0 auto 8px" }} />
+              <p style={{ margin: 0, fontSize: 13 }}>{st.no_calls ?? "No call history yet"}</p>
             </div>
-          </div>
-          <p style={{ margin: 0, fontSize: 11, color: "#ffffff25" }}>{timeAgo(r.startedAt, st, getMessengerIntlLocale(lang))}</p>
+          )}
+          {shownRecords.map(r => (
+            <button key={r.id} data-testid={`call-row-${r.id}`} aria-label={`${peer(r)}`}
+              onClick={() => (isOnline ? onRecall(peer(r), r.callType === "video") : onOffline())}
+              style={{ width: "100%", textAlign: "start", background: "none", border: 0, borderBottom: "1px solid #ffffff10", cursor: "pointer", display: "flex", alignItems: "center", gap: 12, padding: "10px 4px", minHeight: 44 }}>
+              <Avatar name={peer(r)} size={44} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ margin: 0, fontWeight: 700, color: "#fff", fontSize: 15 }}>{peer(r)}</p>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2, flexWrap: "wrap" }}>
+                  {statusIcon(r)}
+                  <span style={{ fontSize: 12, color: r.status === "missed" ? "#ef4444" : "#ffffff70" }}>{statusLabel(r.status)}</span>
+                  <span style={{ fontSize: 12, color: "#ffffff40" }}>·</span>
+                  <span style={{ fontSize: 12, color: "#ffffff60" }}>
+                    {r.callType === "video" ? (st.call_video ?? "Video") : (st.call_audio ?? "Audio")}
+                  </span>
+                  {r.durationSec > 0 && (
+                    <>
+                      <span style={{ fontSize: 12, color: "#ffffff40" }}>·</span>
+                      <span style={{ fontSize: 12, color: "#ffffff60" }}>{Math.floor(r.durationSec / 60)}:{String(r.durationSec % 60).padStart(2, "0")}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <span style={{ fontSize: 11, color: "#ffffff50", flexShrink: 0 }}>{timeAgo(r.startedAt, st, getMessengerIntlLocale(lang))}</span>
+              {r.callType === "video" ? <Video size={18} style={{ color: GOLD, flexShrink: 0 }} /> : <Phone size={18} style={{ color: GOLD, flexShrink: 0 }} />}
+            </button>
+          ))}
         </div>
-      ))}
+
+        <MissedCallsInbox
+          lang={lang}
+          missedCalls={callExtras.missedCalls}
+          missedCallCount={callExtras.missedCallCount}
+          loading={callExtras.missedCallsLoading}
+          error={callExtras.missedCallsError}
+          onRetry={callExtras.onRetryMissedCalls}
+          markMissedCallsSeen={callExtras.markMissedCallsSeen}
+          firebaseStatus={callExtras.firebaseStatus}
+          firebaseError={callExtras.firebaseError}
+          pushEnabled={callExtras.pushEnabled}
+          pushReason={callExtras.pushReason}
+          notificationPermission={callExtras.notificationPermission}
+          enableCallNotifications={callExtras.enableCallNotifications}
+          soundBlocked={callExtras.soundBlocked}
+          enableCallSound={callExtras.enableCallSound}
+          active={tabActive}
+          onCallBack={onCallBack}
+          inCall={callActive}
+        />
+
+        {/* Communities */}
+        <div ref={communityRef} data-testid="calls-communities">
+          <p style={sectionTitle}>الكومينوتي</p>
+          {groupsError && <p style={{ color: "#ef4444", fontSize: 12, textAlign: "center" }}>{groupsError}</p>}
+          {!groupsError && shownGroups.length === 0 && (
+            <p style={{ color: "#555", fontSize: 13, textAlign: "center", padding: "12px 0" }}>{st.no_messages}</p>
+          )}
+          {shownGroups.map(g => {
+            const isMember = myRoomIds.has(g.id) || joined.has(g.id);
+            const live = liveRoomIds.has(g.id);
+            return (
+              <div key={g.id} data-testid={`calls-community-${g.id}`}
+                style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", marginBottom: 8, border: `1px solid ${GOLD_A(0.2)}`, borderRadius: 14, background: "#0d0d0d" }}>
+                <div style={{ width: 46, height: 46, borderRadius: 14, background: "#1b1b1b", border: `1px solid ${GOLD_A(0.25)}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>
+                  {typeof g.icon === "string" && g.icon ? g.icon : <Users size={22} style={{ color: GOLD }} />}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name ?? st.assembly}</p>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, fontSize: 12 }}>
+                    <span style={{ color: "#ffffff80" }}>{g.memberCount ?? 0} عضو</span>
+                    <span data-testid={`calls-community-live-${g.id}`} style={{ color: live ? "#22c55e" : "#ffffff50", fontWeight: live ? 800 : 400 }}>
+                      {live ? "● مكالمة جماعية الآن" : "لا مكالمة الآن"}
+                    </span>
+                  </div>
+                </div>
+                {isMember ? (
+                  <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                    <button aria-label="مكالمة جماعية" data-testid={`calls-community-call-${g.id}`} disabled={!isOnline || callActive}
+                      onClick={() => onStartGroupCall(g.id)}
+                      style={{ ...tinyBtn, width: 38, height: 38, opacity: !isOnline || callActive ? 0.4 : 1 }}><Phone size={16} /></button>
+                    <button data-testid={`calls-community-open-${g.id}`} onClick={() => onOpenRoom(g.id)}
+                      style={{ height: 38, minHeight: 0, padding: "0 12px", borderRadius: 12, border: `1px solid ${GOLD_A(0.35)}`, background: "transparent", color: GOLD, fontWeight: 700, cursor: "pointer" }}>فتح</button>
+                  </div>
+                ) : (
+                  <button data-testid={`calls-community-join-${g.id}`} disabled={joining === g.id || !isOnline} onClick={() => void joinCommunity(g.id)}
+                    style={{ height: 38, minHeight: 0, padding: "0 16px", borderRadius: 12, border: 0, background: GOLD, color: "#000", fontWeight: 800, cursor: "pointer", flexShrink: 0, opacity: joining === g.id ? 0.6 : 1 }}>
+                    {joining === g.id ? "…" : "انضمام"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <button data-testid="calls-new-group" onClick={() => (isOnline ? onNewGroup() : onOffline())}
+            style={{ width: "100%", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, background: "transparent", border: `1px dashed ${GOLD_A(0.4)}`, borderRadius: 12, color: GOLD, fontWeight: 700, cursor: "pointer" }}>
+            <Plus size={16} /> إنشاء مجموعة
+          </button>
+        </div>
+      </div>
+
+      {/* Big call button */}
+      <button data-testid="calls-fab" onClick={guardCall(onNewCall)} disabled={callActive}
+        style={{ position: "absolute", bottom: 14, insetInlineStart: 16, height: 56, minHeight: 0, padding: "0 22px", borderRadius: 999, border: 0, background: GOLD, color: "#000", fontWeight: 900, fontSize: 16, display: "flex", alignItems: "center", gap: 8, cursor: "pointer", boxShadow: "0 8px 24px rgba(0,0,0,.6)", opacity: callActive ? 0.5 : 1 }}>
+        <Phone size={20} /> اتصال
+      </button>
     </div>
   );
 }
@@ -1148,12 +1319,13 @@ const EMOJI_GROUPS: [string, string[]][] = [
 
 // Four messenger destinations, in fixed left-to-right order.
 // Swiping horizontally moves between adjacent destinations in this order.
-type BottomTab = "chats" | "calls" | "communities" | "settings";
+type BottomTab = "chats" | "actus" | "calls" | "communities" | "settings";
 
-const TAB_ORDER: BottomTab[] = ["chats", "calls", "communities", "settings"];
+const TAB_ORDER: BottomTab[] = ["chats", "actus", "calls", "communities", "settings"];
 
 const TAB_I18N_KEYS: Record<BottomTab, string> = {
   chats: "nav_chats",
+  actus: "nav_actus",
   calls: "nav_calls",
   communities: "nav_communities",
   settings: "nav_settings",
@@ -1161,6 +1333,7 @@ const TAB_I18N_KEYS: Record<BottomTab, string> = {
 
 const TAB_LABELS: Record<BottomTab, string> = {
   chats: "Chats",
+  actus: "Actus",
   calls: "Calls",
   communities: "Communities",
   settings: "Settings",
@@ -1274,10 +1447,36 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   const [tab,         setTab]         = useState<BottomTab>(() => {
     if (typeof window === "undefined") return "chats";
-    return new URLSearchParams(window.location.search).get("tab") === "calls" ? "calls" : "chats";
+    { const q = new URLSearchParams(window.location.search).get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : "chats"; }
   });
   const [rooms,       setRooms]       = useState<DmRoom[]>([]);
   const [roomQuery,   setRoomQuery]   = useState("");
+  // Page menus: "tools" = the three-lines button, "dots" = the three-dots button. Each page lists its own items.
+  const [pageMenu, setPageMenu] = useState<null | "tools" | "dots">(null);
+  const roomSearchRef = useRef<HTMLInputElement>(null);
+  // Page 2 (room): own menus, in-chat search, collapsible extras, visual viewport height (keyboard).
+  const [chatMenu, setChatMenu] = useState<null | "tools" | "dots">(null);
+  const [chatQuery, setChatQuery] = useState("");
+  const [chatExtra, setChatExtra] = useState<null | "lang" | "privacy">(null);
+  const chatSearchRef = useRef<HTMLInputElement>(null);
+  // Page 3 (Actus): menu commands and the room to come back to with a right swipe.
+  const [actusCmd, setActusCmd] = useState<ActusCommand | null>(null);
+  const sendActus = (name: ActusCommand["name"]) => { setTab("actus"); setActusCmd(c => ({ id: (c?.id ?? 0) + 1, name })); };
+  const [callsCmd, setCallsCmd] = useState<CallsCommand | null>(null);
+  const sendCalls = (name: CallsCommand["name"]) => { setTab("calls"); setCallsCmd(c => ({ id: (c?.id ?? 0) + 1, name })); };
+  const lastRoomIdRef = useRef<number | null>(null);
+  const openRoomByIdRef = useRef<((id: number) => Promise<void>) | null>(null);
+  const audioRef = useRef<HTMLInputElement>(null);
+  const roomSwipeRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
+  const [viewportH, setViewportH] = useState<number | null>(null);
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!vv) return;
+    const sync = () => setViewportH(Math.round(vv.height));
+    sync();
+    vv.addEventListener("resize", sync);
+    return () => vv.removeEventListener("resize", sync);
+  }, []);
   useBackLayer(!!roomQuery, () => setRoomQuery(""), 10, () => setRoomQuery(roomQuery));
   const [activeRoom,  setActiveRoom]  = useState<DmRoom | null>(null);
   // Citizen card drawer opened from a conversation row (same page, no navigation).
@@ -1491,8 +1690,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     // Destinations are visually ordered from the start edge; a physical left
     // swipe advances to the next item in both LTR and RTL layouts.
     const forward = dx < 0;
+    // Page 3 (Actus): right swipe returns to page 2 (the last open room) when there is one.
+    if (tab === "actus" && !forward && lastRoomIdRef.current !== null && openRoomByIdRef.current) {
+      void openRoomByIdRef.current(lastRoomIdRef.current);
+      return;
+    }
+    // Page 4 (Calls) is the last page: a left swipe does nothing.
+    if (tab === "calls" && forward) return;
     goToAdjacentTab(forward ? 1 : -1);
-  }, [goToAdjacentTab]);
+  }, [goToAdjacentTab, tab]);
 
   const onTabKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>, current: BottomTab) => {
     const currentIndex = TAB_ORDER.indexOf(current);
@@ -2543,13 +2749,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const grouped = useMemo(() => {
     const out: { label: string; msgs: DmMessage[] }[] = [];
     let lastKey = "";
+    const needle = chatQuery.trim().toLowerCase();
     for (const m of messages) {
+      if (needle && !(m.content ?? "").toLowerCase().includes(needle)) continue;
       const k = dayKey(m.createdAt);
       if (k !== lastKey) { out.push({ label: dayLabel(m.createdAt, lang, st), msgs: [m] }); lastKey = k; }
       else out[out.length - 1].msgs.push(m);
     }
     return out;
-  }, [messages, lang]);
+  }, [messages, lang, chatQuery]);
 
   const totalUnread = rooms.reduce((n, r) => n + (r.muted ? 0 : r.unreadCount), 0);
 
@@ -2585,11 +2793,11 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   ) : (
     <div style={{ padding: "8px 10px", paddingBottom: "calc(8px + env(safe-area-inset-bottom))", background: BG_BAR, borderTop: `1px solid ${GOLD_A(0.063)}`, flexShrink: 0 }}>
       {peerTyping && <p role="status" className="mb-1 text-xs text-muted-foreground">Typing…</p>}
-      {activeRoom?.type === "direct" && <MessengerAssistant key={activeRoom.id}
+      {chatExtra === "lang" && activeRoom?.type === "direct" && <MessengerAssistant key={activeRoom.id}
         messages={messages.filter(message => message.roomId === activeRoom.id)} userId={user.id}
         ownUsername={user.username}
         onDraft={draft => setText(draft)} />}
-      <div className="mb-2 flex items-center gap-2 px-1">
+      {chatExtra === "privacy" && <div className="mb-2 flex items-center gap-2 px-1">
         <span className="text-[11px] font-semibold text-muted-foreground">{st.auto_delete}</span>
         <select
           value={expireAfterHours ?? ""}
@@ -2607,7 +2815,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           <option value="2160">90 {st.days}</option>
         </select>
         <span className="text-[10px] text-muted-foreground">{st.manual_delete_available}</span>
-      </div>
+      </div>}
       {/* Reply preview bar */}
       {replyTo && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 4px 8px", borderBottom: `1px solid ${GOLD_A(0.082)}`, marginBottom: 8 }}>
@@ -2743,6 +2951,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
               bottom: 9,
               width: 28,
               height: 28,
+              minWidth: 0,
+              minHeight: 0,
+              padding: 0,
               borderRadius: "50%",
               border: `1px solid ${GOLD_A(0.188)}`,
               background: showAttachTray ? GOLD_A(0.145) : "#252525",
@@ -2843,14 +3054,29 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   );
 
   // ── Chat page (full screen when open) ───────────────────────────────────────
+  openRoomByIdRef.current = (id: number) => openRoomById(id);
+  if (activeRoom) lastRoomIdRef.current = activeRoom.id;
   const chatPage = activeRoom && (
     <div
       onDragOver={e => { e.preventDefault(); setDragOver(true); }}
       onDragLeave={() => setDragOver(false)}
       onDrop={onDrop}
       dir={dir}
+      onTouchStart={e => {
+        if (e.touches.length !== 1 || isInteractiveTarget(e.target)) { roomSwipeRef.current.active = false; return; }
+        roomSwipeRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, active: true };
+      }}
+      onTouchEnd={e => {
+        const sw = roomSwipeRef.current; if (!sw.active) return; sw.active = false;
+        const t = e.changedTouches[0]; const dx = t.clientX - sw.x; const dy = t.clientY - sw.y;
+        if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+        // Right swipe = back to Chats, left swipe = forward to the next page.
+        stopVoiceNote(true); activeRoomIdRef.current = null; setActiveRoom(null); onActiveRoomChange?.(null);
+        setShowEmoji(false); setShowAttachTray(false); setReplyTo(null); setChatMenu(null); setChatQuery(""); setChatExtra(null);
+        setTab(dx > 0 ? "chats" : "actus");
+      }}
       style={variant === "full"
-        ? { position: "fixed", inset: 0, height: "100dvh", zIndex: 1200, display: "flex", flexDirection: "column", background: BG_CHAT, overflow: "hidden", overscrollBehavior: "none" }
+        ? { position: "fixed", inset: 0, height: viewportH ? `${viewportH}px` : "100dvh", zIndex: 1200, display: "flex", flexDirection: "column", background: BG_CHAT, overflow: "hidden", overscrollBehavior: "none" }
         : { position: "absolute", inset: 0, zIndex: 30, display: "flex", flexDirection: "column", background: BG_CHAT, overflow: "hidden" }}>
       {/* Drag overlay */}
       {dragOver && (
@@ -2902,93 +3128,129 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           : (call.onlineUsers.includes(getPeerName(activeRoom)) ? "#22c55e" : "#ffffff40");
         return (
           <>
-          <div style={{ padding: "10px 12px", paddingTop: "calc(10px + env(safe-area-inset-top))", background: BG_BAR, borderBottom: `1px solid ${GOLD_A(0.071)}`, display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-            <button onClick={() => { stopVoiceNote(true); activeRoomIdRef.current = null; setActiveRoom(null); onActiveRoomChange?.(null); setShowEmoji(false); setShowAttachTray(false); setReplyTo(null); }} title={st.back ?? "Back"}
-              style={{ width: 38, height: 38, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <BackArrow size={22} />
-            </button>
-            <div
-              role={activeRoom.type === "direct" ? "button" : undefined}
-              tabIndex={activeRoom.type === "direct" ? 0 : undefined}
-              aria-label={activeRoom.type === "direct" ? `${getPeerName(activeRoom)} — عرض البطاقة` : undefined}
-              data-testid={activeRoom.type === "direct" ? "open-active-citizen-card" : undefined}
-              onClick={activeRoom.type === "direct" ? () => setDrawerUsername(getPeerName(activeRoom)) : undefined}
-              onKeyDown={activeRoom.type === "direct" ? (event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  setDrawerUsername(getPeerName(activeRoom));
-                }
-              } : undefined}
-              style={{ position: "relative", flexShrink: 0, cursor: activeRoom.type === "direct" ? "pointer" : "default" }}
-            >
-              <Avatar name={getPeerName(activeRoom)} size={40} />
-              {(solStatus || call.onlineUsers.includes(getPeerName(activeRoom))) && (
-                <div style={{ position: "absolute", bottom: 0, right: 0, width: 12, height: 12, background: statusColor, borderRadius: "50%", border: "2px solid #000" }} />
-              )}
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 16, display: "flex", alignItems: "center", gap: 5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {getPeerName(activeRoom)}
-                {activeRoom.muted && <BellOff size={13} style={{ color: "#666", flexShrink: 0 }} />}
-              </p>
-              <p style={{ margin: 0, fontSize: 12, color: statusColor, overflow: "hidden", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 4 }}>
-                <Lock size={10} aria-hidden="true" style={{ color: e2eReady ? GOLD : "#666", flexShrink: 0 }} />
-                <span>
-                  {e2eReady
-                    ? (st.end_to_end_short ?? "E2E secured")
-                    : (st.secure_key_loading ?? "Securing…")}
-                  {" · "}
-                  {activeRoom.type === "direct"
-                    ? (solStatus
-                      ? solidarityStatusLabel(solStatus, st)
-                      : (call.onlineUsers.includes(getPeerName(activeRoom)) ? `● ${st.online}` : st.offline))
-                    : (st.groups ?? "Group")}
-                </span>
-              </p>
-            </div>
-            {/* Suppress call controls whenever the room is blocked in EITHER direction.
-                The server is the security boundary; this only hides affordances. */}
-            {activeRoom.type === "direct" && !activeRoom.blocked && !activeRoom.blockedByMe && (
-              <>
-                <button onClick={() => startDirectCall(getPeerName(activeRoom), true)} disabled={!isOnline || groupCall.busy} title={st.video_call}
-                  style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  <Video size={21} />
-                </button>
-                <button onClick={() => startDirectCall(getPeerName(activeRoom), false)} disabled={!isOnline || groupCall.busy} title={st.voice_call}
-                  style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  <Phone size={20} />
-                </button>
-              </>
-            )}
-            {activeRoom.type === "group" && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void groupCall.startCall(activeRoom.id, "video")}
-                  disabled={!isOnline || groupCall.busy || call.callStatus !== "idle"}
-                  title="Start group video call"
-                  aria-label="Start group video call"
-                  style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, opacity: (!isOnline || groupCall.busy || call.callStatus !== "idle") ? 0.5 : 1 }}
-                >
-                  <Video size={21} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void groupCall.startCall(activeRoom.id, "audio")}
-                  disabled={!isOnline || groupCall.busy || call.callStatus !== "idle"}
-                  title="Start group voice call"
-                  aria-label="Start group voice call"
-                  style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, opacity: (!isOnline || groupCall.busy || call.callStatus !== "idle") ? 0.5 : 1 }}
-                >
-                  <Phone size={20} />
-                </button>
-              </>
-            )}
-            <button onClick={() => setShowSettings(true)} title={st.msg_settings ?? "Settings"}
-              style={{ width: 38, height: 38, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: "#999", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <MoreVertical size={20} />
-            </button>
-          </div>
+          {(() => {
+            const peer = getPeerName(activeRoom);
+            const isDirectRoom = activeRoom.type === "direct";
+            const callsOk = isDirectRoom ? (!activeRoom.blocked && !activeRoom.blockedByMe) : true;
+            const closeRoom = () => { stopVoiceNote(true); activeRoomIdRef.current = null; setActiveRoom(null); onActiveRoomChange?.(null); setShowEmoji(false); setShowAttachTray(false); setReplyTo(null); setChatMenu(null); setChatQuery(""); setChatExtra(null); };
+            const peerId = isDirectRoom ? activeRoom.members.find(m => m.userId !== undefined && m.userId !== user.id)?.userId : undefined;
+            const doMute = async () => {
+              if (!isOnline) { blockOffline(); return; }
+              const next = !activeRoom.muted;
+              const r = await fetch(api(`/api/messages/rooms/${activeRoom.id}/mute`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ muted: next }), credentials: "include" }).catch(() => null);
+              if (r?.ok) { setRooms(prev => prev.map(x => x.id === activeRoom.id ? { ...x, muted: next } : x)); setActiveRoom(prev => prev && prev.id === activeRoom.id ? { ...prev, muted: next } : prev); setToast(st.settings_saved ?? "Saved"); }
+            };
+            const doBlock = async () => {
+              if (!isOnline) { blockOffline(); return; }
+              if (!peerId) return;
+              const blocking = !activeRoom.blockedByMe;
+              if (blocking && !window.confirm(st.block_confirm ?? "Block this citizen?")) return;
+              const r = await fetch(api(`/api/solidarity/blocks/${peerId}`), { method: blocking ? "POST" : "DELETE", credentials: "include" }).catch(() => null);
+              if (r?.ok) {
+                setToast(blocking ? (st.block_citizen ?? "Citizen blocked") : (st.unblock_citizen ?? "Citizen unblocked"));
+                setActiveRoom(prev => prev && prev.id === activeRoom.id ? { ...prev, blockedByMe: blocking } : prev);
+                void loadRooms();
+              }
+            };
+            const doDelete = async () => {
+              if (!isOnline) { blockOffline(); return; }
+              if (!window.confirm(st.delete_conversation_confirm ?? "Delete this conversation from your messages? The other member keeps their copy.")) return;
+              const r = await fetch(api(`/api/messages/rooms/${activeRoom.id}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+              if (r?.ok) { removeRoomFromAllSurfaces(activeRoom.id); setToast(st.conversation_deleted ?? "Conversation deleted"); }
+            };
+            const openCard = () => { if (isDirectRoom) setDrawerUsername(peer); else setShowSettings(true); };
+            const tools: Array<[string, string, () => void]> = [
+              ["search", "بحث داخل المحادثة", () => setTimeout(() => chatSearchRef.current?.focus(), 50)],
+              ["mute", activeRoom.muted ? "إلغاء الكتم" : "كتم", () => void doMute()],
+              ...(isDirectRoom ? [["block", activeRoom.blockedByMe ? "إلغاء الحظر" : "حظر", () => void doBlock()] as [string, string, () => void]] : []),
+              ["info", isDirectRoom ? "معلومات المستخدم" : "معلومات المجموعة", openCard],
+            ];
+            const dots: Array<[string, string, () => void]> = [
+              ["profile", "تعديل البروفايل · الاسم · الصورة · الحالة · البايو", openCard],
+              ["language", "اللغة والترجمة", () => setChatExtra(v => v === "lang" ? null : "lang")],
+              ["privacy", "الخصوصية والحذف التلقائي", () => setChatExtra(v => v === "privacy" ? null : "privacy")],
+              ["settings", "إعدادات المحادثة", () => setShowSettings(true)],
+              ["delete", "حذف المحادثة", () => void doDelete()],
+            ];
+            const items = chatMenu === "tools" ? tools : dots;
+            const iconBtn = (key: string, label: string, icon: React.ReactNode, onClick: () => void, disabled = false, active = false): React.ReactNode => (
+              <button key={key} type="button" onClick={onClick} disabled={disabled} title={label} aria-label={label} data-testid={`chat-action-${key}`}
+                style={{ width: 34, height: 34, borderRadius: 10, border: `1px solid ${GOLD_A(0.3)}`, background: active ? "#ef444420" : GOLD_A(0.08), color: active ? "#ef4444" : GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.45 : 1, padding: 0 }}>
+                {icon}
+              </button>
+            );
+            return (
+              <div style={{ background: BG_BAR, borderBottom: `1px solid ${GOLD_A(0.071)}`, paddingTop: "env(safe-area-inset-top)", flexShrink: 0, position: "relative", zIndex: 6 }}>
+                <div style={{ padding: "8px 12px 4px", display: "flex", alignItems: "center", gap: 8 }}>
+                  <button onClick={closeRoom} title={st.back ?? "Back"} data-testid="button-room-back"
+                    style={{ width: 38, height: 38, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <BackArrow size={22} />
+                  </button>
+                  <div
+                    role={isDirectRoom ? "button" : undefined}
+                    tabIndex={isDirectRoom ? 0 : undefined}
+                    aria-label={isDirectRoom ? `${peer} — عرض البطاقة` : undefined}
+                    data-testid={isDirectRoom ? "open-active-citizen-card" : undefined}
+                    onClick={isDirectRoom ? () => setDrawerUsername(peer) : undefined}
+                    onKeyDown={isDirectRoom ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDrawerUsername(peer); } } : undefined}
+                    style={{ position: "relative", flexShrink: 0, cursor: isDirectRoom ? "pointer" : "default" }}>
+                    <Avatar name={peer} size={36} />
+                    {(solStatus || call.onlineUsers.includes(peer)) && (
+                      <div style={{ position: "absolute", bottom: 0, right: 0, width: 11, height: 11, background: statusColor, borderRadius: "50%", border: "2px solid #000" }} />
+                    )}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, display: "flex", alignItems: "center", gap: 5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {peer}{activeRoom.muted && <BellOff size={13} style={{ color: "#666", flexShrink: 0 }} />}
+                    </p>
+                    <p style={{ margin: 0, fontSize: 11.5, color: statusColor, overflow: "hidden", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 4 }}>
+                      <Lock size={10} aria-hidden="true" style={{ color: e2eReady ? GOLD : "#666", flexShrink: 0 }} />
+                      <span>
+                        {e2eReady ? (st.end_to_end_short ?? "E2E secured") : (st.secure_key_loading ?? "Securing…")}
+                        {" · "}
+                        {isDirectRoom
+                          ? (solStatus ? solidarityStatusLabel(solStatus, st) : (call.onlineUsers.includes(peer) ? `● ${st.online}` : st.offline))
+                          : (st.groups ?? "Group")}
+                      </span>
+                    </p>
+                  </div>
+                  <button onClick={() => setChatMenu(m => m === "tools" ? null : "tools")} aria-label="أدوات المحادثة" aria-expanded={chatMenu === "tools"} data-testid="button-chat-tools"
+                    style={{ width: 38, height: 38, minWidth: 0, minHeight: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: GOLD_A(0.25), color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, padding: 0 }}>
+                    <Menu size={19} />
+                  </button>
+                  <button onClick={() => setChatMenu(m => m === "dots" ? null : "dots")} aria-label="إعدادات المحادثة" aria-expanded={chatMenu === "dots"} data-testid="button-chat-dots"
+                    style={{ width: 34, height: 38, border: "none", cursor: "pointer", background: "transparent", color: chatMenu === "dots" ? GOLD : "#999", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <MoreVertical size={20} />
+                  </button>
+                </div>
+                {/* Search with the 5 small actions stuck to it */}
+                <div style={{ padding: "4px 12px 8px", display: "flex", alignItems: "center", gap: 5 }}>
+                  <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                    <Search size={15} style={{ position: "absolute", top: 11, insetInlineStart: 11, color: GOLD }} />
+                    <input ref={chatSearchRef} value={chatQuery} onChange={e => setChatQuery(e.target.value)} placeholder="بحث" dir="auto" data-testid="input-chat-search"
+                      style={{ width: "100%", boxSizing: "border-box", height: 34, background: "#0d0d0d", border: `1.5px solid ${GOLD_A(0.6)}`, borderRadius: 999, padding: "0 10px", paddingInlineStart: 32, color: "#fff", fontSize: 14, outline: "none" }} />
+                  </div>
+                  {iconBtn("text", "رسالة نصية", <MessageSquare size={17} />, () => textRef.current?.focus(), !!isRoomBlocked)}
+                  {iconBtn("video", "مكالمة فيديو", <Video size={17} />, () => isDirectRoom ? startDirectCall(peer, true) : void groupCall.startCall(activeRoom.id, "video"), !callsOk || !isOnline || groupCall.busy || (!isDirectRoom && call.callStatus !== "idle"))}
+                  {iconBtn("voice-call", "مكالمة صوتية", <Phone size={17} />, () => isDirectRoom ? startDirectCall(peer, false) : void groupCall.startCall(activeRoom.id, "audio"), !callsOk || !isOnline || groupCall.busy || (!isDirectRoom && call.callStatus !== "idle"))}
+                  {iconBtn("voice-note", recording ? "إيقاف التسجيل" : "رسالة صوتية", recording ? <Square size={15} /> : <Mic size={17} />, () => recording ? stopVoiceNote() : void startVoiceNote(), !!isRoomBlocked || !isOnline, recording)}
+                  {iconBtn("audio", "أوديو", <Paperclip size={17} />, () => audioRef.current?.click(), !!isRoomBlocked || uploading || !isOnline)}
+                </div>
+                {chatMenu && (
+                  <>
+                    <div onClick={() => setChatMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 1 }} />
+                    <div role="menu" data-testid={`chat-menu-${chatMenu}`}
+                      style={{ position: "absolute", top: 54, insetInlineEnd: chatMenu === "tools" ? 44 : 6, zIndex: 2, minWidth: 210, background: "#161616", border: `1px solid ${GOLD_A(0.25)}`, borderRadius: 14, padding: 6, boxShadow: "0 10px 30px rgba(0,0,0,.6)" }}>
+                      {items.map(([k, label, fn]) => (
+                        <button key={k} role="menuitem" data-testid={`chat-menu-item-${k}`} onClick={() => { setChatMenu(null); fn(); }}
+                          style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: k === "delete" || k === "block" ? "#ef4444" : "#fff", padding: "11px 12px", fontSize: 14.5, borderRadius: 10, cursor: "pointer" }}>{label}</button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
           {e2eTerminalError?.code === SECURE_DEVICE_IDENTITY_CONFLICT_CODE && (
             <div role="alert" data-testid="secure-device-identity-conflict"
               className="w-full border-b border-destructive-border bg-destructive/10 px-3 py-2 text-start text-xs font-semibold text-destructive">
@@ -3227,6 +3489,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       {/* Hidden pickers */}
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={onPickFile} />
       <input ref={galleryRef} data-testid="messenger-gallery-input" type="file" multiple accept="image/*,video/*" style={{ display: "none" }} onChange={onPickFile} />
+      <input ref={audioRef} type="file" accept="audio/*" style={{ display: "none" }} onChange={onPickFile} />
       <input ref={fileRef}    type="file" multiple accept="image/*,video/*,audio/*,.pdf,.txt,.zip,.doc,.docx,.xls,.xlsx" style={{ display: "none" }} onChange={onPickFile} />
 
       {/* ── Composer ── */}
@@ -3240,14 +3503,70 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     <>
       <div dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: BG, borderRadius: isWidget ? 0 : 14, overflow: "hidden", border: isWidget ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
 
-        {/* ── Top bar ── */}
-        <div style={{ padding: "12px 16px", background: BG_BAR, borderBottom: `1px solid ${GOLD_A(0.071)}`, display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-          <p style={{ margin: 0, fontWeight: 900, color: GOLD, fontSize: 17, flex: 1, letterSpacing: 0.5 }}>{st.messageri ?? "Messenger"}</p>
-          <button onClick={() => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); }} title={st.nav_settings ?? "Settings"}
-            data-testid="button-open-settings"
-            style={{ width: 36, height: 36, borderRadius: "50%", border: "none", cursor: "pointer", background: tab === "settings" ? GOLD_A(0.094) : "transparent", color: tab === "settings" ? GOLD : "#999", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Settings size={18} />
+        {/* ── Top bar: no title. Three dots = this page's settings, three lines = this page's tools ── */}
+        <div style={{ padding: "10px 16px", background: BG_BAR, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
+          <button onClick={() => setPageMenu(m => m === "tools" ? null : "tools")} title={st.page_tools ?? "أدوات"} aria-label={st.page_tools ?? "أدوات"} aria-expanded={pageMenu === "tools"}
+            data-testid="button-page-tools"
+            style={{ width: 40, height: 40, minWidth: 0, minHeight: 0, padding: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: GOLD_A(0.25), color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Menu size={20} />
           </button>
+          <button onClick={() => setPageMenu(m => m === "dots" ? null : "dots")} title={st.page_settings ?? "إعدادات الصفحة"} aria-label={st.page_settings ?? "إعدادات الصفحة"} aria-expanded={pageMenu === "dots"}
+            data-testid="button-page-dots"
+            style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: pageMenu === "dots" ? GOLD : "#999", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <MoreVertical size={20} />
+          </button>
+          {pageMenu && (() => {
+            const close = () => setPageMenu(null);
+            const goSettings = () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); };
+            const items: Array<[string, string, () => void]> = tab === "actus"
+              ? (pageMenu === "tools"
+                ? [
+                    ["search", "بحث", () => sendActus("search")],
+                    ["new-post", "إنشاء منشور", () => sendActus("compose")],
+                    ["my-story", "قصتي", () => sendActus("story")],
+                    ["settings", st.nav_settings ?? "الإعدادات", goSettings],
+                  ]
+                : [
+                    ["publish-settings", "إعدادات النشر", () => sendActus("publishSettings")],
+                    ["privacy", "الخصوصية", goSettings],
+                    ["delete-mode", "حذف منشوراتي", () => sendActus("deleteMode")],
+                  ])
+              : tab === "calls"
+              ? (pageMenu === "tools"
+                ? [
+                    ["search", "بحث", () => sendCalls("search")],
+                    ["new-call", "مكالمة جديدة", () => isOnline ? setShowContacts("call") : blockOffline()],
+                    ["new-group", st.create_group ?? "إنشاء مجموعة", () => { setTab("communities"); setShowGroupNew(true); }],
+                    ["settings", st.nav_settings ?? "الإعدادات", goSettings],
+                  ]
+                : [
+                    ["call-settings", "إعدادات المكالمات", () => sendCalls("settings")],
+                    ["privacy", "الخصوصية", goSettings],
+                    ["clear-log", "حذف سجل المكالمات", () => sendCalls("clearLog")],
+                  ])
+              : pageMenu === "tools"
+              ? [
+                  ["search", st.search_chats ?? "بحث", () => { setTab("chats"); setTimeout(() => roomSearchRef.current?.focus(), 50); }],
+                  ["new-message", st.new_chat ?? "رسالة جديدة", () => isOnline ? setShowContacts("dm") : blockOffline()],
+                  ["new-group", st.create_group ?? "إنشاء مجموعة", () => { setTab("communities"); setShowGroupNew(true); }],
+                ]
+              : [
+                  ["settings", st.nav_settings ?? "الإعدادات", () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); }],
+                  ["contacts", st.choose_contact ?? "جهات الاتصال", () => isOnline ? setShowContacts("dm") : blockOffline()],
+                ];
+            return (
+              <>
+                <div onClick={close} style={{ position: "fixed", inset: 0 }} />
+                <div role="menu" data-testid={`menu-${pageMenu}`}
+                  style={{ position: "absolute", top: 52, insetInlineStart: pageMenu === "tools" ? 12 : 56, minWidth: 190, background: "#161616", border: `1px solid ${GOLD_A(0.25)}`, borderRadius: 14, padding: 6, boxShadow: "0 10px 30px rgba(0,0,0,.6)" }}>
+                  {items.map(([k, label, fn]) => (
+                    <button key={k} role="menuitem" data-testid={`menu-item-${k}`} onClick={() => { close(); fn(); }}
+                      style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#fff", padding: "11px 12px", fontSize: 15, borderRadius: 10, cursor: "pointer" }}>{label}</button>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
         </div>
 
         {/* ── Tab content (swipeable between adjacent destinations) ── */}
@@ -3264,27 +3583,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         >
         {tab === "chats" && (
           <>
-            <div style={{ padding: "10px 14px 4px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-                  <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
-                  <input value={roomQuery} onChange={e => setRoomQuery(e.target.value)} placeholder={st.search_contacts ?? "Search…"} dir="auto"
-                    style={{ width: "100%", boxSizing: "border-box", background: "#161616", border: `1px solid ${GOLD_A(0.082)}`, borderRadius: 12, padding: "10px 12px", paddingInlineStart: 36, color: "#fff", fontSize: 15, outline: "none" }} />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => isOnline ? setShowContacts("dm") : blockOffline()}
-                  disabled={!isOnline}
-                  title={st.choose_contact ?? "Choose contact"}
-                  aria-label={st.choose_contact ?? "Choose contact"}
-                  data-testid="button-choose-contact"
-                  style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 12, border: `1px solid ${GOLD_A(0.188)}`, background: GOLD_A(0.094), color: GOLD, cursor: isOnline ? "pointer" : "not-allowed", opacity: isOnline ? 1 : 0.45, display: "flex", alignItems: "center", justifyContent: "center" }}
-                >
-                  <ContactRound size={21} />
-                </button>
+            <div style={{ padding: "6px 16px 8px" }}>
+              <div style={{ position: "relative" }}>
+                <Search size={20} style={{ position: "absolute", top: 14, insetInlineStart: 16, color: GOLD }} />
+                <input ref={roomSearchRef} value={roomQuery} onChange={e => setRoomQuery(e.target.value)} placeholder={st.search_chats ?? "بحث"} dir="auto"
+                  data-testid="input-room-search"
+                  style={{ width: "100%", boxSizing: "border-box", height: 48, background: "#0d0d0d", border: `1.5px solid ${GOLD_A(0.6)}`, borderRadius: 999, padding: "0 18px", paddingInlineStart: 46, color: "#fff", fontSize: 16, outline: "none" }} />
               </div>
             </div>
-            <div style={{ flex: 1, overflowY: "auto", padding: "4px 8px 80px" }}>
+            <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 90px" }}>
               {filteredRooms.length === 0 && (
                 <p style={{ color: "#444", fontSize: 13, textAlign: "center", marginTop: 32 }}>{st.no_messages}</p>
               )}
@@ -3301,7 +3608,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 };
                 return (
                   <button key={room.id} onClick={() => openRoom(room)}
-                    style={{ textAlign: "start", padding: "11px 10px", borderRadius: 12, border: "none", cursor: "pointer", background: "transparent", display: "flex", gap: 12, alignItems: "center", width: "100%", borderBottom: "1px solid #ffffff06" }}>
+                    style={{ textAlign: "start", padding: "14px 0", borderRadius: 0, borderBottom: "1px solid #ffffff14", borderTop: "none", borderInline: "none", cursor: "pointer", background: "transparent", display: "flex", gap: 12, alignItems: "center", width: "100%" }}>
                     <span
                       role={isDirect ? "button" : undefined}
                       tabIndex={isDirect ? 0 : undefined}
@@ -3312,8 +3619,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                       style={{ position: "relative", flexShrink: 0, cursor: isDirect ? "pointer" : "inherit", display: "inline-flex" }}
                     >
                       {room.type === "group"
-                        ? <div style={{ width: 48, height: 48, background: "#222", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center" }}><Users size={22} style={{ color: "#666" }} /></div>
-                        : <Avatar name={peerName} size={48} />
+                        ? <div style={{ width: 64, height: 64, background: "#222", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center" }}><Users size={22} style={{ color: "#666" }} /></div>
+                        : <Avatar name={peerName} size={64} />
                       }
                       {isOnline && (
                         <div style={{ position: "absolute", bottom: 1, right: 1, width: 12, height: 12, background: "#22c55e", borderRadius: "50%", border: "2px solid #000" }} />
@@ -3323,19 +3630,19 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                         <p
                           onClick={isDirect ? openCard : undefined}
-                          style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 5, cursor: isDirect ? "pointer" : "inherit" }}
+                          style={{ margin: 0, fontWeight: 800, color: room.unreadCount > 0 && !room.muted ? GOLD : "#fff", fontSize: 16.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 5, cursor: isDirect ? "pointer" : "inherit" }}
                         >
                           {peerName}
                           {room.muted && <BellOff size={12} style={{ color: "#666", flexShrink: 0 }} />}
                         </p>
                         {room.lastMessage && (
-                          <span style={{ fontSize: 11.5, color: room.unreadCount > 0 && !room.muted ? GOLD : "#ffffff30", flexShrink: 0, fontWeight: room.unreadCount > 0 ? 800 : 400 }}>
+                          <span style={{ fontSize: 12.5, color: GOLD, flexShrink: 0, fontWeight: room.unreadCount > 0 ? 800 : 400 }}>
                             {timeAgo(room.lastMessage.createdAt ?? "", st, getMessengerIntlLocale(lang))}
                           </span>
                         )}
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 2 }}>
-                        <p style={{ margin: 0, color: "#ffffff45", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
+                        <p style={{ margin: 0, color: "#ffffff80", fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
                           {room.lastMessage
                             ? (room.lastMessage.type === "audio" ? st.voice_note : room.lastMessage.type === "file" ? st.attach_image : room.lastMessage.type === "video" ? st.call_video : room.lastMessage.content)
                             : "—"}
@@ -3361,6 +3668,10 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           </>
         )}
 
+        {tab === "actus" && user && (
+          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} />
+        )}
+
         {tab === "calls" && (
           <AppelsTab
             st={st}
@@ -3370,6 +3681,14 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             onCallBack={missedCall => {
               startDirectCall(missedCall.caller.name, missedCall.type === "video");
             }}
+            onRecall={startDirectCall}
+            command={callsCmd}
+            myRoomIds={new Set(rooms.map(r => r.id))}
+            liveRoomIds={new Set([groupCall.call, groupCall.incoming].filter((c): c is NonNullable<typeof c> => !!c && c.status === "active").map(c => c.roomId))}
+            onOpenRoom={roomId => { setTab("chats"); void openRoomById(roomId); }}
+            onStartGroupCall={roomId => void groupCall.startCall(roomId, "audio")}
+            onNewGroup={() => { setTab("communities"); setShowGroupNew(true); }}
+            onToast={setToast}
             connectionTest={call.connectionTest}
             onTestConnection={call.testConnection}
             isOnline={isOnline}
@@ -3468,8 +3787,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           style={{ display: "flex", background: BG_BAR, borderTop: `1px solid ${GOLD_A(0.082)}`, flexShrink: 0, paddingBottom: "env(safe-area-inset-bottom)" }}>
           {TAB_ORDER.map(k => {
             const active = tab === k;
-            const Icon = k === "chats" ? MessageSquare : k === "calls" ? Phone : k === "communities" ? Users : Settings;
-            const label = st[TAB_I18N_KEYS[k]] ?? TAB_LABELS[k];
+            const Icon = k === "chats" ? MessageSquare : k === "actus" ? Newspaper : k === "calls" ? Phone : k === "communities" ? Users : Settings;
+            const label = st[TAB_I18N_KEYS[k]] ?? (k === "actus" && lang === "ar" ? "أكتوس" : TAB_LABELS[k]);
             return (
               <button key={k}
                 role="tab"

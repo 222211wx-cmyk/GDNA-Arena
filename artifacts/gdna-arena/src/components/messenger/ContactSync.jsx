@@ -1,91 +1,149 @@
 import { useState, useMemo } from "react";
+import { MessageCircle, Phone, Video, Mic, Link2 } from "lucide-react";
 import { apiPath } from "@/lib/network";
 
-// Linked contacts never leave the device: they live in localStorage, one key per user. No server.
-export const contactsKey = (userId) => `gdna.linkedContacts.${userId ?? "anon"}`;
+// Contacts never leave the device: they live in localStorage under "gdna.contacts". No server.
+const byName = (list) => [...list].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", "ar", { sensitivity: "base" }));
+export const CONTACTS_KEY = "gdna.contacts";
+const OLD_KEY = (userId) => `gdna.linkedContacts.${userId ?? "anon"}`;
 
-export function loadLinkedContacts(userId) {
-  try { return JSON.parse(localStorage.getItem(contactsKey(userId)) || "[]"); } catch { return []; }
+export function loadContacts(userId) {
+  try {
+    const cur = localStorage.getItem(CONTACTS_KEY);
+    if (cur) return byName(JSON.parse(cur));
+    const old = localStorage.getItem(OLD_KEY(userId));
+    if (old) { localStorage.setItem(CONTACTS_KEY, old); localStorage.removeItem(OLD_KEY(userId)); return byName(JSON.parse(old)); }
+  } catch {}
+  return [];
 }
 
-export function unlinkContacts(userId) { localStorage.removeItem(contactsKey(userId)); }
+// Privacy, four separate sections. Everything is saved on this device ("gdna.contactPrivacy").
+//  1. Personal info: name + avatar + cover are always visible; the rest is opt-in (default off).
+//  2. Messages and calls between two people: always on, nothing to configure.
+//  3. Community: its own section, not affected by the others.
+//  4. Family group: opt-in; the owner picks members from their contacts with "+".
+// After a confirmed change in 1 or 4, only what is enabled is POSTed to /api/contacts/privacy.
+export const PRIVACY_KEY = "gdna.contactPrivacy";
+export const DEFAULT_PRIVACY = {
+  personal: { status: false, phone: false, email: false, gallery: false, posts: false },
+  family: { enabled: false, members: /** @type {string[]} */ ([]) },
+};
+export function loadPrivacy() {
+  try {
+    const j = JSON.parse(localStorage.getItem(PRIVACY_KEY) || "{}");
+    return { personal: { ...DEFAULT_PRIVACY.personal, ...(j.personal ?? {}) },
+      family: { enabled: !!j.family?.enabled, members: Array.isArray(j.family?.members) ? j.family.members : [] } };
+  } catch { return structuredClone(DEFAULT_PRIVACY); }
+}
+// Only enabled items. Values for status/phone/email come from the user's own profile.
+export function sharePayload(p, profile = {}, contacts = []) {
+  const personal = {};
+  if (p.personal.status) personal.status = profile.status ?? null;
+  if (p.personal.phone) personal.phone = profile.phone ?? null;
+  if (p.personal.email) personal.email = profile.email ?? null;
+  if (p.personal.gallery) personal.gallery = true;
+  if (p.personal.posts) personal.posts = true;
+  const out = {};
+  if (Object.keys(personal).length) out.personal = personal;
+  if (p.family.enabled) {
+    // Only account IDs the owner typed leave the device, never phone numbers or names.
+    const ids = contacts.filter(c => p.family.members.includes(digits(c.tel[0])) && c.accountId).map(c => c.accountId);
+    out.family = { memberIds: ids };
+  }
+  return out;
+}
+
+// Section 3 (community) has no settings yet: it stays hidden until it does.
+const hasSection3Settings = false;
+
+// Group letter: Arabic alef variants collapse to "ا"; non-letters go under "#".
+const letterOf = (n) => {
+  const ch = (n || "").trim().charAt(0).replace(/[أإآٱ]/, "ا");
+  return /\p{L}/u.test(ch) ? ch.toLocaleUpperCase() : "#";
+};
 
 const GOLD = "#d4af37";
 const initials = (n) => (n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 const digits = (s) => String(s || "").replace(/\D/g, "");
 
+async function toDataUrl(blob) {
+  if (!blob || blob.size > 40000) return "";
+  return new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(""); r.readAsDataURL(blob); });
+}
+
 const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
   background: color + "22", color, border: 0, cursor: "pointer", fontSize: 16, flexShrink: 0 });
 
-function Action({ href, label, color, children }) {
-  return (
-    <a href={href} aria-label={label} title={label}
-      style={{ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
-        background: color + "22", color, textDecoration: "none", fontSize: 16 }}>{children}</a>
-  );
-}
+// "My contacts" tab: the browser's native Contact Picker asks the OS for permission. Once allowed,
+// the list is shown sorted by name, with search. No server calls, no account linking, no SMS, tel: or WhatsApp links.
+// Browsers without a picker get a plain name + number form. Nothing is sent to the server.
+export default function ContactSync({ currentUserId = /** @type {any} */ (undefined), userId = currentUserId, st = {}, style = /** @type {any} */ ({}),
+  onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined),
+  profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined) }) {
+  const [open, setOpen] = useState(/** @type {any} */ (null));
+  const [privacy, setPrivacy] = useState(loadPrivacy);
+  const [showPrivacy, setShowPrivacy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addQ, setAddQ] = useState("");
 
-// "My contacts" tab: the user picks contacts with the browser's native picker (it asks the OS for
-// permission), they are saved on this device only, and are searchable / callable from here.
-// A device contact only has a phone number. It is "activated" once the owner links it to a real
-// citizen account (userId + username, stored with the contact on this device). Calls ride the
-// existing signaling + Agora flow (onCall -> useCall.startCall); nothing is sent to the server
-// except the citizen search the owner types in.
-export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, style = /** @type {any} */ ({}),
-  onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined) }) {
-  const [contacts, setContacts] = useState(() => loadLinkedContacts(userId));
+  const [contacts, setContacts] = useState(() => loadContacts(userId));
   const [q, setQ] = useState("");
-  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [linking, setLinking] = useState(/** @type {number|null} */ (null));
-  const [cq, setCq] = useState("");
-  const [found, setFound] = useState(/** @type {any[]} */ ([]));
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const supported = typeof navigator !== "undefined" && !!navigator.contacts?.select;
 
-  const save = (next) => { localStorage.setItem(contactsKey(userId), JSON.stringify(next)); setContacts(next); };
+  const save = (next) => {
+    const sorted = byName(next);
+    try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(sorted)); } catch {}
+    setContacts(sorted);
+  };
 
-  async function searchCitizens(v) {
-    setCq(v);
-    if (v.trim().length < 2) { setFound([]); return; }
-    try {
-      const r = await fetch(apiPath(`/api/citizens?limit=5&search=${encodeURIComponent(v.trim())}`), { credentials: "include" });
-      const j = r.ok ? await r.json() : {};
-      setFound((j.citizens ?? []).filter(c => c.id !== userId));
-    } catch { setFound([]); }
+  // Sections 1 and 4 only: ask first, save on the device, then send the enabled items.
+  function changePrivacy(next) {
+    if (!window.confirm(st.privacy_confirm ?? "واش متأكد بغيتي تشارك؟")) return false;
+    try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(next)); } catch {}
+    setPrivacy(next);
+    const payload = sharePayload(next, profile, contacts);
+    fetch(apiPath("/api/contacts/privacy"), { method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => {});
+    onShare?.(payload);
+    return true;
+  }
+  const setPersonal = (k, v) => changePrivacy({ ...privacy, personal: { ...privacy.personal, [k]: v } });
+  const setFamily = (patch) => changePrivacy({ ...privacy, family: { ...privacy.family, ...patch } });
+
+  function update(c, patch) {
+    const next = { ...c, ...patch };
+    save(contacts.map(x => x === c ? next : x));
+    setOpen(next);
   }
 
-  function linkAccount(i, citizen) {
-    save(contacts.map((c, k) => k === i ? { ...c, userId: citizen.id, username: citizen.username } : c));
-    setLinking(null); setCq(""); setFound([]);
-  }
-
-  function act(c, kind, video) {
-    if (!c.userId || !c.username) { setMsg(st.contact_not_linked ?? "هاد الكونطاكت ما زال ما رابطش حسابو"); return; }
+  async function pick() {
     setMsg("");
-    if (kind === "dm") onDm?.(c.username); else onCall?.(c.username, video);
-  }
-
-  async function link() {
-    const picker = navigator.contacts;
-    if (!picker?.select) {
-      setMsg(st.device_contacts_unavailable ?? "Device contacts are not supported by this browser (Chrome on Android).");
-      return;
-    }
-    setBusy(true); setMsg("");
     try {
-      const picked = await picker.select(["name", "tel"], { multiple: true });
-      if (!picked.length) return;
-      const prev = new Map(contacts.filter(c => c.userId).map(c => [digits(c.tel[0]), c]));
-      const next = picked
-        .map(c => ({ name: c.name?.[0] ?? "", tel: (c.tel ?? []).slice(0, 5) }))
-        .filter(c => c.tel.length)
-        .map(c => { const old = prev.get(digits(c.tel[0])); return old ? { ...c, userId: old.userId, username: old.username } : c; });
-      save(next);
+      const props = ["name", "tel", "email", "icon"];
+      let picked;
+      try { picked = await navigator.contacts.select(props, { multiple: true }); }
+      catch (e) { if (e?.name === "AbortError") throw e; picked = await navigator.contacts.select(["name", "tel"], { multiple: true }); }
+      const add = [];
+      for (const c of picked) {
+        if (!c.tel?.length) continue;
+        add.push({ name: c.name?.[0] ?? "", tel: c.tel.slice(0, 5), email: c.email?.[0] ?? "", photo: await toDataUrl(c.icon?.[0]) });
+      }
+      const seen = new Set(contacts.map(c => digits(c.tel[0])));
+      save([...contacts, ...add.filter(c => !seen.has(digits(c.tel[0])))]);
     } catch (e) {
-      if (e?.name !== "AbortError") setMsg(st.contact_share_failed ?? "Could not link contacts.");
-    } finally { setBusy(false); }
+      if (e?.name !== "AbortError") setMsg(st.contact_share_failed ?? "تعذر جلب جهات الاتصال.");
+    }
   }
 
-  function unlink() { unlinkContacts(userId); setContacts([]); setMsg(""); }
+  function addManual(e) {
+    e.preventDefault();
+    if (digits(phone).length < 5) return;
+    save([...contacts, { name: name.trim(), tel: [phone.trim()] }]);
+    setName(""); setPhone("");
+  }
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -93,75 +151,193 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
     return contacts.filter(c => c.name.toLowerCase().includes(s) || c.tel.some(t => digits(t).includes(digits(s) || "\u0000")));
   }, [contacts, q]);
 
+  const card = { padding: 12, borderRadius: 12, background: "#161616", border: "1px solid #ffffff10" };
+  const h4 = { margin: "0 0 6px", color: GOLD, fontSize: 14, fontWeight: 800 };
+  const note = { margin: "0 0 6px", color: "#888", fontSize: 12, lineHeight: 1.5 };
+  const rowStyle = { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", color: "#fff", fontSize: 14, cursor: "pointer" };
+  const input = { width: "100%", boxSizing: "border-box", background: "#161616", border: "1px solid #ffffff18", borderRadius: 12,
+    padding: "10px 12px", color: "#fff", fontSize: 15, outline: "none" };
+
+  if (open) {
+    const id = (open.accountId || "").trim();
+    const go = (fn) => { if (!id) { setMsg(st.contact_need_id ?? "دخل ID الحساب باش تخدم الأزرار"); return; } setMsg(""); fn(); };
+    const row = (label, value) => value ? (
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
+        <span style={{ color: "#888", fontSize: 13 }}>{label}</span>
+        <span dir="auto" style={{ color: "#fff", fontSize: 14, textAlign: "end", wordBreak: "break-all" }}>{value}</span>
+      </div>) : null;
+    return (
+      <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflowY: "auto", padding: "0 14px 16px", ...style }} data-testid="contact-profile">
+        <button onClick={() => { setOpen(null); setMsg(""); }} data-testid="button-contact-back"
+          style={{ alignSelf: "flex-start", background: "none", border: 0, color: GOLD, fontSize: 14, cursor: "pointer", padding: "4px 0 10px" }}>← {st.back ?? "رجوع"}</button>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "6px 0 14px" }}>
+          <div style={{ width: 88, height: 88, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800, fontSize: 30, overflow: "hidden",
+            display: "flex", alignItems: "center", justifyContent: "center" }}>{open.photo ? <img src={open.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(open.name)}</div>
+          <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 18 }}>{open.name || "—"}</p>
+          {id && <p dir="ltr" style={{ margin: 0, color: GOLD, fontSize: 12 }}>ID: {id}</p>}
+        </div>
+        <div style={{ display: "flex", justifyContent: "center", gap: 14, paddingBottom: 12 }}>
+          <button onClick={() => go(() => onDm?.(id))} aria-label={st.message ?? "Message"} data-testid="profile-dm" style={roundBtn("#d4af37")}>💬</button>
+          <button onClick={() => go(() => onCall?.(id, false))} aria-label={st.voice_call ?? "Call"} data-testid="profile-call" style={roundBtn("#22c55e")}>📞</button>
+          <button onClick={() => go(() => onCall?.(id, true))} aria-label={st.video_call ?? "Video"} data-testid="profile-video" style={roundBtn("#3b82f6")}>🎥</button>
+        </div>
+        {msg && <p role="status" style={{ margin: "0 0 8px", fontSize: 12, color: "#f59e0b", textAlign: "center" }}>{msg}</p>}
+        {row(st.name ?? "الاسم", open.name)}
+        {open.tel.map((t, k) => <div key={k}>{row(st.phone ?? "الرقم", t)}</div>)}
+        {row(st.email ?? "الإيميل", open.email)}
+        <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>{st.city ?? "المدينة"}</label>
+        <input defaultValue={open.city ?? ""} onBlur={e => update(open, { city: e.target.value.trim() })} dir="auto" data-testid="input-contact-city" style={input} />
+        <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>ID {st.account ?? "الحساب"}</label>
+        <input defaultValue={open.accountId ?? ""} onBlur={e => update(open, { accountId: e.target.value.trim() })} dir="ltr" data-testid="input-contact-id" style={input} />
+        <p style={{ margin: "6px 0 0", color: "#666", fontSize: 11 }}>{st.contact_local_note ?? "كلشي كيتحفظ فهاتفك فقط."}</p>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, ...style }}>
-      <div style={{ margin: "4px 14px 10px", padding: 14, borderRadius: 16, background: `linear-gradient(135deg, ${GOLD}22, #161616 70%)`,
-        border: `1px solid ${GOLD}33` }}>
-        <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 14 }}>🔒 {st.contacts_private_title ?? "جهات اتصالك خاصة بك"}</p>
-        <p style={{ margin: "4px 0 10px", color: "#aaa", fontSize: 12, lineHeight: 1.5 }}>
-          {st.contacts_private_desc ?? "كتبقى فهاتفك فقط. ما كتصيفطش للسيرفر وما كيشوفها حد."}
-        </p>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={link} disabled={busy} data-testid="button-link-contacts"
-            style={{ flex: 1, padding: "10px 12px", borderRadius: 12, border: 0, background: GOLD, color: "#000", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
-            {busy ? "…" : (contacts.length ? (st.relink_contacts ?? "تحديث الربط") : (st.link_phone_contacts ?? "ربط جهات اتصال الهاتف"))}
-          </button>
-          {contacts.length > 0 && (
-            <button onClick={unlink} data-testid="button-unlink-contacts"
-              style={{ padding: "10px 14px", borderRadius: 12, border: "1px solid #ffffff25", background: "none", color: "#bbb", fontSize: 13, cursor: "pointer" }}>
-              {st.unlink_contacts ?? "إلغاء الربط"}
-            </button>
-          )}
-        </div>
-        {msg && <p role="status" style={{ margin: "8px 0 0", fontSize: 12, color: "#f59e0b" }}>{msg}</p>}
+
+      <div style={{ margin: "0 14px 8px" }}>
+        <button onClick={() => setShowPrivacy(v => !v)} aria-expanded={showPrivacy} data-testid="button-privacy-toggle"
+          style={{ width: "100%", textAlign: "start", padding: "10px 12px", borderRadius: 12, border: `1px solid ${GOLD}33`, background: "#161616", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
+          🔒 {st.privacy_title ?? "الخصوصية والمشاركة"}
+        </button>
+        {showPrivacy && (
+          <div data-testid="privacy-section" style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+            <section data-testid="section-personal" style={card}>
+              <h4 style={h4}>1 · {st.sec_personal ?? "المعلومات الشخصية"}</h4>
+              <p style={note}>{st.always_visible ?? "ديما باينين: الاسم الكامل، أيقونة البروفايل، الشاشة الخلفية."}</p>
+              {[["status", st.p_status ?? "الحالة الاجتماعية"], ["phone", st.p_phone ?? "رقم الهاتف"], ["email", st.p_email ?? "الإيميل"],
+                ["gallery", st.p_gallery ?? "الكاليري"], ["posts", st.p_posts ?? "المنشورات"]].map(([k, label]) => (
+                <label key={k} style={rowStyle}>
+                  <span>{label}</span>
+                  <input type="checkbox" role="switch" checked={!!privacy.personal[k]} data-testid={`toggle-${k}`} onChange={e => setPersonal(k, e.target.checked)} />
+                </label>
+              ))}
+            </section>
+
+            <section data-testid="section-direct" style={card}>
+              <h4 style={h4}>2 · {st.sec_direct ?? "بين الاثنين - الرسائل والمكالمات"}</h4>
+              <p style={note}>{st.direct_note ?? "رسائل، أوديو، صوت، فيديو: خدامين ديما بين طرفين فقط. ما فيهم والو اختياري."}</p>
+            </section>
+
+            {hasSection3Settings ? (
+              <section data-testid="section-community" style={card}>
+                <h4 style={h4}>3 · {st.sec_community ?? "الكومينوتي"}</h4>
+              </section>
+            ) : null}
+
+            <section data-testid="section-family" style={card}>
+              <h4 style={h4}>4 · {st.sec_family ?? "الجماعية العائلية"}</h4>
+              <label style={rowStyle}>
+                <span>{st.family_enable ?? "تفعيل الجماعية العائلية"}</span>
+                <input type="checkbox" role="switch" checked={privacy.family.enabled} data-testid="toggle-family" onChange={e => setFamily({ enabled: e.target.checked })} />
+              </label>
+              {privacy.family.enabled && <>
+                {contacts.filter(c => privacy.family.members.includes(digits(c.tel[0]))).map(c => (
+                  <div key={digits(c.tel[0])} style={{ ...rowStyle, borderTop: "1px solid #ffffff08" }} data-testid="family-member">
+                    <span>{c.name || c.tel[0]}</span>
+                    <button onClick={() => setFamily({ members: privacy.family.members.filter(m => m !== digits(c.tel[0])) })} aria-label={st.remove ?? "Remove"}
+                      style={{ background: "none", border: 0, color: "#f87171", cursor: "pointer", fontSize: 16 }}>×</button>
+                  </div>
+                ))}
+                <button onClick={() => { setAdding(v => !v); setAddQ(""); }} data-testid="button-family-add"
+                  style={{ ...roundBtn(GOLD), width: 38, marginTop: 6 }} aria-label={st.add ?? "Add"}>+</button>
+                {adding && (
+                  <div data-testid="family-picker" style={{ marginTop: 8 }}>
+                    <input value={addQ} onChange={e => setAddQ(e.target.value)} dir="auto" placeholder={st.search_contacts ?? "Search…"} style={{ ...input, padding: "8px 10px", fontSize: 14 }} />
+                    {contacts.length === 0 && <p style={note}>{st.no_contacts_yet ?? "حتى كونطاكت بعد. اختار جهات الاتصال من الهاتف."}</p>}
+                    {contacts.filter(c => !privacy.family.members.includes(digits(c.tel[0])) &&
+                      (!addQ.trim() || c.name.toLowerCase().includes(addQ.trim().toLowerCase()) || digits(c.tel[0]).includes(digits(addQ) || "\u0000"))).map(c => (
+                      <button key={digits(c.tel[0])} onClick={() => { if (setFamily({ members: [...privacy.family.members, digits(c.tel[0])] })) setAdding(false); }} data-testid="family-candidate"
+                        style={{ display: "flex", justifyContent: "space-between", width: "100%", background: "none", border: 0, color: "#fff", padding: "8px 4px", cursor: "pointer", fontSize: 14 }}>
+                        <span>{c.name || "—"}</span><span dir="ltr" style={{ color: "#888", fontSize: 12 }}>{c.tel[0]}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>}
+            </section>
+          </div>
+        )}
       </div>
 
-      {contacts.length > 0 && (
-        <div style={{ padding: "0 14px 8px" }}>
-          <input value={q} onChange={e => setQ(e.target.value)} dir="auto" data-testid="input-search-linked"
-            placeholder={st.search_contacts ?? "Search…"}
-            style={{ width: "100%", boxSizing: "border-box", background: "#161616", border: "1px solid #ffffff18", borderRadius: 12,
-              padding: "10px 12px", color: "#fff", fontSize: 15, outline: "none" }} />
+      {contacts.length === 0 && (
+        <div style={{ margin: "4px 14px 10px", padding: 14, borderRadius: 16, background: `linear-gradient(135deg, ${GOLD}22, #161616 70%)`, border: `1px solid ${GOLD}33` }}>
+          <p style={{ margin: "0 0 10px", color: "#aaa", fontSize: 12, lineHeight: 1.5 }}>
+            {st.contacts_private_desc ?? "كتبقى فهاتفك فقط. ما كتصيفطش للسيرفر وما كيشوفها حد."}
+          </p>
+          {supported ? (
+            <button onClick={pick} data-testid="button-pick-contacts"
+              style={{ width: "100%", padding: "10px 12px", borderRadius: 12, border: 0, background: GOLD, color: "#000", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
+              {st.pick_contacts ?? "عرض جهات الاتصال"}
+            </button>
+          ) : null}
         </div>
       )}
 
+      {!supported && (
+        <form onSubmit={addManual} style={{ display: "flex", gap: 8, padding: "0 14px 10px" }}>
+          <input value={name} onChange={e => setName(e.target.value)} dir="auto" placeholder={st.name ?? "الاسم"} data-testid="input-contact-name" style={{ ...input, flex: 1, minWidth: 0 }} />
+          <input value={phone} onChange={e => setPhone(e.target.value)} dir="ltr" type="tel" placeholder={st.phone ?? "الرقم"} data-testid="input-contact-phone" style={{ ...input, flex: 1, minWidth: 0 }} />
+          <button type="submit" data-testid="button-add-contact" style={{ ...roundBtn(GOLD), width: 44, height: 44, borderRadius: 12 }}>+</button>
+        </form>
+      )}
+      {msg && <p role="status" style={{ margin: "0 14px 8px", fontSize: 12, color: "#f59e0b" }}>{msg}</p>}
+
+      {contacts.length > 0 && (
+        <div style={{ padding: "0 14px 8px" }}>
+          <input value={q} onChange={e => setQ(e.target.value)} dir="auto" data-testid="input-search-linked" placeholder={st.search_contacts ?? "Search…"} style={input} />
+        </div>
+      )}
+
+      <div data-testid="owner-card" style={{ margin: "0 14px 10px", padding: 14, borderRadius: 16, background: "#161616", border: `1px solid ${GOLD}22`,
+        display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ width: 62, height: 62, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800, fontSize: 20, overflow: "hidden",
+          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{profile.photo ? <img src={profile.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(profile.name)}</div>
+        <div style={{ minWidth: 0 }}>
+          <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 18, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile.name || "—"}</p>
+          <p style={{ margin: "2px 0 0", color: "#5eead4", fontSize: 13 }}>● {st.online_now ?? "متصل الآن"}</p>
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 18px 0", color: "#ddd", fontSize: 13 }}>
+        <span style={{ flex: 1 }}>{st.contact_book ?? "دفتر الاتصالات — مرتب حسب الألفبائية أ-ي"}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: `${GOLD}22`, color: GOLD, borderRadius: 8, padding: "2px 8px", fontSize: 12, fontWeight: 700 }}>
+          <Link2 size={13} />{st.on_device ?? "على الجهاز"}</span>
+      </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "0 8px 12px" }}>
-        {contacts.length === 0 && <p style={{ color: "#555", fontSize: 13, textAlign: "center", marginTop: 20 }}>{st.no_linked_contacts ?? "ما كاين حتى كونطاكت مربوط."}</p>}
         {contacts.length > 0 && shown.length === 0 && <p style={{ color: "#555", fontSize: 13, textAlign: "center", marginTop: 20 }}>{st.no_contacts ?? "—"}</p>}
         {shown.map((c, i) => {
           const tel = c.tel[0];
+          const num = digits(tel);
+          const letter = letterOf(c.name);
+          const header = i === 0 || letterOf(shown[i - 1].name) !== letter;
+          const id = (c.accountId || "").trim();
+          // The ID is what identifies the account. Without one, the buttons open the profile to enter it.
+          const act = (e, fn) => { e.stopPropagation(); if (!id) { setOpen(c); setMsg(st.contact_need_id ?? "دخل ID الحساب باش تخدم الأزرار"); return; } fn(id); };
+          const iconBtn = (label, color, onClick, Icon, tid) => (
+            <button key={tid} onClick={onClick} aria-label={label} title={label} data-testid={`${tid}-${i}`}
+              style={{ width: 34, height: 34, borderRadius: 9, border: `1px solid ${color}77`, background: "transparent", color, display: "flex",
+                alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, flexShrink: 0 }}><Icon size={16} /></button>
+          );
           return (
-            <div key={digits(tel) + i} style={{ borderBottom: "1px solid #ffffff08" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 8px" }}>
-              <div style={{ width: 44, height: 44, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800,
-                display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{initials(c.name)}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: 0, color: "#fff", fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || "—"}</p>
-                <p dir="ltr" style={{ margin: 0, color: "#888", fontSize: 12, textAlign: "start" }}>{tel}</p>
-              </div>
-              {c.userId ? <>
-                <button onClick={() => act(c, "dm")} aria-label={st.message ?? "Message"} data-testid={`button-dm-${i}`} style={roundBtn("#d4af37")}>💬</button>
-                <button onClick={() => act(c, "call", false)} aria-label={st.voice_call ?? "Call"} data-testid={`button-call-${i}`} style={roundBtn("#22c55e")}>📞</button>
-                <button onClick={() => act(c, "call", true)} aria-label={st.video_call ?? "Video"} data-testid={`button-video-${i}`} style={roundBtn("#3b82f6")}>🎥</button>
-              </> : <>
-                <Action href={`sms:${tel}`} label="SMS" color="#d4af37">💬</Action>
-                <button onClick={() => act(c, "call", false)} aria-label={st.voice_call ?? "Call"} style={{ ...roundBtn("#22c55e"), opacity: 0.4 }}>📞</button>
-                <button onClick={() => act(c, "call", true)} aria-label={st.video_call ?? "Video"} style={{ ...roundBtn("#3b82f6"), opacity: 0.4 }}>🎥</button>
-                <button onClick={() => { setLinking(linking === i ? null : i); setCq(""); setFound([]); }} data-testid={`button-link-account-${i}`}
-                  style={{ ...roundBtn(GOLD), width: "auto", borderRadius: 12, padding: "0 10px", fontSize: 12, fontWeight: 800 }}>{st.link_account ?? "ربط الحساب"}</button>
-              </>}
-            </div>
-              {linking === i && !c.userId && (
-                <div style={{ padding: "0 8px 10px" }}>
-                  <input value={cq} onChange={e => searchCitizens(e.target.value)} dir="auto" autoFocus data-testid="input-link-citizen"
-                    placeholder={st.search_contacts ?? "Search…"}
-                    style={{ width: "100%", boxSizing: "border-box", background: "#161616", border: "1px solid #ffffff18", borderRadius: 10, padding: "8px 10px", color: "#fff", fontSize: 14 }} />
-                  {found.map(f => (
-                    <button key={f.id} onClick={() => linkAccount(i, f)}
-                      style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#fff", padding: "8px 4px", cursor: "pointer" }}>{f.username}</button>
-                  ))}
+            <div key={num + i}>
+              {header && <p style={{ margin: "14px 10px 2px", color: GOLD, fontWeight: 800, fontSize: 18 }} data-testid="letter-header">{letter}</p>}
+              <div role="button" tabIndex={0} onClick={() => setOpen(c)} onKeyDown={e => { if (e.key === "Enter") setOpen(c); }} data-testid={`contact-row-${i}`}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 8px", borderBottom: "1px solid #ffffff10", cursor: "pointer" }}>
+                <div style={{ width: 50, height: 50, borderRadius: "50%", background: `${GOLD}22`, color: GOLD, fontWeight: 800,
+                  display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }}>{c.photo ? <img src={c.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(c.name)}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ margin: 0, color: "#fff", fontWeight: 800, fontSize: 16, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || "—"}</p>
+                  <p dir="ltr" style={{ margin: "2px 0 0", color: "#999", fontSize: 12, textAlign: "start" }}>{tel}</p>
                 </div>
-              )}
+                <div style={{ display: "flex", gap: 6 }}>
+                  {iconBtn(st.message ?? "Message", GOLD, e => act(e, u => onDm?.(u)), MessageCircle, "button-dm")}
+                  {iconBtn(st.voice_call ?? "Call", GOLD, e => act(e, u => onCall?.(u, false)), Phone, "button-call")}
+                  {iconBtn(st.video_call ?? "Video", GOLD, e => act(e, u => onCall?.(u, true)), Video, "button-video")}
+                  {iconBtn(st.voice_message ?? "Voice message", GOLD, e => act(e, u => onDm?.(u)), Mic, "button-voice")}
+                </div>
+              </div>
             </div>
           );
         })}
