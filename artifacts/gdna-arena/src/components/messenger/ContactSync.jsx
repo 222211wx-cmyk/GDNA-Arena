@@ -15,16 +15,8 @@ const digits = (s) => String(s || "").replace(/\D/g, "");
 const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
   background: color + "22", color, border: 0, cursor: "pointer", fontSize: 16, flexShrink: 0 });
 
-function Action({ href, label, color, children }) {
-  return (
-    <a href={href} aria-label={label} title={label}
-      style={{ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
-        background: color + "22", color, textDecoration: "none", fontSize: 16 }}>{children}</a>
-  );
-}
-
 // "My contacts" tab: the browser's native Contact Picker asks the OS for permission. Once allowed,
-// the list is shown sorted by name with message (SMS), call (tel:) and video (WhatsApp) actions.
+// the list is shown sorted by name Nothing leaves the site: no SMS, tel: or WhatsApp links.
 // Browsers without a picker get a plain name + number form. Nothing is sent to the server.
 export default function ContactSync({ userId = /** @type {any} */ (undefined), st = {}, style = /** @type {any} */ ({}) }) {
   const [contacts, setContacts] = useState(() => loadLinkedContacts(userId));
@@ -112,9 +104,6 @@ export default function ContactSync({ userId = /** @type {any} */ (undefined), s
                 <p style={{ margin: 0, color: "#fff", fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || "—"}</p>
                 <p dir="ltr" style={{ margin: 0, color: "#888", fontSize: 12, textAlign: "start" }}>{tel}</p>
               </div>
-              <Action href={`sms:${tel}`} label={st.message ?? "Message"} color="#d4af37">💬</Action>
-              <Action href={`tel:${tel}`} label={st.voice_call ?? "Call"} color="#22c55e">📞</Action>
-              <Action href={`https://wa.me/${num}`}  label={st.video_call ?? "Video"} color="#3b82f6">🎥</Action>
             </div>
           );
         })}
