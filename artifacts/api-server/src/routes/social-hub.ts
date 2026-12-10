@@ -2,6 +2,7 @@
  * Social Hub API — v2
  * Handles: feed posts, likes, comments, follow/unfollow, citizen search, global search
  */
+import { SOCIAL_MEDIA_URL } from "./social-media";
 import { Router, type IRouter } from "express";
 import { eq, desc, sql, and, or, ilike, ne, inArray } from "drizzle-orm";
 import {
@@ -131,7 +132,7 @@ router.post("/social/v2/post", async (req, res): Promise<void> => {
 
   if (rawMediaUrl) {
     const isYouTube = !!getYouTubeId(rawMediaUrl);
-    if (!isYouTube && !isValidAttachmentUrl(rawMediaUrl)) {
+    if (!isYouTube && !isValidAttachmentUrl(rawMediaUrl) && !SOCIAL_MEDIA_URL.test(rawMediaUrl)) {
       res.status(400).json({ error: "Invalid media URL — must be https, a YouTube link, or under 2000 chars" }); return;
     }
   }
