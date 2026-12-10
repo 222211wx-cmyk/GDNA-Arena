@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request } from "express";
+import { trustedOrigins } from "../lib/app-origins";
 import rateLimit from "express-rate-limit";
 import { SessionRevokedError } from "../lib/session-security";
 import {
@@ -35,18 +36,9 @@ function allowedBrowserOrigin(req: Request): boolean {
   } catch {
     return false;
   }
-  const allowed = new Set<string>();
+  const allowed = trustedOrigins();
   const host = req.get("host");
   if (host) allowed.add(`${req.protocol}://${host}`);
-  if (process.env.REPLIT_DEV_DOMAIN) allowed.add(`https://${process.env.REPLIT_DEV_DOMAIN}`);
-  if (process.env.REPLIT_EXPO_DEV_DOMAIN) allowed.add(`https://${process.env.REPLIT_EXPO_DEV_DOMAIN}`);
-  for (const domain of (process.env.REPLIT_DOMAINS ?? "").split(",")) {
-    if (domain.trim()) allowed.add(`https://${domain.trim()}`);
-  }
-  if (process.env.NODE_ENV !== "production") {
-    allowed.add("http://localhost");
-    allowed.add("http://localhost:80");
-  }
   return allowed.has(origin);
 }
 

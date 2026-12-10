@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import { trustedOrigins } from "./app-origins";
 import bcrypt from "bcrypt";
 import { pool } from "@workspace/db";
 import type { PoolClient } from "pg";
@@ -108,16 +109,8 @@ export async function revokeOfflineRecoveryDevices(client: PoolClient, userId: n
 }
 
 export function offlineRecoveryMutationGuard(req: Request, res: Response, next: NextFunction): void {
-  const origins = new Set<string>();
+  const origins = trustedOrigins();
   if (req.get("host")) origins.add(`${req.protocol}://${req.get("host")}`);
-  for (const domain of [
-    process.env.REPLIT_DEV_DOMAIN, process.env.REPLIT_EXPO_DEV_DOMAIN,
-    ...(process.env.REPLIT_DOMAINS ?? "").split(","),
-  ]) if (domain?.trim()) origins.add(`https://${domain.trim()}`);
-  if (process.env.NODE_ENV !== "production") {
-    origins.add("http://localhost");
-    origins.add("http://localhost:80");
-  }
   let trusted = false;
   try {
     const origin = req.get("origin");
