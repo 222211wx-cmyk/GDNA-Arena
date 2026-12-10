@@ -53,6 +53,21 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
   } catch (err) {
     logger.error({ err }, "ensureCitizenTablesAdditive failed (continuing)");
   }
+  // Messenger columns added after the first Railway schema snapshot (drizzle 0016 etc.).
+  // Production skips full DDL, so without this every dm_messages read/send fails with
+  // `column "expires_at" does not exist`. ADD COLUMN IF NOT EXISTS only: nothing is dropped or rewritten.
+  try {
+    await pool.query(`
+      ALTER TABLE dm_messages
+        ADD COLUMN IF NOT EXISTS video_url text,
+        ADD COLUMN IF NOT EXISTS file_url text,
+        ADD COLUMN IF NOT EXISTS is_read boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS reply_to_id integer,
+        ADD COLUMN IF NOT EXISTS expires_at timestamp;
+    `);
+  } catch (err) {
+    logger.error({ err }, "ensure dm_messages columns failed (continuing)");
+  }
   // Each block is independent so one legacy-shaped table cannot block the others.
   // Authoritative call state (lib/db/drizzle/0020): its absence made the call
   // cleanup loops fail every 30-60 seconds.
