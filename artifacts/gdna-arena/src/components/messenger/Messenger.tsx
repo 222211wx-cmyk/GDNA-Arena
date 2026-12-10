@@ -2329,7 +2329,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   }
 
   // Stage one or more files into the pre-send preview strip.
-  function stageFiles(files: File[], autoSendImages = false) {
+  function stageFiles(files: File[], autoSendImages = false, autoSendAudio = false) {
     if (!isOnline) { blockOffline(); return; }
     if (!files.length || !activeRoom) return;
     const staged: PendingFile[] = [];
@@ -2345,7 +2345,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         previewUrl: isMedia ? URL.createObjectURL(f) : null,
         status: "staged",
         progress: 0,
-        autoSend: autoSendImages && f.type.startsWith("image/"),
+        autoSend: (autoSendImages && f.type.startsWith("image/")) || (autoSendAudio && f.type.startsWith("audio/")),
       });
     }
     if (sizeError) setToast(st[sizeError]);
@@ -2598,7 +2598,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 : mime.includes("webm")
                   ? "webm"
                   : "audio";
-          stageFiles([new File([blob], `voice-note-${Date.now()}.${extension}`, { type: mime })]);
+          const baseMime = mime.split(";")[0].trim() || "audio/webm";
+          stageFiles([new File([blob], `voice-note-${Date.now()}.${extension}`, { type: baseMime })], true, true);
         }
       };
       recStreamRef.current = stream;

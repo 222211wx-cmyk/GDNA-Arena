@@ -93,6 +93,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const [storyDraft, setStoryDraft] = useState<null | string>(null);
   const [storyImage, setStoryImage] = useState("");
   const photoInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
   const storyPhotoInput = useRef<HTMLInputElement>(null);
   const [viewer, setViewer] = useState<null | { name: string; items: Story[]; idx: number }>(null);
   const [likedPosts, setLikedPosts] = useState<Set<number>>(new Set());
@@ -163,7 +164,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
 
   async function publishPost() {
     if (!isOnline) { onOffline(); return; }
-    if (!text.trim() || busy) return;
+    if ((!text.trim() && !mediaUrl.trim()) || busy) return;
     setBusy(true);
     const body: Record<string, unknown> = { content: text.trim(), domain };
     if (mediaKind && mediaUrl.trim()) body.mediaUrl = mediaUrl.trim();
@@ -360,6 +361,11 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           </div>
           <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
             onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
+          <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style={{ display: "none" }} data-testid="compose-video-input"
+            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("video"); setMediaUrl(url); } }} />
+          {mediaKind === "video" && mediaUrl.startsWith("/api/social/v2/media/") && (
+            <video src={mediaUrl} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: 260, borderRadius: 12, marginTop: 8, display: "block", background: "#000" }} />
+          )}
           {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
             <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
           )}
@@ -370,13 +376,13 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
             {([
               ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
-              ["video", <Video key="v" size={17} />, t.video, () => { setMediaUrl(""); setMediaKind(k => k === "video" ? null : "video"); }, mediaKind === "video"],
+              ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), mediaKind === "video"],
               ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
             ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
               <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
             ))}
-            <button type="button" onClick={() => void publishPost()} disabled={!text.trim() || busy} data-testid="compose-publish"
-              style={{ ...noMin, marginInlineStart: "auto", height: 38, padding: "0 20px", borderRadius: 999, border: 0, background: text.trim() ? GOLD : "#222", color: text.trim() ? "#000" : "#666", fontWeight: 900, fontSize: 14, cursor: "pointer" }}>
+            <button type="button" onClick={() => void publishPost()} disabled={(!text.trim() && !mediaUrl.trim()) || busy} data-testid="compose-publish"
+              style={{ ...noMin, marginInlineStart: "auto", height: 38, padding: "0 20px", borderRadius: 999, border: 0, background: (text.trim() || mediaUrl.trim()) ? GOLD : "#222", color: (text.trim() || mediaUrl.trim()) ? "#000" : "#666", fontWeight: 900, fontSize: 14, cursor: "pointer" }}>
               {t.publish}
             </button>
           </div>
