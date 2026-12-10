@@ -344,9 +344,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             <Search size={20} style={{ margin: "0 12px", color: GOLD, flexShrink: 0 }} />
             <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search} dir="auto" data-testid="input-actus-search"
               style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
-            <button type="button" data-testid="actus-search-add" aria-label={t.newPost} title={t.newPost}
-              onClick={() => { composeBoxRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => composeRef.current?.focus(), 250); }}
-              style={{ ...noMin, width: 58, height: "100%", padding: 0, border: "none", background: GOLD, color: "#000", fontSize: 32, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}>+</button>
           </div>
         </div>
 
