@@ -259,11 +259,11 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     const yt = media ? ytId(media) : null;
     return (
       <article key={p.id} data-testid={`post-${p.id}`}
-        style={{ background: "#121212", border: `1px solid ${pinned ? GOLD_A(0.6) : "#ffffff14"}`, borderRadius: 18, padding: 14, margin: "0 16px 14px" }}>
+        style={{ background: "#121212", border: `1px solid ${pinned ? GOLD_A(0.6) : "#ffffff14"}`, borderRadius: 18, padding: 14, margin: "0 8px 14px", overflow: "hidden" }}>
         <header style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
           <Avatar name={p.username} size={42} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15 }}>{p.username}</p>
+            <p title={p.username} style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.username}</p>
             <p style={{ margin: 0, fontSize: 12, color: "#ffffff70" }}>{when(p.createdAt, lang)}</p>
           </div>
           {pinned && <span data-testid="post-pinned-badge" style={{ fontSize: 11, color: "#000", background: GOLD, borderRadius: 999, padding: "2px 10px", fontWeight: 800 }}>{t.pinned}</span>}
@@ -276,10 +276,10 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
         </header>
         <p dir="auto" style={{ margin: "0 0 10px", color: "#f1f1f1", fontSize: 15.5, lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{p.content}</p>
         {media && (yt
-          ? <a href={media} target="_blank" rel="noreferrer noopener"><img src={`https://img.youtube.com/vi/${yt}/hqdefault.jpg`} alt="" style={{ width: "100%", borderRadius: 12, display: "block", marginBottom: 10 }} /></a>
+          ? <a href={media} target="_blank" rel="noreferrer noopener"><img src={`https://img.youtube.com/vi/${yt}/hqdefault.jpg`} alt="" style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", display: "block" }} /></a>
           : isVideoUrl(media)
-            ? <video src={media} controls playsInline style={{ width: "100%", borderRadius: 12, marginBottom: 10, background: "#000" }} />
-            : <img src={media} alt="" loading="lazy" style={{ width: "100%", maxHeight: 360, objectFit: "cover", borderRadius: 12, display: "block", marginBottom: 10 }} />)}
+            ? <video src={media} controls playsInline style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", display: "block", background: "#000" }} />
+            : <img src={media} alt="" loading="lazy" style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", maxHeight: 420, objectFit: "cover", display: "block" }} />)}
         <footer style={{ display: "flex", alignItems: "center", justifyContent: "space-around", borderTop: "1px solid #ffffff12", paddingTop: 8 }}>
           {([
             ["like", <Heart key="h" size={19} fill={likedPosts.has(p.id) ? GOLD : "none"} />, `${p.likes}`, () => void like(p), t.like],
@@ -318,11 +318,26 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     );
   };
 
+  const canPublish = !!(text.trim() || mediaUrl.trim());
+
   const chip = (active: boolean): React.CSSProperties => ({ ...noMin, padding: "6px 14px", borderRadius: 999, border: `1px solid ${GOLD_A(active ? 1 : 0.35)}`, background: active ? GOLD : "transparent", color: active ? "#000" : GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer" });
 
   return (
     <>
       <div ref={scrollRef} data-testid="actus-scroll" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
+        {/* Stories */}
+        <div data-testid="stories-row" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "4px 16px 12px" }}>
+          {circle("me", t.you, <Avatar name={username} size={52} />, () => myStories.length ? setViewer({ name: username, items: myStories, idx: 0 }) : setStoryDraft(""), myStories.length > 0, "story-me")}
+          {circle("add", t.addStory, <Plus size={26} style={{ color: GOLD }} />, () => setStoryDraft(""), false, "story-add")}
+          <button type="button" data-testid="actus-top-publish" aria-label={canPublish ? t.publish : t.newPost}
+            onClick={() => { if (canPublish) void publishPost(); else { composeBoxRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => composeRef.current?.focus(), 250); } }}
+            disabled={busy}
+            style={{ ...noMin, flexShrink: 0, alignSelf: "flex-start", marginTop: 11, height: 40, padding: "0 16px 0 12px", borderRadius: 999, border: 0, background: GOLD, color: "#000", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, fontWeight: 900, fontSize: 14, whiteSpace: "nowrap" }}>
+            {canPublish ? null : <Plus size={20} />}{canPublish ? t.publish : t.newPost}
+          </button>
+          {otherGroups.map(([name, items]) => circle(`u-${name}`, name, <Avatar name={name} size={52} />, () => setViewer({ name, items, idx: 0 }), true, `story-${name}`))}
+        </div>
+
         {/* Search pill */}
         <div style={{ padding: "8px 0 8px" }}>
           <div style={{ width: "92%", margin: "0 auto", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, display: "flex", alignItems: "center", overflow: "hidden" }}>
@@ -333,13 +348,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
               onClick={() => { composeBoxRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => composeRef.current?.focus(), 250); }}
               style={{ ...noMin, width: 58, height: "100%", padding: 0, border: "none", background: GOLD, color: "#000", fontSize: 32, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}>+</button>
           </div>
-        </div>
-
-        {/* Stories */}
-        <div data-testid="stories-row" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "4px 16px 12px" }}>
-          {circle("me", t.you, <Avatar name={username} size={52} />, () => myStories.length ? setViewer({ name: username, items: myStories, idx: 0 }) : setStoryDraft(""), myStories.length > 0, "story-me")}
-          {circle("add", t.addStory, <Plus size={26} style={{ color: GOLD }} />, () => setStoryDraft(""), false, "story-add")}
-          {otherGroups.map(([name, items]) => circle(`u-${name}`, name, <Avatar name={name} size={52} />, () => setViewer({ name, items, idx: 0 }), true, `story-${name}`))}
         </div>
 
         {/* Publish settings */}
@@ -381,10 +389,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
               <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
             ))}
-            <button type="button" onClick={() => void publishPost()} disabled={(!text.trim() && !mediaUrl.trim()) || busy} data-testid="compose-publish"
-              style={{ ...noMin, marginInlineStart: "auto", height: 38, padding: "0 20px", borderRadius: 999, border: 0, background: (text.trim() || mediaUrl.trim()) ? GOLD : "#222", color: (text.trim() || mediaUrl.trim()) ? "#000" : "#666", fontWeight: 900, fontSize: 14, cursor: "pointer" }}>
-              {t.publish}
-            </button>
           </div>
         </div>
 
@@ -395,13 +399,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           <p style={{ color: "#666", textAlign: "center", marginTop: 24, fontSize: 14 }}>{t.noPosts}</p>
         )}
       </div>
-
-      {/* Big FAB */}
-      <button type="button" onClick={() => { composeBoxRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => composeRef.current?.focus(), 250); }}
-        data-testid="actus-fab" aria-label={t.newPost}
-        style={{ ...noMin, position: "absolute", bottom: 18, insetInlineEnd: 18, height: 56, padding: "0 22px 0 18px", borderRadius: 999, background: GOLD, border: "none", color: "#000", cursor: "pointer", display: "flex", alignItems: "center", gap: 8, fontWeight: 900, fontSize: 16, boxShadow: "0 8px 24px rgba(0,0,0,.6)", zIndex: 4 }}>
-        <Plus size={24} />{t.newPost}
-      </button>
 
       {/* Story composer */}
       {storyDraft !== null && (
