@@ -1,12 +1,15 @@
-/** Explicit operator action; never runs during app startup. Preserves existing rules. */
+/** Runs on every deploy (Dockerfile CMD), before the server starts; never blocks startup. Preserves existing rules. */
 import { GetBucketCorsCommand, PutBucketCorsCommand } from "@aws-sdk/client-s3";
+import { trustedOrigins } from "../src/lib/app-origins";
 import { r2Client, r2Config } from "../src/lib/r2-storage";
 
 async function main() {
   const config = r2Config();
   if (!config) throw new Error("Storage configuration unavailable");
   // Defaults are the production app origins; pass explicit URLs to override.
-  const defaults = ["https://gdnaarena.app", "https://gdna-arena-production.up.railway.app", "https://gdna-arena-production-e4b79046.up.railway.app"];
+  const defaults = [...new Set([...trustedOrigins(),
+    "https://gdna-arena-production.up.railway.app", "https://gdna-arena-production-e4b79046.up.railway.app"])]
+    .filter(origin => origin.startsWith("https://"));
   const args = process.argv.slice(2);
   const origins = (args.length ? args : defaults).map(value => new URL(value).origin);
   const current = await r2Client().send(new GetBucketCorsCommand({ Bucket: config.bucket }))

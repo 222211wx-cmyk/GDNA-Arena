@@ -299,7 +299,7 @@ let vr = null;
 $('au-rec').onclick = async () => {
   if (vr) return vr.stop();
   if (!navigator.mediaDevices || !window.MediaRecorder) return note('au-msg', 'Micro non disponible sur cet appareil : envoyez un fichier audio.');
-  let ms; try { ms = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return note('au-msg', 'Autorisez le micro pour enregistrer une voix.'); }
+  let ms; try { ms = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { $('au-rec').textContent = 'Activer le microphone'; return note('au-msg', 'Autoriser le microphone — باش تسجل صوتك، كليكي على «Activer le microphone» وبعدها «Autoriser» فالنافذة.'); }
   const mr = new MediaRecorder(ms), chunks = [], at = pv.currentTime, wasMuted = pv.muted; pv.muted = true;
   mr.ondataavailable = (e) => chunks.push(e.data);
   mr.onstop = () => {
