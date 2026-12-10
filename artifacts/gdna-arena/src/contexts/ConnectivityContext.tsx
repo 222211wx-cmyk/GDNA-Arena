@@ -40,7 +40,17 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
 
   const setRealtimeConnecting = useCallback(() => setRealtimeConnectedState(false), []);
   const setRealtimeConnected = useCallback(() => setRealtimeConnectedState(true), []);
-  const status: ConnectivityStatus = !isOnline ? "offline" : realtimeConnected ? "online" : "reconnecting";
+  // Silent for the first ~3 reconnect attempts (backoff 1s+2s+4s); only a
+  // persistent drop shows the "weak connection" notice. Meanwhile the app
+  // falls back to polling (refetch event) so the citizen notices nothing.
+  const [weakLink, setWeakLink] = useState(false);
+  useEffect(() => {
+    if (realtimeConnected || !isOnline) { setWeakLink(false); return; }
+    const notice = setTimeout(() => setWeakLink(true), 8_000);
+    const poll = setInterval(() => window.dispatchEvent(new Event("gdna:realtime-refetch")), 10_000);
+    return () => { clearTimeout(notice); clearInterval(poll); };
+  }, [realtimeConnected, isOnline]);
+  const status: ConnectivityStatus = !isOnline ? "offline" : realtimeConnected || !weakLink ? "online" : "reconnecting";
 
   return (
     <ConnectivityContext.Provider value={{ status, isOnline, blockedAction, setRealtimeConnecting, setRealtimeConnected }}>

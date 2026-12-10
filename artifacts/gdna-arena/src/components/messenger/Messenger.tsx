@@ -46,6 +46,7 @@ import { useLang } from "../../contexts/LangContext";
 import { useConnectivity } from "@/contexts/ConnectivityContext";
 import { getMessengerCopy, getMessengerIntlLocale } from "@/i18n/messenger-complete-copy";
 import { useNetworkStatus } from "@/hooks/use-network-status";
+import { friendlyError } from "@/lib/friendly-error";
 import { NetworkDisplay } from "./NetworkDisplay";
 import { MissedCallsInbox } from "./MissedCallsInbox";
 import type {
@@ -188,126 +189,6 @@ function WebPushRow({
         </Button>
       )}
     </div>
-  );
-}
-
-interface SecureDeviceRow {
-  device_id: string;
-  fingerprint: string;
-  updated_at: string;
-}
-
-function SecureDeviceManager({
-  userId,
-  capacityBlocked,
-  retryRegistration,
-  showToast,
-  isOnline,
-}: {
-  userId?: number;
-  capacityBlocked: boolean;
-  retryRegistration: () => Promise<void>;
-  showToast: (message: string) => void;
-  isOnline: boolean;
-}) {
-  const [devices, setDevices] = useState<SecureDeviceRow[]>([]);
-  const [currentDeviceId, setCurrentDeviceId] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [revoking, setRevoking] = useState("");
-
-  const load = useCallback(async () => {
-    if (!userId || !isOnline) return;
-    setLoading(true);
-    try {
-      const [identity, response] = await Promise.all([
-        ensureDeviceIdentity(userId),
-        fetch(api("/api/messages/e2e/devices"), { credentials: "include", cache: "no-store" }),
-      ]);
-      if (!response.ok) throw new Error("تعذر تحميل الأجهزة الآمنة · Impossible de charger les appareils sécurisés.");
-      const data = await response.json() as { devices?: SecureDeviceRow[] };
-      setCurrentDeviceId(identity.deviceId);
-      setDevices(data.devices ?? []);
-    } catch (error) {
-      // Background detail: never show technical errors to the citizen.
-    } finally {
-      setLoading(false);
-    }
-  }, [isOnline, showToast, userId]);
-
-  useEffect(() => { void load(); }, [load]);
-
-  const revoke = async (device: SecureDeviceRow) => {
-    if (device.device_id === currentDeviceId || !isOnline) return;
-    const warning = "إلغاء هذا الجهاز قد يمنعه من قراءة الرسائل القديمة المشفرة له. لن تُحذف مفاتيح هذا الجهاز تلقائياً. · Révoquer cet appareil peut lui faire perdre l’accès aux anciens messages chiffrés. Ses clés privées ne seront jamais effacées automatiquement.";
-    if (!window.confirm(warning)) return;
-    setRevoking(device.device_id);
-    try {
-      const response = await fetch(api(`/api/messages/e2e/devices/${encodeURIComponent(device.device_id)}`), {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({} as { error?: string }));
-        throw new Error(data.error ?? "Device revocation failed");
-      }
-      setDevices(current => current.filter(item => item.device_id !== device.device_id));
-      showToast("تم إلغاء الجهاز. اضغط إعادة المحاولة لتسجيل هذا الجهاز. · Appareil révoqué. Appuyez sur Réessayer.");
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "Device revocation failed");
-    } finally {
-      setRevoking("");
-    }
-  };
-
-  // Secure messaging runs in the background. Only surface device management
-  // when the device limit is reached and the citizen must free a slot.
-  if (!capacityBlocked) return null;
-
-  return (
-    <section className="mt-4 rounded-lg border border-border bg-muted/20 p-3" data-testid="secure-device-manager">
-      <div className="flex items-start gap-2">
-        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-        <div className="min-w-0 flex-1">
-          <p className="m-0 text-[13px] font-semibold text-card-foreground">الأجهزة الآمنة · Appareils sécurisés</p>
-          <p className="mt-1 mb-0 text-[11px] text-muted-foreground">
-            الأجهزة النشطة مرتبطة بمفاتيحها الخاصة. لا تُلغَ الأجهزة أو تُحذف المفاتيح تلقائياً. · Les appareils actifs conservent leurs clés privées. Aucune clé n’est supprimée automatiquement.
-          </p>
-        </div>
-        <Button type="button" size="sm" variant="outline" disabled={loading || !isOnline} onClick={() => void load()}>
-          {loading ? "…" : "↻"}
-        </Button>
-      </div>
-      {capacityBlocked && (
-        <div role="alert" className="mt-3 rounded-md border border-destructive-border bg-destructive/10 p-2 text-xs text-destructive" data-testid="secure-device-capacity">
-          {SECURE_DEVICE_CAPACITY_MESSAGE}
-        </div>
-      )}
-      <div className="mt-3 space-y-2">
-        {devices.map(device => {
-          const current = device.device_id === currentDeviceId;
-          return (
-            <div key={device.device_id} className="flex items-center gap-2 rounded-md border border-border/60 p-2 text-xs">
-              <div className="min-w-0 flex-1">
-                <p className="m-0 truncate font-medium text-foreground">
-                  {current ? "هذا الجهاز · Cet appareil" : `…${device.device_id.slice(-8)}`}
-                </p>
-                <p className="m-0 truncate text-[10px] text-muted-foreground">{device.fingerprint}</p>
-              </div>
-              {!current && (
-                <Button type="button" size="sm" variant="destructive" disabled={revoking === device.device_id || !isOnline} onClick={() => void revoke(device)}>
-                  {revoking === device.device_id ? "…" : "إلغاء · Révoquer"}
-                </Button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {capacityBlocked && (
-        <Button type="button" className="mt-3 w-full" disabled={!isOnline} data-testid="retry-secure-device-registration" onClick={() => void retryRegistration()}>
-          إعادة المحاولة بعد الإلغاء · Réessayer après révocation
-        </Button>
-      )}
-    </section>
   );
 }
 
@@ -455,7 +336,7 @@ function SettingsPanel({ st, activeRoom, onClose, onMuteChanged, onRoomDeleted, 
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Report failed");
       showToast("Report submitted to moderators");
-    } catch (error) { showToast(error instanceof Error ? error.message : "Report failed"); }
+    } catch (error) { showToast(friendlyError(error)); }
   }
 
   const rootStyle: React.CSSProperties = inline
@@ -514,15 +395,6 @@ function SettingsPanel({ st, activeRoom, onClose, onMuteChanged, onRoomDeleted, 
             <div className="mt-4 flex items-center gap-1.5 text-muted-foreground text-[11px]">
               <Lock size={12} /> {st.end_to_end_encrypted ?? "End-to-end encrypted on this device"}
             </div>
-            {!activeRoom && (
-              <SecureDeviceManager
-                userId={currentUserId}
-                capacityBlocked={secureDeviceCapacityBlocked}
-                retryRegistration={retrySecureDeviceRegistration}
-                showToast={showToast}
-                isOnline={isOnline}
-              />
-            )}
             {activeRoom && <Button className="mt-2" variant="outline" size="sm" disabled={!isOnline}
               onClick={() => void reportConversation()}>Report conversation</Button>}
           </>
@@ -1754,9 +1626,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       const registration = ensureE2eRegistered();
       call.retrySecureCallRegistration?.();
       await registration;
-      setToast("تم تسجيل الجهاز الآمن · Appareil sécurisé enregistré");
     } catch (error) {
-      setToast(error instanceof Error ? error.message : "Secure device registration failed");
+      setToast(friendlyError(error));
     }
   }, [call, ensureE2eRegistered]);
 
@@ -2214,7 +2085,13 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       if (expireAfterHours !== null) baseBody.expireAfterHours = expireAfterHours;
       if (!override && replyTo) baseBody.replyToId = replyTo.id;
       const roomId = activeRoom.id;
-      await ensureE2eRegistered();
+      // Secure messaging is automatic; if registration cannot finish (server
+      // hiccup, device limit), the message still goes out and keys retry later.
+      let deviceReady = true;
+      try { await ensureE2eRegistered(); } catch (registrationError) {
+        console.warn("[e2ee] registration failed, sending normally:", registrationError);
+        deviceReady = false;
+      }
       const secureAttachment = baseBody.secureAttachment as SecureAttachmentMetadata | undefined;
       delete baseBody.secureAttachment;
       const payload: SecureMessagePayload = secureAttachment
@@ -2224,15 +2101,14 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       // A device may register between key fetch and send. On the server's 409,
       // refetch the authoritative device set and re-wrap once.
       for (let attempt = 0; attempt < 2; attempt++) {
-        const keysResponse = await fetch(api(`/api/messages/rooms/${roomId}/e2e-keys`), {
-          credentials: "include",
-        });
-        if (!keysResponse.ok) throw new Error(st.secure_keys_failed);
-        const keyData = await keysResponse.json() as {
-          keys?: E2ERecipientKey[];
-          missingUserIds?: number[];
-        };
-        const peerNotReady = Boolean(keyData.missingUserIds?.length) || !keyData.keys?.length;
+        let keyData: { keys?: E2ERecipientKey[]; missingUserIds?: number[] } = {};
+        if (deviceReady) {
+          const keysResponse = await fetch(api(`/api/messages/rooms/${roomId}/e2e-keys`), {
+            credentials: "include",
+          });
+          if (keysResponse.ok) keyData = await keysResponse.json();
+        }
+        const peerNotReady = !deviceReady || Boolean(keyData.missingUserIds?.length) || !keyData.keys?.length;
         // The other citizen has not opened the app since secure messaging
         // became automatic: send normally, no blocking error. Their key is
         // created in the background the next time they sign in.
@@ -2262,11 +2138,11 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         return true;
       } else {
         const j = await r.json().catch(() => ({} as { error?: string }));
-        if (j.error) setToast(j.error);
+        if (j.error) setToast(friendlyError(j.error, st.send_failed));
         return false;
       }
     } catch (error) {
-      setToast(error instanceof Error ? `🔐 ${error.message}` : st.send_failed);
+      setToast(friendlyError(error, st.send_failed));
       return false;
     } finally { setSending(false); }
   }
@@ -2285,7 +2161,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       loadRooms();
     } else {
       const j = await r.json().catch(() => ({} as { error?: string }));
-      setToast(j.error ?? st.error);
+      setToast(friendlyError(j.error, st.error));
     }
   }
 
@@ -2419,8 +2295,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       );
       r = { ok: true, status: 200, json, aborted: false };
     } catch (error) {
-      const detail = error instanceof AttachmentUploadError ? ` (${error.message})` : "";
-      const message = `${st.upload_failed}${detail}`;
+      if (error instanceof AttachmentUploadError) console.warn("[upload] failed:", error.message);
+      const message = st.upload_failed;
       updatePending(prev => prev.map(p => p.id === pendingId ? { ...p, error: message } : p));
       r = { ok: false, status: error instanceof AttachmentUploadError ? error.status : 0, json: { error: message },
         aborted: controller.signal.aborted };
@@ -2489,7 +2365,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       stageFiles(files, true);
       setShowAttachTray(false);
     } catch (error) {
-      setToast(error instanceof Error ? error.message : st.upload_failed);
+      setToast(friendlyError(error, st.upload_failed));
     }
   }
 
@@ -2633,7 +2509,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       }
     } catch (error) {
       if (mountedRef.current) {
-        setToast(error instanceof Error ? error.message : st.upload_failed);
+        setToast(friendlyError(error, st.upload_failed));
         updatePending(prev => prev.map(p => p.status === "uploading"
           ? { ...p, status: "error", progress: 0, autoSend: false } : { ...p, autoSend: false }));
       }
@@ -3262,26 +3138,6 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
               </div>
             );
           })()}
-          {e2eTerminalError?.code === SECURE_DEVICE_IDENTITY_CONFLICT_CODE && (
-            <div role="alert" data-testid="secure-device-identity-conflict"
-              className="w-full border-b border-destructive-border bg-destructive/10 px-3 py-2 text-start text-xs font-semibold text-destructive">
-              {e2eTerminalError.message}
-            </div>
-          )}
-          {e2eCapacityBlocked && (
-            <button
-              type="button"
-              data-testid="open-secure-device-recovery"
-              onClick={() => {
-                activeRoomIdRef.current = null;
-                setActiveRoom(null);
-                setTab("settings");
-              }}
-              className="w-full border-0 border-b border-destructive-border bg-destructive/10 px-3 py-2 text-start text-xs font-semibold text-destructive"
-            >
-              {SECURE_DEVICE_CAPACITY_MESSAGE} — إدارة الأجهزة · Gérer les appareils
-            </button>
-          )}
           </>
         );
       })()}

@@ -30,7 +30,7 @@ router.get(["/rtc/ice-servers", "/rtc/turn-ice-servers", "/turn/creds"], iceConf
     if (error instanceof TurnConfigurationError) {
       req.log.error({ error: error.message }, "WebRTC provider is opted in but TURN is not ready");
       res.status(503).json({
-        error: "WebRTC calling is selected but the external TURN service is not configured",
+        error: "المكالمة غير متوفرة دابا، جرب من بعد", code: "CALL_UNAVAILABLE",
       });
       return;
     }

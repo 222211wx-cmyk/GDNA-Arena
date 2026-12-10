@@ -109,7 +109,7 @@ export async function serializeWithProfile(user: typeof usersTable.$inferSelect)
 }
 
 function clearSessionCookie(res: Response): void {
-  res.clearCookie("connect.sid", SESSION_COOKIE_OPTIONS);
+  res.clearCookie("connect.sid", { ...SESSION_COOKIE_OPTIONS, domain: cookieDomain() });
 }
 
 router.post("/auth/register", async (req, res): Promise<void> => {

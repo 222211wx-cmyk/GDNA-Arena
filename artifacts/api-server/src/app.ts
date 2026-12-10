@@ -11,7 +11,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { startFirebaseCallExpirationSweep } from "./lib/firebase-call-push";
-import { trustedOrigins, cookieDomain } from "./lib/app-origins.js";
+import { trustedOrigins, cookieDomain, withRequestHost } from "./lib/app-origins.js";
 import { clipAwareJsonBody } from "./lib/clip-metadata-json.js";
 import { PERSISTENT_SESSION_TTL_MS } from "./lib/session-policy";
 import { fenceSessionStore, requireLiveSession } from "./lib/session-security";
@@ -165,7 +165,14 @@ export const sessionMiddleware = session({
   },
 });
 
+app.use((req, _res, next) => withRequestHost(req.hostname, next));
 app.use(sessionMiddleware);
+// Self-heal: a session cookie issued with a wrong/stale Domain is re-issued
+// with the correct one on the next response (rolling), no re-login needed.
+app.use((req, _res, next) => {
+  if (req.session?.cookie) req.session.cookie.domain = cookieDomain();
+  next();
+});
 app.use("/api", requireLiveSession);
 
 // ── Rate limiting (brute-force & abuse shields) ──────────────────────────────

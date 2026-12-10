@@ -28,13 +28,28 @@ export function trustedOrigins(): Set<string> {
   return out;
 }
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
+const hostStore = new AsyncLocalStorage<string>();
+
+/** Remember the request host so cookieDomain() can self-correct per request. */
+export function withRequestHost<T>(host: string | undefined, fn: () => T): T {
+  return hostStore.run((host ?? "").split(":")[0].toLowerCase(), fn);
+}
+
 /**
- * Cookie Domain. Production default is gdnaarena.app so the session is shared
- * by apex and www. Set COOKIE_DOMAIN to override, or COOKIE_DOMAIN=off for a
- * host-only cookie (e.g. testing on *.up.railway.app).
+ * Cookie Domain, always self-correcting. The configured/default domain is used
+ * only when the request host is that domain or a subdomain of it; otherwise
+ * (wrong or stale COOKIE_DOMAIN, *.up.railway.app, localhost) the cookie is
+ * host-only, so no citizen ever has to set COOKIE_DOMAIN=off or re-login.
  */
 export function cookieDomain(): string | undefined {
-  const v = process.env.COOKIE_DOMAIN?.trim();
-  if (v) return v.toLowerCase() === "off" ? undefined : v;
-  return process.env.NODE_ENV === "production" ? PRIMARY_DOMAIN : undefined;
+  const raw = process.env.COOKIE_DOMAIN?.trim().toLowerCase();
+  if (raw === "off") return undefined;
+  const wanted = (raw || (process.env.NODE_ENV === "production" ? PRIMARY_DOMAIN : ""))
+    .replace(/^https?:\/\//, "").replace(/^\./, "").replace(/[/:].*$/, "");
+  if (!wanted) return undefined;
+  const host = hostStore.getStore();
+  if (host === undefined) return wanted; // outside a request (startup)
+  return host === wanted || host.endsWith(`.${wanted}`) ? wanted : undefined;
 }
