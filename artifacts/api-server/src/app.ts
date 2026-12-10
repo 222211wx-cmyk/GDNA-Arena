@@ -169,8 +169,15 @@ app.use((req, _res, next) => withRequestHost(req.hostname, next));
 app.use(sessionMiddleware);
 // Self-heal: a session cookie issued with a wrong/stale Domain is re-issued
 // with the correct one on the next response (rolling), no re-login needed.
-app.use((req, _res, next) => {
-  if (req.session?.cookie) req.session.cookie.domain = cookieDomain();
+// Applied at header-write time (not here) because login/logout regenerate the
+// session, which rebuilds its cookie from the static startup options.
+app.use((req, res, next) => {
+  const domain = cookieDomain();
+  const writeHead = res.writeHead;
+  res.writeHead = function (this: typeof res, ...args: Parameters<typeof writeHead>) {
+    if (req.session?.cookie) req.session.cookie.domain = domain;
+    return writeHead.apply(this, args);
+  } as typeof res.writeHead;
   next();
 });
 app.use("/api", requireLiveSession);
