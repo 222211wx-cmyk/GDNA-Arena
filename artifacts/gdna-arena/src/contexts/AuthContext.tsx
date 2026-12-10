@@ -104,6 +104,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (announce && (force || previous !== undefined && previous !== id)) announceAccountChange(id);
   };
 
+  // Secure messaging turns on by itself after every verified login: reuse this
+  // device's key if the account has one, otherwise create and register it.
+  // Failures are silent here; Messenger retries before the first send.
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (userId == null) return;
+    let cancelled = false;
+    void import("@/lib/secure-device-registration")
+      .then(m => (cancelled ? undefined : m.registerSecureDevice(userId)))
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [userId]);
+
   const validUser = (data: AuthUser): AuthUser => {
     if (!data || !Number.isSafeInteger(data.id) || data.id <= 0 || typeof data.username !== "string") {
       throw new Error("Invalid session response — please retry");
