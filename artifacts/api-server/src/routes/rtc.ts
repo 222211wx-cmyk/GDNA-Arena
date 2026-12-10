@@ -28,7 +28,7 @@ router.get("/rtc/preflight-token", (req, res): void => {
   } catch (error) {
     req.log.warn(getAgoraConfigStatus(), "Agora token request arrived before configuration was ready");
     res.setHeader("Retry-After", "2");
-    res.status(503).json({ error: "Secure call service is starting; retry shortly" });
+    res.status(503).json({ error: "المكالمة غير متوفرة دابا، جرب من بعد", code: "CALL_UNAVAILABLE" });
   }
 });
 
@@ -60,7 +60,7 @@ router.get(["/rtc/agora-token", "/agora/token"], async (req, res): Promise<void>
       return;
     }
   } catch {
-    res.status(503).json({ error: "Call signaling is unavailable", code: "CALL_SIGNALING_UNAVAILABLE" });
+    res.status(503).json({ error: "المكالمة غير متوفرة دابا، جرب من بعد", logDetail: "Call signaling is unavailable", code: "CALL_SIGNALING_UNAVAILABLE" });
     return;
   }
 
@@ -70,7 +70,7 @@ router.get(["/rtc/agora-token", "/agora/token"], async (req, res): Promise<void>
   } catch (error) {
     req.log.warn(getAgoraConfigStatus(), "Agora token request arrived before configuration was ready");
     res.setHeader("Retry-After", "2");
-    res.status(503).json({ error: "Secure call service is starting; retry shortly" });
+    res.status(503).json({ error: "المكالمة غير متوفرة دابا، جرب من بعد", code: "CALL_UNAVAILABLE" });
   }
 });
 

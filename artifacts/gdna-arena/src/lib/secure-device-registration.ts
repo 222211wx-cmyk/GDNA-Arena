@@ -50,7 +50,7 @@ async function registrationError(response: Response): Promise<SecureDeviceRegist
     : typeof body.message === "string" ? body.message : "";
   return new SecureDeviceRegistrationError(
     identityConflict ? SECURE_DEVICE_IDENTITY_CONFLICT_MESSAGE :
-      capacity ? SECURE_DEVICE_CAPACITY_MESSAGE : (detail || `Secure device registration failed (HTTP ${response.status}).`),
+      capacity ? SECURE_DEVICE_CAPACITY_MESSAGE : (detail || "جاري المحاولة..."),
     response.status,
     typeof body.code === "string" ? body.code : capacity ? SECURE_DEVICE_CAPACITY_CODE : "SECURE_DEVICE_REGISTRATION_FAILED",
     capacity || identityConflict,
@@ -64,15 +64,33 @@ export function registerSecureDevice(userId: number): Promise<RegisteredSecureDe
   const controller = new AbortController();
   const promise = (async () => {
     const identity = await ensureDeviceIdentity(userId);
-    const response = await fetch(apiPath("/api/messages/e2e/key"), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ deviceId: identity.deviceId, publicKey: identity.publicKey }),
-      credentials: "include",
-      signal: controller.signal,
-    });
-    if (!response.ok) throw await registrationError(response);
-    return identity;
+    // Server/network hiccups (HTTP 5xx, dropped connection) are retried quietly
+    // in the background; the detail goes to the console, never to the citizen.
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
+      if (controller.signal.aborted) break;
+      try {
+        const response = await fetch(apiPath("/api/messages/e2e/key"), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deviceId: identity.deviceId, publicKey: identity.publicKey }),
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (response.ok) return identity;
+        const failure = await registrationError(response);
+        if (failure.terminal || response.status < 500) throw failure;
+        console.warn("[e2ee] registration retry:", response.status);
+        lastError = failure;
+      } catch (error) {
+        if (error instanceof SecureDeviceRegistrationError && (error.terminal || error.status < 500)) throw error;
+        if (controller.signal.aborted) throw error;
+        console.warn("[e2ee] registration retry:", error);
+        lastError = error;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("registration failed");
   })().finally(() => {
     if (pendingByAccount.get(userId)?.promise === promise) pendingByAccount.delete(userId);
   });

@@ -616,7 +616,7 @@ router.get("/messages/e2e/users/:username/key", async (req, res): Promise<void> 
     res.status(403).json({ error: "Communication is unavailable for this citizen" }); return;
   }
   if (!row.public_key || !row.fingerprint || !row.device_id) {
-    res.status(409).json({ error: "Citizen has not enabled secure messaging yet" }); return;
+    res.status(409).json({ error: "حاول من بعد شوية" }); return;
   }
   res.json({
     userId: row.id,
@@ -1270,7 +1270,7 @@ router.post("/messages/rooms/:id/send", expectedSenderGuard, async (req, res): P
       );
       if (registered.rows.some(row => !row.device_id || !row.fingerprint)) {
         await client.query("ROLLBACK");
-        res.status(409).json({ error: "A room member has not enabled secure messaging" });
+        res.status(409).json({ error: "حاول من بعد شوية" });
         return;
       }
       const currentKeys = registered.rows
@@ -1284,7 +1284,7 @@ router.post("/messages/rooms/:id/send", expectedSenderGuard, async (req, res): P
         currentKeys.some((key, index) => key !== envelopeKeys[index])
       ) {
         await client.query("ROLLBACK");
-        res.status(409).json({ error: "Secure device keys changed; refresh and retry" });
+        res.status(409).json({ error: "حاول من بعد شوية" });
         return;
       }
       const inserted = await client.query(

@@ -103,11 +103,11 @@ const smart = {
 } as const;
 
 const connectivity = {
-  en: { offline: "You are offline. Actions that need the network are unavailable.", blocked: "Action blocked. Reconnect to make this change.", reconnecting: "Reconnecting to live updates…" },
-  fr: { offline: "Vous êtes hors ligne. Les actions nécessitant le réseau sont indisponibles.", blocked: "Action bloquée. Reconnectez-vous pour effectuer ce changement.", reconnecting: "Reconnexion aux mises à jour en direct…" },
-  ar: { offline: "أنت غير متصل. الإجراءات التي تحتاج إلى الشبكة غير متاحة.", blocked: "تم منع الإجراء. أعد الاتصال لتنفيذ هذا التغيير.", reconnecting: "جارٍ إعادة الاتصال بالتحديثات المباشرة…" },
-  es: { offline: "No tienes conexión. Las acciones que requieren red no están disponibles.", blocked: "Acción bloqueada. Vuelve a conectarte para realizar este cambio.", reconnecting: "Reconectando a las actualizaciones en directo…" },
-  de: { offline: "Du bist offline. Aktionen, die eine Netzwerkverbindung benötigen, sind nicht verfügbar.", blocked: "Aktion blockiert. Stelle die Verbindung wieder her, um diese Änderung vorzunehmen.", reconnecting: "Verbindung zu Live-Aktualisierungen wird wiederhergestellt…" },
+  en: { offline: "You are offline. Actions that need the network are unavailable.", blocked: "Action blocked. Reconnect to make this change.", reconnecting: "Weak connection, retrying…" },
+  fr: { offline: "Vous êtes hors ligne. Les actions nécessitant le réseau sont indisponibles.", blocked: "Action bloquée. Reconnectez-vous pour effectuer ce changement.", reconnecting: "Connexion faible, nouvelle tentative…" },
+  ar: { offline: "أنت غير متصل. الإجراءات التي تحتاج إلى الشبكة غير متاحة.", blocked: "تم منع الإجراء. أعد الاتصال لتنفيذ هذا التغيير.", reconnecting: "الاتصال ضعيف، جاري المحاولة..." },
+  es: { offline: "No tienes conexión. Las acciones que requieren red no están disponibles.", blocked: "Acción bloqueada. Vuelve a conectarte para realizar este cambio.", reconnecting: "Conexión débil, reintentando…" },
+  de: { offline: "Du bist offline. Aktionen, die eine Netzwerkverbindung benötigen, sind nicht verfügbar.", blocked: "Aktion blockiert. Stelle die Verbindung wieder her, um diese Änderung vorzunehmen.", reconnecting: "Schwache Verbindung, neuer Versuch…" },
 } as const;
 
 const royal = {

@@ -143,6 +143,16 @@ const LIVE_ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun1.l.google.com:19302" },
 ];
 
+// Plain-language message for anything technical (TURN/Agora/E2EE/HTTP codes):
+// the detail goes to the console for support, never to the citizen.
+const CALL_UNAVAILABLE_MESSAGE = "المكالمة غير متوفرة دابا، جرب من بعد";
+const TECHNICAL_CALL_ERROR = /TURN|Agora|WebRTC|E2E|🔐|HTTP|\b[45]\d\d\b|مفتاح|مفاتيح|الأجهزة الآمنة|الجهاز الآمن|إعدادات الأجهزة|بروتوكول|المسار|إشارات|secure|SDP|ICE/i;
+function friendlyCallError(msg: string): string {
+  if (!TECHNICAL_CALL_ERROR.test(msg)) return msg;
+  console.warn("[call] technical error hidden from citizen:", msg);
+  return CALL_UNAVAILABLE_MESSAGE;
+}
+
 function mediaFailureMessage(err: unknown, device: "microphone" | "camera" = "microphone"): string {
   const name = (err as { name?: string })?.name ?? "";
   const code = (err as { code?: string })?.code ?? "";
@@ -164,7 +174,7 @@ function mediaFailureMessage(err: unknown, device: "microphone" | "camera" = "mi
   // encryption, or publishing readiness. Never mislabel an SDK/setup failure
   // as a microphone permission failure.
   if (device === "microphone" && (name || code || err instanceof Error)) {
-    return "تعذّر إعداد اتصال الوسائط الآمن — تحقق من اتصال Agora وإعداد القناة ثم أعد المحاولة";
+    return CALL_UNAVAILABLE_MESSAGE;
   }
   return `${icon} تعذّر الوصول إلى ${label} — تأكد من الإذن والجهاز ثم أعد المحاولة`;
 }
@@ -319,7 +329,8 @@ export function useCall(user: { id: number; username: string } | null) {
     readCallNetworkState(navigator));
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showCallError = (msg: string, durationMs = 5_000) => {
+  const showCallError = (rawMsg: string, durationMs = 5_000) => {
+    const msg = friendlyCallError(rawMsg);
     setCallError(msg);
     if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
     errorTimerRef.current = setTimeout(() => setCallError(null), durationMs);
@@ -1111,12 +1122,19 @@ export function useCall(user: { id: number; username: string } | null) {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       throw new Error("Secure browser media is unavailable");
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: withVideo
-        ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } }
-        : false,
-    });
+    // Ask once. If the camera is refused/missing, continue as an audio-only call.
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: withVideo
+          ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } }
+          : false,
+      });
+    } catch (mediaError) {
+      if (!withVideo) throw mediaError;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    }
     if (!isCurrentCall()) {
       stream.getTracks().forEach(track => track.stop());
       throw new Error("CALL_SETUP_CANCELLED");
