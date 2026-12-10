@@ -126,8 +126,8 @@ router.post("/social/v2/post", async (req, res): Promise<void> => {
   // Accept either imageUrl (legacy) or mediaUrl (new unified field)
   const rawMediaUrl = (mediaUrl ?? imageUrl ?? "").trim();
 
-  if (!content?.trim() || content.length > 500) {
-    res.status(400).json({ error: "Content required (max 500 chars)" }); return;
+  if ((!content?.trim() && !(mediaUrl ?? imageUrl ?? "").trim()) || (content ?? "").length > 500) {
+    res.status(400).json({ error: "Content or media required (max 500 chars)" }); return;
   }
 
   if (rawMediaUrl) {
@@ -137,8 +137,11 @@ router.post("/social/v2/post", async (req, res): Promise<void> => {
     }
   }
 
-  const check = await validateContent(content, { allowTrivial: false });
-  if (!check.ok) { res.status(400).json({ error: check.reason }); return; }
+  const postText = (content ?? "").trim();
+  if (postText) {
+    const check = await validateContent(postText, { allowTrivial: false });
+    if (!check.ok) { res.status(400).json({ error: check.reason }); return; }
+  }
 
   const [me] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   if (!me) { res.status(404).json({ error: "User not found" }); return; }
@@ -149,7 +152,7 @@ router.post("/social/v2/post", async (req, res): Promise<void> => {
     .where(eq(usersTable.id, userId));
 
   const [post] = await db.insert(pulsePosts).values({
-    userId, username: me.username, content: content.trim(), domain, type,
+    userId, username: me.username, content: postText, domain, type,
     imageUrl: rawMediaUrl || null,
   }).returning();
 

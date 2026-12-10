@@ -176,6 +176,8 @@ function chatUploadFor(intent: MessageUploadIntent) {
     // streaming. This outer cap is defense-in-depth for all attachment types.
     limits: { fileSize: MAX_ENCRYPTED_ATTACHMENT_BYTES },
     fileFilter: (_req, file, cb) => {
+      // MediaRecorder reports e.g. "audio/webm;codecs=opus"; match on the bare type.
+      file.mimetype = file.mimetype.split(";")[0].trim().toLowerCase();
       if ((intent.encryptedImage || intent.encryptedVideo) && file.mimetype !== "application/octet-stream") {
         cb(new Error("Encrypted attachments must use application/octet-stream"));
       } else if (MIME_EXT[file.mimetype]) cb(null, true);
@@ -1214,7 +1216,7 @@ router.post("/messages/rooms/:id/send", expectedSenderGuard, async (req, res): P
 
   if (content && !encryptedEnvelope) {
     const hasAttachment = Boolean(audioUrl ?? videoUrl ?? fileUrl);
-    const check = await validateChatContent(content, hasAttachment || starPeer !== null);
+    const check = await validateChatContent(content, true);
     if (!check.ok) { res.status(400).json({ error: check.reason }); return; }
   }
 
