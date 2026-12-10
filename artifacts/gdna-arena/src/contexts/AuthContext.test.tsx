@@ -40,32 +40,30 @@ describe("authoritative web session", () => {
     expect(track).toHaveBeenCalledExactlyOnceWith(`auth_${action}_success`, { method: "password" });
   });
 
-  it("waits for /me before rendering any account-dependent section", async () => {
+  it("renders immediately with loading=true and no overlay, then resolves the session", async () => {
     let finish!: (value: Response) => void;
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { finish = resolve; })));
     mount();
-    expect(screen.queryByTestId("identity")).toBeNull();
+    expect(screen.getByTestId("identity").textContent).toBe("guest");
+    expect(state.loading).toBe(true);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     await act(async () => finish(Response.json(citizen)));
     expect(screen.getByTestId("identity").textContent).toBe(citizen.username);
+    expect(state.loading).toBe(false);
   });
 
-  it("distinguishes a temporary outage from a revoked session and allows retry", async () => {
+  it("retries a temporary outage quietly in the background without any alert", async () => {
+    vi.useFakeTimers();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ error: "unavailable" }, { status: 503 }))
-      .mockResolvedValueOnce(Response.json(citizen))
-      .mockResolvedValueOnce(Response.json({ error: "unavailable" }, { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ error: "Not authenticated" }, { status: 401 }));
+      .mockResolvedValueOnce(Response.json(citizen));
     vi.stubGlobal("fetch", fetchMock);
     mount();
-    await screen.findByRole("alert");
-    expect(screen.queryByTestId("identity")).toBeNull();
-    await act(async () => { await screen.getByRole("button", { name: "إعادة المحاولة" }).click(); });
-    await waitFor(() => expect(screen.getByTestId("identity").textContent).toBe(citizen.username));
-    await act(async () => { await state.refreshUser(); });
-    expect(state.user?.username).toBe(citizen.username);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByTestId("identity").textContent).toBe(citizen.username);
-    await act(async () => { await state.refreshUser(); });
-    expect(screen.getByTestId("identity").textContent).toBe("guest");
+    vi.useRealTimers();
   });
 
   it("never strips internal username whitespace and does not clear identity on failed login", async () => {

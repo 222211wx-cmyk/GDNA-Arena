@@ -55,7 +55,7 @@ export default function RecoverAccount() {
   useRecoveryLanguage();
   const { lang } = useLang();
   const copy = recoveryCopy(lang);
-  const { refreshUser, recoverAccess, recoveryAccessPending, authError, loading } = useAuth();
+  const { refreshUser, recoverAccess, recoveryAccessPending } = useAuth();
   const search = useSearch();
   const next = recoveryReturnPath(search);
   const signIn = `/login${next ? `?${new URLSearchParams({ next })}` : ""}`;
@@ -82,8 +82,6 @@ export default function RecoverAccount() {
       <CardContent className="space-y-4">
         {success || recoveryAccessPending ? <>
           <p role="status" className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm" data-testid="status-recovery-access-success">{copy.accessSuccess}</p>
-          {authError && <p role="alert" className="text-sm text-destructive">{copy.accessRefreshFailed}</p>}
-          <Button variant="outline" disabled={loading} onClick={() => void refreshUser()} data-testid="button-recovery-session-retry">{copy.retrySession}</Button>
         </> :
           error ? <>
             <p role="alert" className="text-sm text-destructive" data-testid="status-recovery-config-error">{error}</p>

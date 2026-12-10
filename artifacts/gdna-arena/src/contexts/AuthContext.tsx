@@ -4,18 +4,8 @@ import { apiPath } from "@/lib/network";
 import { trackEvent } from "@/lib/analytics";
 import { PUSH_LOGOUT_EVENT } from "@/lib/call-firebase";
 import { announceAccountChange, subscribeAccountChanges, subscribeSessionWake } from "@/lib/account-session-events";
-import { Button } from "@workspace/gdna-ds/components/ui/button";
-import { useLang, type Lang } from "@/contexts/LangContext";
 import { recoveryRequest } from "@/lib/phone-recovery";
 import { recoveryReturnPath } from "@/lib/recovery-links";
-
-const sessionCopy: Record<Lang, { checking: string; unavailable: string; retry: string }> = {
-  ar: { checking: "جارٍ التحقق من جلستك…", unavailable: "تعذّر التحقق من جلستك الآن. حاول مرة أخرى.", retry: "إعادة المحاولة" },
-  en: { checking: "Checking your session…", unavailable: "Unable to verify your session right now. Please retry.", retry: "Retry" },
-  fr: { checking: "Vérification de votre session…", unavailable: "Impossible de vérifier votre session actuellement. Réessayez.", retry: "Réessayer" },
-  es: { checking: "Verificando tu sesión…", unavailable: "No se pudo verificar tu sesión. Inténtalo de nuevo.", retry: "Reintentar" },
-  de: { checking: "Sitzung wird überprüft…", unavailable: "Deine Sitzung kann gerade nicht überprüft werden. Bitte versuche es erneut.", retry: "Erneut versuchen" },
-};
 
 export interface AuthUser {
   id: number;
@@ -59,7 +49,6 @@ function writeAuthHint(user: AuthUser | null) {
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
-  authError: string | null;
   login: (username: string, password: string, rememberMe?: boolean) => Promise<void>;
   register: (username: string, password: string, birthDate: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<string>;
@@ -75,14 +64,13 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useContext(QueryClientContext);
-  const { lang } = useLang();
-  const copy = sessionCopy[lang];
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [authUnavailable, setAuthUnavailable] = useState(false);
-  const [initialVerified, setInitialVerified] = useState(false);
+  // Remount the tree only when the account actually switches, never for the first check.
+  const [treeKey, setTreeKey] = useState(0);
+  const failedChecksRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [recoveryAccessPending, setRecoveryAccessPending] = useState(false);
-  const authError = authUnavailable ? copy.unavailable : null;
   const authGenerationRef = useRef(0);
   const authRequestRef = useRef<AbortController | null>(null);
   const verifiedIdRef = useRef<number | null | undefined>(undefined);
@@ -97,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const acceptUser = (next: AuthUser | null, announce: boolean, force = false) => {
     const id = next?.id ?? null;
     const previous = verifiedIdRef.current;
-    if (previous !== undefined && previous !== id) queryClient?.clear();
+    if (previous !== undefined && previous !== id) { queryClient?.clear(); setTreeKey(k => k + 1); }
     verifiedIdRef.current = id;
     writeAuthHint(next);
     setUser(next);
@@ -121,6 +109,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { controller, generation };
   };
 
+  // Background re-check after a transient failure: no UI, up to 3 tries.
+  const retryQuietly = () => {
+    if (failedChecksRef.current >= 3) { failedChecksRef.current = 0; return; }
+    const delay = 1_000 * 2 ** failedChecksRef.current++;
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = setTimeout(() => void refreshUser(), delay);
+  };
+
   const verifyUser = async (announce: boolean) => {
     const { controller, generation } = beginAuthRequest();
     if (recoveryDestinationRef.current) setLoading(true);
@@ -136,8 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (generation === authGenerationRef.current) {
           acceptUser(validUser(data), announce);
           externalChangeRef.current = false;
-          setAuthUnavailable(false);
-          setInitialVerified(true);
+          failedChecksRef.current = 0;
           if (recoveryDestinationRef.current) {
             const destination = recoveryDestinationRef.current;
             recoveryDestinationRef.current = null;
@@ -149,20 +144,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (recoveryDestinationRef.current) {
           // A committed access response must not return the user to SMS when
           // its new cookie cannot yet be verified.
-          setAuthUnavailable(true);
+          retryQuietly();
           return;
         }
         acceptUser(null, announce);
         externalChangeRef.current = false;
-        setAuthUnavailable(false);
-        setInitialVerified(true);
+        failedChecksRef.current = 0;
       } else {
         // A gateway error, rate limit, or outage is not a revoked cookie.
-        setAuthUnavailable(true);
+        retryQuietly();
       }
     } catch (error) {
       if (generation === authGenerationRef.current && !controller.signal.aborted) {
-        setAuthUnavailable(true);
+        retryQuietly();
       }
     } finally {
       if (generation === authGenerationRef.current) setLoading(false);
@@ -191,7 +185,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshFlightRef.current = null;
       // Do not leave old-account private views interactive during verification.
       setUser(null);
-      setInitialVerified(false);
       setLoading(true);
       void refreshUser();
     });
@@ -201,6 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authRequestRef.current?.abort();
       stopAccount();
       stopWake();
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     };
   }, []);
 
@@ -221,8 +215,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       trackEvent("auth_login_success", { method: "password" });
       acceptUser(validUser(data), true, true);
       externalChangeRef.current = false;
-      setAuthUnavailable(false);
-      setInitialVerified(true);
       setLoading(false);
     }
   };
@@ -245,8 +237,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       trackEvent("auth_register_success", { method: "password" });
       acceptUser(validUser(data), true, true);
       externalChangeRef.current = false;
-      setAuthUnavailable(false);
-      setInitialVerified(true);
       setLoading(false);
     }
   };
@@ -287,8 +277,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.dispatchEvent(new Event(PUSH_LOGOUT_EVENT));
     acceptUser(null, true, true);
     externalChangeRef.current = false;
-    setAuthUnavailable(false);
-    setInitialVerified(true);
     setLoading(false);
   };
 
@@ -339,8 +327,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         trackEvent(path === "register" ? "auth_register_success" : "auth_login_success", { method: path === "google" ? "google" : "email" });
         acceptUser(validUser(data.user), true, true);
         externalChangeRef.current = false;
-        setAuthUnavailable(false);
-        setInitialVerified(true);
         setLoading(false);
       }
     }).then(() => result);
@@ -362,34 +348,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     verificationNeededRef.current = true;
   });
 
-  // All sections wait for the authoritative cookie check. On a transient
-  // failure with no verified identity, never render guest/login redirects.
-  if (!initialVerified) {
-    return (
-      <AuthContext.Provider value={{ user, loading, authError, login, register, changePassword, logout, refreshUser, recoverAccess, recoveryAccessPending, authV2 }}>
-        <div dir={lang === "ar" ? "rtl" : "ltr"} className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background p-6 text-center text-foreground" role="status">
-          {loading ? (
-            <p>{copy.checking}</p>
-          ) : (
-            <>
-              <p role="alert">{authError}</p>
-              <Button type="button" onClick={() => void refreshUser()}>{copy.retry}</Button>
-            </>
-          )}
-        </div>
-      </AuthContext.Provider>
-    );
-  }
-
   return (
-    <AuthContext.Provider value={{ user, loading, authError, login, register, changePassword, logout, refreshUser, recoverAccess, recoveryAccessPending, authV2 }}>
-      {authError && (
-        <div dir={lang === "ar" ? "rtl" : "ltr"} role="alert" className="flex items-center justify-center gap-3 border-b border-destructive/30 bg-destructive/10 p-3 text-center text-sm text-foreground">
-          <span>{authError}</span>
-          <Button type="button" variant="outline" onClick={() => void refreshUser()}>{copy.retry}</Button>
-        </div>
-      )}
-      <Fragment key={user?.id ?? "anonymous"}>{children}</Fragment>
+    <AuthContext.Provider value={{ user, loading, login, register, changePassword, logout, refreshUser, recoverAccess, recoveryAccessPending, authV2 }}>
+      <Fragment key={treeKey}>{children}</Fragment>
     </AuthContext.Provider>
   );
 }
