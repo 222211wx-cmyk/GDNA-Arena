@@ -148,10 +148,16 @@ function WebPushRow({
       : status === "loading"
         ? (st.push_loading ?? "Checking background notification setup…")
         : canRetry
-          ? (reason ?? "Browser permission is granted, but background notification registration failed. Retry to restore it.")
+          ? (st.push_retry_hint ?? "Notifications stopped working on this device. Tap retry to turn them back on.")
           : enabled && permission !== "unsupported"
             ? (st.push_hint ?? "Enable browser notifications to receive messages and calls when this tab is closed.")
             : (reason ?? st.push_unavailable ?? "Background notifications are optional and are not configured. In-app calls still work.");
+
+  // Hide the row when there is nothing the citizen can act on (unsupported or
+  // not configured): no technical "unavailable" text in Settings.
+  const actionable = (permission === "default" && enabled) || canRetry ||
+    (permission === "granted" && enabled && status === "ready") || permission === "denied";
+  if (!actionable) return null;
 
   return (
     <div className="mt-4 rounded-lg border border-border bg-muted/20 p-3" data-testid="messenger-push-settings">
@@ -222,7 +228,7 @@ function SecureDeviceManager({
       setCurrentDeviceId(identity.deviceId);
       setDevices(data.devices ?? []);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Secure devices unavailable");
+      // Background detail: never show technical errors to the citizen.
     } finally {
       setLoading(false);
     }
@@ -252,6 +258,10 @@ function SecureDeviceManager({
       setRevoking("");
     }
   };
+
+  // Secure messaging runs in the background. Only surface device management
+  // when the device limit is reached and the citizen must free a slot.
+  if (!capacityBlocked) return null;
 
   return (
     <section className="mt-4 rounded-lg border border-border bg-muted/20 p-3" data-testid="secure-device-manager">
@@ -2222,13 +2232,14 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           keys?: E2ERecipientKey[];
           missingUserIds?: number[];
         };
-        if (keyData.missingUserIds?.length || !keyData.keys?.length) {
-          throw new Error(st.secure_member_unavailable);
-        }
-        const body = {
-          ...baseBody,
-          content: await encryptMessagePayload(payload, keyData.keys),
-        };
+        const peerNotReady = Boolean(keyData.missingUserIds?.length) || !keyData.keys?.length;
+        // The other citizen has not opened the app since secure messaging
+        // became automatic: send normally, no blocking error. Their key is
+        // created in the background the next time they sign in.
+        if (peerNotReady && secureAttachment) throw new Error(st.send_failed);
+        const body = peerNotReady
+          ? { ...baseBody }
+          : { ...baseBody, content: await encryptMessagePayload(payload, keyData.keys!) };
         if (!mountedRef.current || !shouldSend()) return false;
         r = await fetch(api(`/api/messages/rooms/${roomId}/send`), {
           method: "POST", headers: { "Content-Type": "application/json" },
