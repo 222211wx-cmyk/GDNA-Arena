@@ -1099,7 +1099,7 @@
           ko(new Error('Échec de l\u2019envoi \u00b7 put/' + (code || 'http-' + x.status)));
         };
         // a blocked cross-origin PUT and a dead network both fire onerror; offline is the only case the browser lets us tell apart
-        x.onerror = function () { ko(new Error('Échec de l\u2019envoi \u00b7 put/' + (navigator.onLine === false ? 'network' : 'cors'))); };
+        x.onerror = function () { ko(new Error('Échec de l\u2019envoi \u00b7 put/' + (navigator.onLine === false ? 'network' : 'cors \u00b7 ' + location.origin))); };
         x.onabort = function () { ko(new Error('Envoi annulé')); };
         x.send(file);
       });
