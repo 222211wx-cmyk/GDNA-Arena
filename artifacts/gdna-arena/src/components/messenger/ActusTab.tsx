@@ -12,7 +12,7 @@ import { GOLD, GOLD_A, api } from "../social/social-i18n";
 
 export type ActusCommand = { id: number; name: "search" | "compose" | "story" | "publishSettings" | "deleteMode" };
 
-type Story = { id: number; username: string; content: string; likes: number; createdAt: string };
+type Story = { id: number; username: string; content: string; likes: number; createdAt: string; imageUrl?: string | null };
 type Post = {
   id: number; username: string; content: string; imageUrl: string | null;
   likes: number; commentCount?: number; createdAt: string; domain?: string; userId?: number | null;
@@ -91,6 +91,9 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const [showPubSettings, setShowPubSettings] = useState(false);
   const [deleteMode, setDeleteMode] = useState(false);
   const [storyDraft, setStoryDraft] = useState<null | string>(null);
+  const [storyImage, setStoryImage] = useState("");
+  const photoInput = useRef<HTMLInputElement>(null);
+  const storyPhotoInput = useRef<HTMLInputElement>(null);
   const [viewer, setViewer] = useState<null | { name: string; items: Story[]; idx: number }>(null);
   const [likedPosts, setLikedPosts] = useState<Set<number>>(new Set());
   const [openComments, setOpenComments] = useState<number | null>(null);
@@ -143,6 +146,21 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     return { pinned, rest: f.filter(p => p !== pinned) };
   }, [posts, needle, username]);
 
+  // Gallery/camera picker -> /api/social/v2/media (R2). Returns the stored image URL or null (toast shown).
+  async function uploadPhoto(file: File | undefined): Promise<string | null> {
+    if (!file) return null;
+    if (!isOnline) { onOffline(); return null; }
+    const form = new FormData();
+    form.append("image", file);
+    setBusy(true);
+    const r = await fetch(api("/api/social/v2/media"), { method: "POST", credentials: "include", body: form }).catch(() => null);
+    setBusy(false);
+    const j = await r?.json().catch(() => ({} as { url?: string; error?: string }));
+    if (r?.ok && j?.url) return j.url as string;
+    showToast(r?.status === 401 ? t.login : (j?.error ?? "Error"));
+    return null;
+  }
+
   async function publishPost() {
     if (!isOnline) { onOffline(); return; }
     if (!text.trim() || busy) return;
@@ -164,9 +182,9 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     if (!isOnline) { onOffline(); return; }
     if (!storyDraft?.trim() || busy) return;
     setBusy(true);
-    const r = await fetch(api("/api/stories"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: storyDraft.trim() }) }).catch(() => null);
+    const r = await fetch(api("/api/stories"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: storyDraft.trim(), imageUrl: storyImage || undefined }) }).catch(() => null);
     setBusy(false);
-    if (r?.ok) { setStoryDraft(null); showToast(t.storyPosted); await load(); }
+    if (r?.ok) { setStoryDraft(null); setStoryImage(""); showToast(t.storyPosted); await load(); }
     else { const j = await r?.json().catch(() => ({} as { error?: string })); showToast(j?.error ?? "Error"); }
   }
 
@@ -340,14 +358,19 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             <textarea ref={composeRef} value={text} onChange={e => setText(e.target.value)} placeholder={t.write} rows={2} dir="auto" data-testid="compose-input"
               style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 16, resize: "none", fontFamily: "inherit", lineHeight: 1.5, paddingTop: 8 }} />
           </div>
-          {mediaKind && (
+          <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
+            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
+          {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
+            <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
+          )}
+          {mediaKind && !mediaUrl.startsWith("/api/social/v2/media/") && (
             <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} placeholder={t.mediaPh} dir="ltr" data-testid="compose-media-url"
               style={{ width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: "0 12px", color: "#fff", fontSize: 14, outline: "none" }} />
           )}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
             {([
-              ["photo", <Camera key="p" size={17} />, t.photo, () => setMediaKind(k => k === "photo" ? null : "photo"), mediaKind === "photo"],
-              ["video", <Video key="v" size={17} />, t.video, () => setMediaKind(k => k === "video" ? null : "video"), mediaKind === "video"],
+              ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
+              ["video", <Video key="v" size={17} />, t.video, () => { setMediaUrl(""); setMediaKind(k => k === "video" ? null : "video"); }, mediaKind === "video"],
               ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
             ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
               <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
@@ -380,10 +403,15 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           <div style={{ width: "100%", background: "#141414", border: `1px solid ${GOLD_A(0.5)}`, borderRadius: 20, padding: 16 }}>
             <textarea value={storyDraft} onChange={e => setStoryDraft(e.target.value)} placeholder={t.storyPh} rows={4} maxLength={400} dir="auto" autoFocus data-testid="story-input"
               style={{ width: "100%", boxSizing: "border-box", background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: 12, color: "#fff", fontSize: 16, resize: "none", outline: "none", fontFamily: "inherit" }} />
+            <input ref={storyPhotoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="story-photo-input"
+              onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) setStoryImage(url); }} />
+            {storyImage && <img src={storyImage} alt="" data-testid="story-photo-preview" style={{ width: "100%", maxHeight: 200, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />}
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <button type="button" onClick={() => storyPhotoInput.current?.click()} disabled={busy} data-testid="story-photo"
+                style={{ ...chip(!!storyImage), display: "flex", alignItems: "center", gap: 5 }}><Camera size={17} />{t.photo}</button>
               <button type="button" onClick={() => void publishStory()} disabled={!storyDraft.trim() || busy} data-testid="story-publish"
                 style={{ ...noMin, flex: 1, height: 44, borderRadius: 999, border: 0, background: storyDraft.trim() ? GOLD : "#222", color: storyDraft.trim() ? "#000" : "#666", fontWeight: 900, fontSize: 15, cursor: "pointer" }}>{t.storyPublish}</button>
-              <button type="button" onClick={() => setStoryDraft(null)} aria-label={t.close} data-testid="story-cancel"
+              <button type="button" onClick={() => { setStoryDraft(null); setStoryImage(""); }} aria-label={t.close} data-testid="story-cancel"
                 style={{ ...noMin, width: 44, height: 44, padding: 0, borderRadius: "50%", border: `1px solid ${GOLD_A(0.4)}`, background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={18} /></button>
             </div>
           </div>
@@ -409,6 +437,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                 style={{ ...noMin, width: 40, height: 40, padding: 0, borderRadius: "50%", border: 0, background: "#ffffff14", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={20} /></button>
             </div>
             <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              {s.imageUrl && <img src={s.imageUrl} alt="" style={{ maxWidth: "100%", maxHeight: "50vh", borderRadius: 12, marginBottom: 12 }} />}
               <p dir="auto" style={{ color: "#fff", fontSize: 22, fontWeight: 700, textAlign: "center", lineHeight: 1.6, overflowWrap: "anywhere" }}>{s.content}</p>
             </div>
             <button type="button" data-testid="story-like"

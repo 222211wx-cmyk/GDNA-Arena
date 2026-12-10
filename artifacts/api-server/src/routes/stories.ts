@@ -1,3 +1,4 @@
+import { SOCIAL_MEDIA_URL } from "./social-media";
 import { Router, type IRouter } from "express";
 import { eq, desc, sql, and, gt } from "drizzle-orm";
 import { db, platformStories, storyLikes, usersTable, transactionsTable } from "@workspace/db";
@@ -30,6 +31,10 @@ router.post("/stories", async (req, res): Promise<void> => {
 
   if (!content?.trim() || content.length > 400) {
     res.status(400).json({ error: "Content required (max 400 chars)" }); return;
+  }
+
+  if (imageUrl !== undefined && (typeof imageUrl !== "string" || !(SOCIAL_MEDIA_URL.test(imageUrl) || /^https:\/\/[^\s]{1,1990}$/.test(imageUrl)))) {
+    res.status(400).json({ error: "Invalid image" }); return;
   }
 
   // Anti-trivial filter
