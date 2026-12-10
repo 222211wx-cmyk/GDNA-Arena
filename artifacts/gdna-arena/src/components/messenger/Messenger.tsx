@@ -1255,6 +1255,7 @@ function SecureAttachmentContent({ url, metadata, mine }: {
   metadata: SecureAttachmentMetadata;
   mine: boolean;
 }) {
+  const { loading: authLoading } = useAuth();
   const { lang } = useLang();
   const st = { ...(SOCIAL_T[lang] ?? SOCIAL_T.en), ...getMessengerCopy(lang) };
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
@@ -1415,7 +1416,7 @@ export default function Messenger({
   initialRoomId = null,
   onActiveRoomChange,
 }: MessengerProps) {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   // A citizen identity is a hard state boundary. Remounting the complete AMIS
   // surface on login/logout/account switch guarantees that no room, message,
   // unread count, draft, upload, or panel from the previous citizen survives
