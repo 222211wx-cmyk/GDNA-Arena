@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request } from "express";
+import { trustedOrigins } from "../lib/app-origins";
 import rateLimit from "express-rate-limit";
 import {
   CallPushError,
@@ -147,18 +148,7 @@ function requestOriginAllowed(req: Request): boolean {
   const referer = req.get("referer")?.trim();
   if (!origin && !referer) return true;
 
-  const allowedOrigins = new Set<string>([
-  ]);
-  if (process.env.REPLIT_DEV_DOMAIN) allowedOrigins.add(`https://${process.env.REPLIT_DEV_DOMAIN}`);
-  if (process.env.REPLIT_EXPO_DEV_DOMAIN) allowedOrigins.add(`https://${process.env.REPLIT_EXPO_DEV_DOMAIN}`);
-  for (const domain of (process.env.REPLIT_DOMAINS ?? "").split(",")) {
-    const value = domain.trim();
-    if (value) allowedOrigins.add(`https://${value}`);
-  }
-  if (process.env.NODE_ENV !== "production") {
-    allowedOrigins.add("http://localhost:80");
-    allowedOrigins.add("http://localhost");
-  }
+  const allowedOrigins = trustedOrigins();
 
   const sameOrigin = requestOrigin(req);
   if (origin) {

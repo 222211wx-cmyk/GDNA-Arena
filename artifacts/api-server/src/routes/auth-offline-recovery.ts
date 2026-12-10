@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { cookieDomain } from "../lib/app-origins";
 import rateLimit from "express-rate-limit";
 import bcrypt from "bcrypt";
 import { pool } from "@workspace/db";
@@ -127,7 +128,7 @@ router.post(`${BASE}/reset`, offlineRecoveryMutationGuard, async (req, res): Pro
     if (req.session?.userId === revoked.userId) {
       await new Promise<void>(resolve => req.session.destroy(() => resolve()));
       res.clearCookie("connect.sid", { path: "/", httpOnly: true, sameSite: "lax",
-        secure: process.env.NODE_ENV === "production" });
+        secure: process.env.NODE_ENV === "production", domain: cookieDomain() });
     }
     res.json({ success: true, username: revoked.username, revocationPending: !providerRevoked });
   } catch (error) { replyOfflineRecoveryError(req, res, error); }
