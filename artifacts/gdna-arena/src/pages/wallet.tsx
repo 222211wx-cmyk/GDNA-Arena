@@ -210,7 +210,7 @@ function GuestWallet() {
 // ── Main ────────────────────────────────────────────────────────────────────────
 // Finance wallet retains the newer ledger, beneficiary, and simulation workflows.
 export default function Wallet() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { lang } = useLang();
   const t = (text: string) => financeT(lang, text);
   const { isOnline } = useConnectivity();
@@ -221,7 +221,7 @@ export default function Wallet() {
     if (user) refetch();
   }, [user, refetch]);
 
-  if (!user) return <GuestWallet />;
+  if (!user) return authLoading ? null : <GuestWallet />;
 
   const isLoading = state.status === "idle" || state.status === "loading";
   const isError = state.status === "error";
