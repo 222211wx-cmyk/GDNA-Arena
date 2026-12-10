@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { trustedOrigins, cookieDomain } from "../lib/app-origins";
 import rateLimit from "express-rate-limit";
 import bcrypt from "bcrypt";
 import { pool } from "@workspace/db";
@@ -38,17 +39,8 @@ router.get(`${BASE}/config`, rateLimit({
 });
 
 function allowedMutationOrigin(req: Request): boolean {
-  const allowed = new Set<string>();
+  const allowed = trustedOrigins();
   if (req.get("host")) allowed.add(`${req.protocol}://${req.get("host")}`);
-  if (process.env.REPLIT_DEV_DOMAIN) allowed.add(`https://${process.env.REPLIT_DEV_DOMAIN}`);
-  if (process.env.REPLIT_EXPO_DEV_DOMAIN) allowed.add(`https://${process.env.REPLIT_EXPO_DEV_DOMAIN}`);
-  for (const domain of (process.env.REPLIT_DOMAINS ?? "").split(",")) {
-    if (domain.trim()) allowed.add(`https://${domain.trim()}`);
-  }
-  if (process.env.NODE_ENV !== "production") {
-    allowed.add("http://localhost");
-    allowed.add("http://localhost:80");
-  }
   const origin = req.get("origin");
   if (origin) {
     try {
@@ -257,7 +249,7 @@ router.post(`${BASE}/access`, mutationGuard, async (req, res): Promise<void> => 
       // A failed explicit save must not be retried implicitly at response end.
       req.session = null as unknown as typeof req.session;
       res.clearCookie("connect.sid", { path: "/", httpOnly: true, sameSite: "lax",
-        secure: process.env.NODE_ENV === "production" });
+        secure: process.env.NODE_ENV === "production", domain: cookieDomain() });
     }
     replyError(req, res, error instanceof SessionRevokedError ? new PhoneRecoveryError(400) : error);
   }
@@ -319,7 +311,7 @@ router.post(`${BASE}/reset`, mutationGuard, async (req, res): Promise<void> => {
     if (req.session?.userId === revoked.userId) {
       await new Promise<void>(resolve => req.session.destroy(() => resolve()));
       res.clearCookie("connect.sid", { path: "/", httpOnly: true, sameSite: "lax",
-        secure: process.env.NODE_ENV === "production" });
+        secure: process.env.NODE_ENV === "production", domain: cookieDomain() });
     }
     res.json(ResetRecoveryPasswordResponse.parse({ success: true }));
   } catch (error) { replyError(req, res, error); }

@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { cookieDomain } from "./app-origins";
 import type { SessionData, Store } from "express-session";
 import type { PoolClient } from "pg";
 import { pool } from "@workspace/db";
@@ -161,7 +162,7 @@ export const requireLiveSession: RequestHandler = async (req, res, next) => {
     // express-session from trying to save this stale identity on response end.
     req.session = null as unknown as typeof req.session;
     res.clearCookie("connect.sid", {
-      path: "/", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+      path: "/", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", domain: cookieDomain(),
     });
     res.status(401).json({ error: "Not authenticated" });
   } catch (error) {
