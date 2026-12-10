@@ -15,7 +15,7 @@ import { useBackLayer } from "@/lib/back-navigation";
  */
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { AttachmentUploadError, directAttachmentUpload } from "./directAttachmentUpload";
+import { AttachmentUploadError, directAttachmentUpload, uploadErrorLabel } from "./directAttachmentUpload";
 import { MessageInputBoundary } from "./MessageInputBoundary";
 import { trackEvent } from "@/lib/analytics";
 import { AnimatePresence, motion } from "framer-motion";
@@ -2296,8 +2296,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       );
       r = { ok: true, status: 200, json, aborted: false };
     } catch (error) {
-      if (error instanceof AttachmentUploadError) console.warn("[upload] failed:", error.message);
-      const message = st.upload_failed;
+      if (error instanceof AttachmentUploadError) console.warn("[upload] failed:", uploadErrorLabel(error));
+      const message = error instanceof AttachmentUploadError ? `${st.upload_failed} · ${uploadErrorLabel(error)}` : st.upload_failed;
       updatePending(prev => prev.map(p => p.id === pendingId ? { ...p, error: message } : p));
       r = { ok: false, status: error instanceof AttachmentUploadError ? error.status : 0, json: { error: message },
         aborted: controller.signal.aborted };

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { directAttachmentUpload } from "./directAttachmentUpload";
+import { directAttachmentUpload, uploadErrorLabel } from "./directAttachmentUpload";
 
 afterEach(() => vi.unstubAllGlobals());
 function setup(status = 200, hold = false) {
@@ -55,5 +55,29 @@ describe("private direct attachment upload", () => {
     controller.abort();
     await rejected;
     expect(mock.requests).toHaveLength(1);
+  });
+  async function failure(configure: (xhr: any) => void, probeOk: boolean) {
+    const mock = setup(200, true);
+    const base = globalThis.fetch as any;
+    vi.stubGlobal("fetch", vi.fn(async (url: any, options: any) => {
+      if (options?.mode === "no-cors") { if (probeOk) return new Response(null); throw new TypeError("net"); }
+      return base(url, options);
+    }));
+    const pending = directAttachmentUpload("/endpoint", new Blob(["ciphertext"]), new AbortController().signal, vi.fn());
+    const caught = pending.catch(e => e);
+    await new Promise(r => setTimeout(r, 0));
+    configure(mock.xhr());
+    return uploadErrorLabel(await caught);
+  }
+  it("labels a browser-blocked PUT as put/cors", async () => {
+    expect(await failure(x => x.onerror(), true)).toBe("put/cors");
+  });
+  it("labels an unreachable PUT as put/network", async () => {
+    expect(await failure(x => x.onerror(), false)).toBe("put/network");
+  });
+  it("labels a storage rejection with a known code only", async () => {
+    expect(await failure(x => { x.status = 403; x.responseText = "<Error><Code>SignatureDoesNotMatch</Code><Message>secret?X-Amz</Message></Error>"; x.onload(); }, true))
+      .toBe("put/SignatureDoesNotMatch");
+    expect(await failure(x => { x.status = 403; x.responseText = "<Code>Weird</Code>"; x.onload(); }, true)).toBe("put/http-403");
   });
 });

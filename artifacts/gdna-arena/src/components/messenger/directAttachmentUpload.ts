@@ -6,10 +6,29 @@ export class AttachmentUploadError extends Error {
     readonly stage: AttachmentUploadStage,
     readonly reason: "network" | "timeout" | "response" | "http",
     readonly status = 0,
+    /** Fixed-vocabulary diagnostic word for the PUT stage; never raw response text. */
+    readonly code = "",
   ) {
     super(`${stage}/${reason}${status ? `/${status}` : ""}`);
     this.name = "AttachmentUploadError";
   }
+}
+
+const STORAGE_CODES = ["SignatureDoesNotMatch", "AccessDenied", "RequestTimeTooSkewed", "EntityTooLarge", "PreconditionFailed", "NoSuchBucket", "InvalidArgument", "ExpiredRequest"] as const;
+
+/** Short label for the UI: only stage plus one fixed word. */
+export function uploadErrorLabel(error: AttachmentUploadError): string {
+  return `${error.stage}/${error.code || (error.status ? `http-${error.status}` : error.reason)}`;
+}
+
+/** After a status-0 PUT failure: if the host is reachable without CORS, the browser blocked it (CORS). */
+async function probeCors(uploadUrl: string): Promise<"cors" | "network"> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5_000);
+  try {
+    await fetch(uploadUrl, { method: "GET", mode: "no-cors", cache: "no-store", credentials: "omit", signal: controller.signal });
+    return "cors";
+  } catch { return "network"; } finally { clearTimeout(timer); }
 }
 
 export async function directAttachmentUpload(
@@ -56,8 +75,15 @@ export async function directAttachmentUpload(
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
       xhr.setRequestHeader("If-None-Match", "*");
       xhr.upload.onprogress = event => { if (event.lengthComputable) progress(Math.floor(event.loaded / event.total * 100)); };
-      xhr.onload = () => finish(xhr.status >= 200 && xhr.status < 300 ? undefined : new AttachmentUploadError("put", "http", xhr.status));
-      xhr.onerror = () => finish(new AttachmentUploadError("put", "network"));
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) { finish(); return; }
+        // R2 answers with XML <Code>…</Code>; keep only a known word, drop the rest.
+        const found = STORAGE_CODES.find(code => (xhr.responseText || "").includes(`<Code>${code}</Code>`));
+        finish(new AttachmentUploadError("put", "http", xhr.status, found ?? ""));
+      };
+      xhr.onerror = () => {
+        void probeCors(uploadUrl).then(code => finish(new AttachmentUploadError("put", "network", 0, code)));
+      };
       xhr.ontimeout = () => finish(new AttachmentUploadError("put", "timeout"));
       xhr.onabort = () => finish(new DOMException("Cancelled", "AbortError"));
       if (signal.aborted) { finish(new DOMException("Cancelled", "AbortError")); return; }
