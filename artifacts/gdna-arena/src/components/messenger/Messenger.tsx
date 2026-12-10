@@ -2297,7 +2297,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       r = { ok: true, status: 200, json, aborted: false };
     } catch (error) {
       if (error instanceof AttachmentUploadError) console.warn("[upload] failed:", uploadErrorLabel(error));
-      const message = error instanceof AttachmentUploadError ? `${st.upload_failed} · ${uploadErrorLabel(error)}${uploadErrorLabel(error) === "put/cors" ? ` · ${window.location.origin}` : ""}` : st.upload_failed;
+      const message = st.upload_failed;
       updatePending(prev => prev.map(p => p.id === pendingId ? { ...p, error: message } : p));
       r = { ok: false, status: error instanceof AttachmentUploadError ? error.status : 0, json: { error: message },
         aborted: controller.signal.aborted };
@@ -2558,15 +2558,17 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     if (files.length) { e.preventDefault(); stageFiles(files); }
   }
 
+  const [micHelp, setMicHelp] = useState(false);
   async function startVoiceNote() {
     if (!isOnline) { blockOffline(); return; }
     setShowAttachTray(false);
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setToast(st.microphone_denied);
+      setMicHelp(true);
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setMicHelp(false);
       const preferredMime = [
         "audio/webm;codecs=opus",
         "audio/webm",
@@ -2608,7 +2610,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       setRecording(true);
     } catch (error) {
       console.warn("[MESSAGERI] Microphone access unavailable:", (error as { name?: string })?.name ?? "unknown");
-      setToast(st.microphone_denied);
+      setMicHelp(true);
     }
   }
 
@@ -3321,7 +3323,13 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   )}
                   {p.status === "error" && (
                     <div role="alert" title={p.error ?? st.upload_failed} className="absolute inset-0 flex items-center justify-center overflow-auto rounded-lg bg-background/90 p-1 text-xs font-semibold text-destructive">
-                      {p.error ?? st.upload_failed}
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                        <span>{st.upload_failed}</span>
+                        <button type="button" onClick={() => void confirmPending()} disabled={uploading}
+                          style={{ background: GOLD, color: "#000", border: "none", borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}>
+                          Réessayer
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -3362,6 +3370,23 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       <input ref={galleryRef} data-testid="messenger-gallery-input" type="file" multiple accept="image/*,video/*" style={{ display: "none" }} onChange={onPickFile} />
       <input ref={audioRef} type="file" accept="audio/*" style={{ display: "none" }} onChange={onPickFile} />
       <input ref={fileRef}    type="file" multiple accept="image/*,video/*,audio/*,.pdf,.txt,.zip,.doc,.docx,.xls,.xlsx" style={{ display: "none" }} onChange={onPickFile} />
+
+      {micHelp && (
+        <div role="alert" dir="rtl" style={{ margin: "6px 10px", padding: 12, borderRadius: 12, background: "#1a1a1a", border: `1px solid ${GOLD_A(0.188)}`, color: "#eee", fontSize: 13, textAlign: "center" }}>
+          <div style={{ marginBottom: 4, fontWeight: 800 }}>Autoriser le microphone</div>
+          <div style={{ marginBottom: 8, color: "#bbb" }}>باش تصيفط رسالة صوتية، سمح للتطبيق يستعمل الميكروفون: كليكي على الزر وبعدها على «Autoriser» فالنافذة اللي كتطلع. إلا ما طلعاتش النافذة، كليكي على القفل جنب العنوان وفعّل الميكروفون.</div>
+          <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+            <button type="button" onClick={() => void startVoiceNote()}
+              style={{ background: GOLD, color: "#000", border: "none", borderRadius: 8, padding: "8px 14px", fontWeight: 800, cursor: "pointer" }}>
+              Activer le microphone
+            </button>
+            <button type="button" onClick={() => setMicHelp(false)} aria-label={st.close}
+              style={{ background: "#2a2a2a", color: "#ddd", border: "none", borderRadius: 8, padding: "8px 12px", cursor: "pointer" }}>
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── Composer ── */}
       {composerEl}

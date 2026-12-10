@@ -1095,11 +1095,10 @@
         if (onProgress) x.upload.onprogress = function (e) { if (e.lengthComputable) onProgress(e.loaded / e.total); };
         x.onload = function () {
           if (x.status < 300) return ok(u.key);
-          var code = (/<Code>([A-Za-z]+)<\/Code>/.exec(x.responseText || '') || [])[1];
-          ko(new Error('Échec de l\u2019envoi \u00b7 put/' + (code || 'http-' + x.status)));
+          ko(new Error('Échec de l\u2019envoi'));
         };
         // a blocked cross-origin PUT and a dead network both fire onerror; offline is the only case the browser lets us tell apart
-        x.onerror = function () { ko(new Error('Échec de l\u2019envoi \u00b7 put/' + (navigator.onLine === false ? 'network' : 'cors \u00b7 ' + location.origin))); };
+        x.onerror = function () { ko(new Error('Échec de l\u2019envoi')); };
         x.onabort = function () { ko(new Error('Envoi annulé')); };
         x.send(file);
       });
@@ -1228,13 +1227,13 @@
       fld('ed-b', 'Bio', u.bio || '', '<textarea id="ed-b" name="bio" rows="3" maxlength="300" enterkeyhint="enter" placeholder="Parlez de vous…" class="' + inp + '">{v}</textarea>') +
       fld('ed-c', 'Ville', u.city || '', '<input id="ed-c" name="city" type="text" autocomplete="address-level2" enterkeyhint="next" maxlength="60" value="{v}" class="' + inp + '">') +
       fld('ed-l', 'Lien', u.link || '', '<input id="ed-l" name="link" type="url" inputmode="url" autocomplete="url" autocapitalize="none" enterkeyhint="done" maxlength="200" placeholder="https://…" value="{v}" class="' + inp + '">') +
-      '<div id="ed-err" role="alert" class="min-h-[18px] text-sm text-red-400"></div><div class="flex gap-2"><button type="button" id="ed-x" class="' + btn2 + ' flex-1">Annuler</button><button id="ed-go" class="' + btn + ' flex-1">Enregistrer</button></div></form>');
+      '<div id="ed-err" role="alert" class="min-h-[18px] text-sm text-red-400"></div><button type="button" id="ed-retry" class="' + btn2 + ' hidden">Réessayer</button><div class="flex gap-2"><button type="button" id="ed-x" class="' + btn2 + ' flex-1">Annuler</button><button id="ed-go" class="' + btn + ' flex-1">Enregistrer</button></div></form>');
     function pick(inpId, fn) { $(inpId).onchange = function () { var f = this.files && this.files[0]; if (!f) return; fn(f, URL.createObjectURL(f)); }; }
     pick('ed-avf', function (f, url) { avatarFile = f; $('ed-av').innerHTML = '<img src="' + url + '" alt="" class="h-full w-full object-cover">'; });
     pick('ed-cvf', function (f, url) { coverFile = f; var i = $('ed-cv'); i.src = url; i.classList.remove('hidden'); });
     $('ed-x').onclick = function () { profilePage(); };
     $('ed').onsubmit = function (e) {
-      e.preventDefault(); var err = $('ed-err'), go = $('ed-go'); err.textContent = '';
+      e.preventDefault(); var err = $('ed-err'), go = $('ed-go'), rt = $('ed-retry'); err.textContent = ''; rt.classList.add('hidden');
       var body = { display_name: $('ed-n').value, username: $('ed-u').value, bio: $('ed-b').value, city: $('ed-c').value, link: $('ed-l').value };
       var label = go.textContent, busy = function (t) { go.disabled = !!t; go.textContent = t || label; };
       // photos first: nothing is reported as saved until every selected photo reached storage
@@ -1250,8 +1249,9 @@
           var old = pendGet(); pendSet({ uid: me.id, rev: Date.now(), data: Object.assign({}, old && old.uid === me.id ? old.data : {}, body) });
           pendApply(); paintEq(); toast('Profil enregistré'); profilePage(); pendSync();
         })
-        .catch(function (ex) { busy(''); err.textContent = (ex && ex.message) || 'Échec de l\u2019envoi'; });
+        .catch(function (ex) { busy(''); err.textContent = 'Échec de l\u2019envoi'; rt.classList.remove('hidden'); });
     };
+    $('ed-retry').onclick = function () { $('ed').onsubmit({ preventDefault: function () {} }); };
     if (focusId === 'bio') { $('ed-b').focus(); } else if (focusId === 'avatar') { try { $('ed-avf').click(); } catch (x) { /* user taps */ } }
   }
   function logout() {
