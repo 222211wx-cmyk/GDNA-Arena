@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
+import { cookieDomain } from "../lib/app-origins";
 import bcrypt from "bcrypt";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -59,6 +60,7 @@ const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   sameSite: "lax" as const,
   secure: process.env.NODE_ENV === "production",
+  domain: cookieDomain(),
 };
 
 declare module "express-session" {

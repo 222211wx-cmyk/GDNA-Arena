@@ -1,4 +1,5 @@
 import { OTP_CHANNELS, channelEnabled, sendResetEmail } from "../lib/otp-channels";
+import { cookieDomain } from "../lib/app-origins";
 import { Router, type IRouter, type Request, type Response } from "express";
 import bcrypt from "bcrypt";
 import { randomBytes } from "node:crypto";
@@ -40,7 +41,7 @@ function readCookie(req: Request, name: string): string | undefined {
 
 function setDeviceCookie(res: Response, token: string) {
   res.cookie(DEVICE_COOKIE, token, {
-    path: "/", httpOnly: true, sameSite: "lax", secure: prod(), maxAge: DEVICE_TTL_MS,
+    path: "/", httpOnly: true, sameSite: "lax", secure: prod(), domain: cookieDomain(), maxAge: DEVICE_TTL_MS,
   });
 }
 

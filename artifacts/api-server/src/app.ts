@@ -11,6 +11,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { startFirebaseCallExpirationSweep } from "./lib/firebase-call-push";
+import { trustedOrigins, cookieDomain } from "./lib/app-origins.js";
 import { clipAwareJsonBody } from "./lib/clip-metadata-json.js";
 import { PERSISTENT_SESSION_TTL_MS } from "./lib/session-policy";
 import { fenceSessionStore, requireLiveSession } from "./lib/session-security";
@@ -18,7 +19,7 @@ import { startOfflineRecoveryRevocationSweep } from "./lib/offline-recovery-revo
 
 const app: Express = express();
 
-// Behind the Replit router/proxy — needed for correct client IPs (rate
+// Behind the Railway edge proxy (was Replit router) — needed for correct client IPs (rate
 // limiting) and secure cookies in production.
 app.set("trust proxy", 1);
 
@@ -58,21 +59,7 @@ app.use(
 // Reflecting arbitrary origins with credentials would let any website drive a
 // logged-in citizen's browser against these APIs (CSRF-style abuse, OpenAI
 // cost drain on public AI endpoints).
-const allowedOrigins = new Set<string>();
-if (process.env.REPLIT_DEV_DOMAIN) {
-  allowedOrigins.add(`https://${process.env.REPLIT_DEV_DOMAIN}`);
-}
-if (process.env.REPLIT_EXPO_DEV_DOMAIN) {
-  allowedOrigins.add(`https://${process.env.REPLIT_EXPO_DEV_DOMAIN}`);
-}
-for (const domain of (process.env.REPLIT_DOMAINS ?? "").split(",")) {
-  const d = domain.trim();
-  if (d) allowedOrigins.add(`https://${d}`);
-}
-if (process.env.NODE_ENV !== "production") {
-  allowedOrigins.add("http://localhost:80");
-  allowedOrigins.add("http://localhost");
-}
+const allowedOrigins = trustedOrigins();
 
 app.use(
   cors({
@@ -172,6 +159,7 @@ export const sessionMiddleware = session({
     // reverse proxy loses X-Forwarded-Proto. trust proxy 1 reads that header.
     secure: process.env.NODE_ENV === "production",
     httpOnly: true,
+    domain: cookieDomain(),
     maxAge: PERSISTENT_SESSION_TTL_MS,
     sameSite: "lax",
   },

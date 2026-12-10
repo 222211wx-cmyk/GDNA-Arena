@@ -66,6 +66,22 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
   } catch (err) {
     logger.error({ err }, "ensure call_state_documents failed (continuing)");
   }
+  // Per-device messaging/call E2EE public keys: final shape of lib/db/drizzle/0007 + 0008.
+  // CREATE ... IF NOT EXISTS only: no drops, deletes or alters on existing tables. Its absence made
+  // /api/messages key lookups fail on every request after the Replit -> Railway move.
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS dm_user_e2ee_keys (
+        user_id integer NOT NULL, device_id text NOT NULL, public_key jsonb NOT NULL,
+        fingerprint text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT dm_user_e2ee_keys_user_id_device_id_pk PRIMARY KEY (user_id, device_id)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS dm_user_e2ee_keys_user_fingerprint
+        ON dm_user_e2ee_keys USING btree (user_id, fingerprint);
+    `);
+  } catch (err) {
+    logger.error({ err }, "ensure dm_user_e2ee_keys failed (continuing)");
+  }
   // Archon particles (lib/db/src/schema/archon.ts). ADD COLUMN IF NOT EXISTS only: nothing is dropped or renamed.
   try {
     await pool.query(`
