@@ -2804,7 +2804,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   title={label}
                   aria-label={label}
                    data-testid={`share-option-${["gallery", "camera", "contact", "location", "files", "links", "other-apps", "voice", "emoji", "paste"][idx]}`}
-                   disabled={uploading || !isOnline}
+                   // File pickers must always open; offline is reported after a file is chosen (stageFiles).
+                   disabled={uploading || (!isOnline && ![0, 1, 4].includes(idx))}
                   style={{
                     width: 44,
                     height: 44,
@@ -3123,7 +3124,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   {iconBtn("video", "مكالمة فيديو", <Video size={17} />, () => isDirectRoom ? startDirectCall(peer, true) : void groupCall.startCall(activeRoom.id, "video"), !callsOk || !isOnline || groupCall.busy || (!isDirectRoom && call.callStatus !== "idle"))}
                   {iconBtn("voice-call", "مكالمة صوتية", <Phone size={17} />, () => isDirectRoom ? startDirectCall(peer, false) : void groupCall.startCall(activeRoom.id, "audio"), !callsOk || !isOnline || groupCall.busy || (!isDirectRoom && call.callStatus !== "idle"))}
                   {iconBtn("voice-note", recording ? "إيقاف التسجيل" : "رسالة صوتية", recording ? <Square size={15} /> : <Mic size={17} />, () => recording ? stopVoiceNote() : void startVoiceNote(), !!isRoomBlocked || !isOnline, recording)}
-                  {iconBtn("audio", "أوديو", <Paperclip size={17} />, () => audioRef.current?.click(), !!isRoomBlocked || uploading || !isOnline)}
+                  {iconBtn("audio", "أوديو", <Paperclip size={17} />, () => audioRef.current?.click(), !!isRoomBlocked || uploading)}
                 </div>
                 {chatMenu && (
                   <>
