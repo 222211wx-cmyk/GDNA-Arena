@@ -234,6 +234,12 @@ const presentUser = async (u) => u && ({ id: u.id, handle: u.handle, name: u.dis
 app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 app.use('/api', wrapMw(async (req) => {
   req.user = dbConfigured ? await db.userBySession(sidOf(req)) : null;
+  // signed in on the main site? Same session everywhere: no second login for Arena-Clips.
+  const gdnaId = req.session && req.session.userId;
+  if (!req.user && dbConfigured && gdnaId) {
+    const row = await db.pool.query('SELECT username FROM public.users WHERE id = $1', [gdnaId]).then((r) => r.rows[0]).catch(() => null);
+    if (row) req.user = await db.userByGdna(gdnaId, row.username, row.username);
+  }
   const gid = (/(?:^|;\s*)gid=([a-f0-9]{32})/.exec(req.headers.cookie || '') || [])[1];
   req.guest = !req.user && gid && dbConfigured ? await db.guestByToken(gid) : null;
   req.viewer = req.user || req.guest;
