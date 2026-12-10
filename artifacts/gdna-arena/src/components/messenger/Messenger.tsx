@@ -2576,7 +2576,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         "audio/ogg;codecs=opus",
       ].find(type => MediaRecorder.isTypeSupported(type));
       const rec = preferredMime
-        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        ? new MediaRecorder(stream, { mimeType: preferredMime, audioBitsPerSecond: 32000 })
         : new MediaRecorder(stream);
       recorderRef.current = rec;
       chunksRef.current   = [];

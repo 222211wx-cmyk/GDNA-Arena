@@ -1074,6 +1074,17 @@
   function statBox(n, l, id) { return '<button ' + (id ? 'data-tabgo="' + id + '"' : '') + ' class="rounded-xl bg-neutral-900 py-2 text-center"><div class="text-xl font-extrabold">' + n + '</div><div class="text-xs text-neutral-400">' + l + '</div></button>'; }
   var EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
   var upXhr = null, upCancel = false;
+  // photos only: shrink to <=1080px / ~300 KB JPEG before upload (saves data; falls back to the original file if the browser cannot decode it)
+  function shrinkImage(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || typeof createImageBitmap !== 'function') return Promise.resolve(file);
+    return createImageBitmap(file).then(function (bmp) {
+      var k = Math.min(1, 1080 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      var step = function (q) { return new Promise(function (r) { c.toBlob(r, 'image/jpeg', q); }).then(function (b) { return b && b.size > 300 * 1024 && q > 0.45 ? step(q - 0.1) : b; }); };
+      return step(0.85).then(function (b) { return b && b.size < file.size ? b : file; });
+    }).catch(function () { return file; });
+  }
   // file -> R2 (presigned PUT) -> returns the object key
   function putFile(slot, file, onProgress) {
     var ext = EXT[file.type] || ((/\.([a-z0-9]+)$/i.exec(file.name) || [])[1] || '').toLowerCase().replace('jpeg', 'jpg');
@@ -1082,8 +1093,14 @@
         var x = upXhr = new XMLHttpRequest(); x.open('PUT', u.url);
         x.setRequestHeader('content-type', u.contentType); if (u.cacheControl) x.setRequestHeader('cache-control', u.cacheControl);
         if (onProgress) x.upload.onprogress = function (e) { if (e.lengthComputable) onProgress(e.loaded / e.total); };
-        x.onload = function () { x.status < 300 ? ok(u.key) : ko(new Error('Envoi vers R2 refusé (' + x.status + ')')); };
-        x.onerror = function () { ko(new Error('Envoi impossible : vérifiez votre connexion')); }; x.onabort = function () { ko(new Error('Envoi annulé')); };
+        x.onload = function () {
+          if (x.status < 300) return ok(u.key);
+          var code = (/<Code>([A-Za-z]+)<\/Code>/.exec(x.responseText || '') || [])[1];
+          ko(new Error('Échec de l\u2019envoi \u00b7 put/' + (code || 'http-' + x.status)));
+        };
+        // a blocked cross-origin PUT and a dead network both fire onerror; offline is the only case the browser lets us tell apart
+        x.onerror = function () { ko(new Error('Échec de l\u2019envoi \u00b7 put/' + (navigator.onLine === false ? 'network' : 'cors'))); };
+        x.onabort = function () { ko(new Error('Envoi annulé')); };
         x.send(file);
       });
     });
@@ -1179,7 +1196,7 @@
         files.reduce(function (p, file, i) {
           return p.then(function () {
             if (upCancel) return;
-            return putFile(photo ? 'photo' : 'video', file, function (r) { var pr = $('g-pr'); if (pr) pr.textContent = 'Envoi ' + (i + 1) + '/' + files.length + ' : ' + Math.round(r * 100) + ' %'; })
+            return (photo ? shrinkImage(file) : Promise.resolve(file)).then(function (f2) { return putFile(photo ? 'photo' : 'video', f2, function (r) { var pr = $('g-pr'); if (pr) pr.textContent = 'Envoi ' + (i + 1) + '/' + files.length + ' : ' + Math.round(r * 100) + ' %'; }); })
               .then(function (key) { return api('POST', '/api/me/media', { kind: kind, key: key, privacy: $('g-pv').value }); })
               .then(function (r) { if (r.media) items.unshift(r.media); n++; })
               .catch(function (e) { bad++; if (!upCancel) toast(e.message); });
@@ -1217,14 +1234,23 @@
     pick('ed-cvf', function (f, url) { coverFile = f; var i = $('ed-cv'); i.src = url; i.classList.remove('hidden'); });
     $('ed-x').onclick = function () { profilePage(); };
     $('ed').onsubmit = function (e) {
-      e.preventDefault(); $('ed-err').textContent = '';
+      e.preventDefault(); var err = $('ed-err'), go = $('ed-go'); err.textContent = '';
       var body = { display_name: $('ed-n').value, username: $('ed-u').value, bio: $('ed-b').value, city: $('ed-c').value, link: $('ed-l').value };
-      var old = pendGet(); pendSet({ uid: me.id, rev: Date.now(), data: Object.assign({}, old && old.uid === me.id ? old.data : {}, body) });
-      pendApply(); paintEq(); toast('Profil enregistré'); profilePage();
-      // photos need the network: upload in the background, silently keep the text edits either way
-      var up = function (slot, file, k) { return file ? putFile(slot, file).then(function (key) { var d = {}; d[k] = key; return api('PATCH', '/api/me', d); }) : Promise.resolve(); };
-      up('avatar', avatarFile, 'avatar_key').then(function () { return up('cover', coverFile, 'cover_key'); }).then(function () { return (avatarFile || coverFile) ? refreshMe() : null; }).catch(function () { /* offline: photo not sent */ });
-      pendSync();
+      var label = go.textContent, busy = function (t) { go.disabled = !!t; go.textContent = t || label; };
+      // photos first: nothing is reported as saved until every selected photo reached storage
+      var up = function (slot, file, k, name) {
+        if (!file) return Promise.resolve();
+        return shrinkImage(file).then(function (f2) { return putFile(slot, f2, function (r) { busy(name + ' ' + Math.round(r * 100) + ' %'); }); })
+          .then(function (key) { var d = {}; d[k] = key; return api('PATCH', '/api/me', d); });
+      };
+      busy('Envoi\u2026');
+      up('avatar', avatarFile, 'avatar_key', 'Photo').then(function () { return up('cover', coverFile, 'cover_key', 'Couverture'); })
+        .then(function () { return (avatarFile || coverFile) ? refreshMe() : null; })
+        .then(function () {
+          var old = pendGet(); pendSet({ uid: me.id, rev: Date.now(), data: Object.assign({}, old && old.uid === me.id ? old.data : {}, body) });
+          pendApply(); paintEq(); toast('Profil enregistré'); profilePage(); pendSync();
+        })
+        .catch(function (ex) { busy(''); err.textContent = (ex && ex.message) || 'Échec de l\u2019envoi'; });
     };
     if (focusId === 'bio') { $('ed-b').focus(); } else if (focusId === 'avatar') { try { $('ed-avf').click(); } catch (x) { /* user taps */ } }
   }
