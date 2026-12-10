@@ -1297,7 +1297,7 @@ export default function Messenger({
   initialRoomId = null,
   onActiveRoomChange,
 }: MessengerProps) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   // A citizen identity is a hard state boundary. Remounting the complete AMIS
   // surface on login/logout/account switch guarantees that no room, message,
   // unread count, draft, upload, or panel from the previous citizen survives
@@ -2648,6 +2648,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   const totalUnread = rooms.reduce((n, r) => n + (r.muted ? 0 : r.unreadCount), 0);
 
+  if (!user && authLoading) return null;
   if (!user) return (
     <div style={{ textAlign: "center", padding: isWidget ? 30 : 60, color: "#444" }} dir={dir}>
       <MessageSquare size={36} style={{ opacity: 0.2, display: "block", margin: "0 auto 12px" }} />
