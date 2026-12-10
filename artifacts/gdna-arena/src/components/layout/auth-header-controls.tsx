@@ -11,12 +11,14 @@ import { useAuthModal } from "@/components/auth/AuthModal";
 
 /** Right end of the header (left in Arabic): Log in + Sign up, or avatar + name once signed in. */
 export function AuthHeaderControls() {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const { lang } = useLang();
   const copy = authCopy(lang);
   const modal = useAuthModal();
   const [, setLocation] = useLocation();
 
+  // Silent session check still running: reserve the space, show no guest buttons.
+  if (!user && loading) return <div className="h-8 w-32" aria-hidden="true" />;
   if (!user) {
     return (
       <div className="flex items-center gap-2" data-testid="auth-buttons">
