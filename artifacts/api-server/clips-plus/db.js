@@ -76,6 +76,7 @@ CREATE INDEX IF NOT EXISTS messages_from_idx ON clips_plus.messages (from_id, cr
 ALTER TABLE clips_plus.clips ADD COLUMN IF NOT EXISTS v720_key text;
 ALTER TABLE clips_plus.clips ADD COLUMN IF NOT EXISTS v360_key text;
 ALTER TABLE clips_plus.users ADD COLUMN IF NOT EXISTS guest_token text UNIQUE;
+ALTER TABLE clips_plus.users ADD COLUMN IF NOT EXISTS gdna_user_id integer UNIQUE;
 ALTER TABLE clips_plus.users ADD COLUMN IF NOT EXISTS email text;
 ALTER TABLE clips_plus.users ADD COLUMN IF NOT EXISTS password_hash text;
 ALTER TABLE clips_plus.users ADD COLUMN IF NOT EXISTS notifications boolean NOT NULL DEFAULT true;
@@ -308,6 +309,26 @@ export async function login(email, password) {
   const u = rows[0];
   if (!u || !checkPw(password, u.password_hash)) { crypto.scryptSync(password, 'x', 64); return null; }
   delete u.password_hash; return u;
+}
+// One session for the whole house: a citizen signed in on the main site (express-session, `connect.sid`) gets a clips_plus profile linked by gdna_user_id, created on first use.
+export async function userByGdna(gdnaId, username, display) {
+  if (!pool || !Number.isInteger(gdnaId)) return null;
+  const cols = USER_COLS;
+  const found = await pool.query(`SELECT ${cols} FROM clips_plus.users WHERE gdna_user_id = $1`, [gdnaId]);
+  if (found.rows[0]) return found.rows[0];
+  const base = String(username || 'user').toLowerCase().replace(/[^a-z0-9_.]/g, '_').slice(0, 24) || 'user';
+  for (let i = 0; i < 5; i++) {
+    const handle = i === 0 ? base : base.slice(0, 18) + '_' + crypto.randomBytes(3).toString('hex');
+    try {
+      const { rows } = await pool.query(`INSERT INTO clips_plus.users (handle, display_name, gdna_user_id) VALUES ($1,$2,$3) RETURNING ${cols}`, [handle, display || username || handle, gdnaId]);
+      return rows[0];
+    } catch (e) {
+      if (e.code !== '23505') throw e;
+      const again = await pool.query(`SELECT ${cols} FROM clips_plus.users WHERE gdna_user_id = $1`, [gdnaId]);
+      if (again.rows[0]) return again.rows[0];
+    }
+  }
+  return null;
 }
 export async function createSession(userId) {
   const token = crypto.randomBytes(32).toString('hex');

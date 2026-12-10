@@ -98,12 +98,8 @@
     var x = modal.querySelector('[data-x]'); if (x) x.onclick = closeOverlay;
   }
   back.onclick = closeOverlay;
-  function needLogin(msg) {
-    var next = encodeURIComponent(location.pathname + location.search);
-    openModal(head('Connexion requise') + '<p class="mb-4 text-sm text-neutral-300">' + esc(msg || 'Connectez-vous pour continuer. Votre activité est enregistrée sur votre compte.') + '</p><div class="flex gap-2"><button id="nl-in" class="' + btn + ' flex-1">Se connecter</button><button id="nl-up" class="' + btn2 + ' flex-1">Créer un compte</button></div>');
-    $('nl-in').onclick = function () { nav('/login?next=' + next); };
-    $('nl-up').onclick = function () { nav('/signup?next=' + next); };
-  }
+  // Not signed in: the only login is the front door of the site (shared session), never a prompt in the middle of browsing.
+  function needLogin() { location.href = SITE.replace(/\/?$/, '/'); }
   var guard = function (fn) { return function () { if (!me) return needLogin(); return fn.apply(this, arguments); }; };
 
   /* ================= session ================= */
@@ -334,10 +330,10 @@
   // never block focus or touch on inputs: the browser opens the keyboard itself. After it opens, bring the field to the middle and keep the bar visible.
   document.addEventListener('focusin', function (e) {
     var t = e.target; if (!/INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
-    var again = function () { if (document.activeElement !== t) return; try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { /* ignore */ } $('phone').scrollTop = 0; fit(); };
+    var again = function () { if (document.activeElement !== t) return; try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { /* ignore */ } if (!t.closest('#page')) $('phone').scrollTop = 0; fit(); };
     setTimeout(again, 120); setTimeout(again, 450);
   });
-  if (vv) vv.addEventListener('resize', function () { var t = document.activeElement; if (t && /INPUT|TEXTAREA/.test(t.tagName)) { try { t.scrollIntoView({ block: 'center' }); } catch (x) { /* ignore */ } $('phone').scrollTop = 0; } });
+  if (vv) vv.addEventListener('resize', function () { var t = document.activeElement; if (t && /INPUT|TEXTAREA/.test(t.tagName)) { try { t.scrollIntoView({ block: 'center' }); } catch (x) { /* ignore */ } if (!t.closest('#page')) $('phone').scrollTop = 0; } });
 
   /* gestures: feed = swipe up/down for next/previous; fullscreen viewer = swipe down closes */
   var y0 = null, x0 = 0, ph = $('phone');
@@ -1012,7 +1008,7 @@
   function bindClips(root, list) { root.querySelectorAll('[data-id]').forEach(function (b) { b.onclick = function () { openViewer(list, b.dataset.id); }; }); }
   function setPage(html) { page.innerHTML = html; page.scrollTop = 0; icons(); }
   function openViewer(list, id) { vlist = list.slice(); nav('/c/' + encodeURIComponent(id)); }
-  function authCta(t) { setPage(pageHead(t) + '<div class="rounded-2xl bg-neutral-900 p-5 text-center"><p class="mb-4 text-sm text-neutral-300">Connectez-vous pour accéder à cette page.</p><div class="flex gap-2"><button id="cta-in" class="' + btn + ' flex-1">Se connecter</button><button id="cta-up" class="' + btn2 + ' flex-1">Créer un compte</button></div></div>'); var n = encodeURIComponent(PATHN()); $('cta-in').onclick = function () { nav('/login?next=' + n); }; $('cta-up').onclick = function () { nav('/signup?next=' + n); }; }
+  function authCta() { needLogin(); }
 
   /* ---- search: one bar, title + caption + tags + creator, accent-insensitive, live ---- */
   var sT, sSeq = 0, qEl = $('q');
@@ -1285,6 +1281,7 @@
   var ready = false;
   function setChrome(p) {
     var feedRoute = p === '/';
+    ph.classList.toggle('auth', /^\/(login|signup)(\/|$)/.test(p)); // sign-in/up screens take the whole screen: no header or tab bar to collide with the keyboard
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.dataset.tab === tabOf(p)); });
     $('hdr').classList.toggle('bare', feedRoute || viewer);
     $('l-rail').hidden = !(feedRoute || viewer);
