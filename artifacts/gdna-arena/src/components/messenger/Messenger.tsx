@@ -1255,7 +1255,6 @@ function SecureAttachmentContent({ url, metadata, mine }: {
   metadata: SecureAttachmentMetadata;
   mine: boolean;
 }) {
-  const { loading: authLoading } = useAuth();
   const { lang } = useLang();
   const st = { ...(SOCIAL_T[lang] ?? SOCIAL_T.en), ...getMessengerCopy(lang) };
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
@@ -1438,6 +1437,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   initialRoomId: number | null;
   onActiveRoomChange?: (roomId: number | null) => void;
 }) {
+  const { loading: authLoading } = useAuth();
   const { lang } = useLang();
   const st = { ...(SOCIAL_T[lang] ?? SOCIAL_T.en), ...getMessengerCopy(lang) };
   const dir = lang === "ar" ? "rtl" : "ltr";
