@@ -3344,6 +3344,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                     </div>
                   )}
                 </div>
+                {p.status === "error" && p.error && (
+                  <div dir="ltr" style={{ width: 96, marginTop: 4, fontSize: 10, lineHeight: 1.3, color: "#ff6b6b", wordBreak: "break-all" }}>{p.error}</div>
+                )}
                 {/* Remove/cancel — always available; aborts XHR if in-flight */}
                 <button
                   onClick={() => removePending(p.id)}
