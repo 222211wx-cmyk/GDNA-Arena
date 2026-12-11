@@ -56,9 +56,11 @@ export async function fetchAgoraToken(channel: string, deviceId: string): Promis
       }
       return { appId: body.appId, token: body.token, uid: body.uid };
     }
-    lastError = new Error(typeof body.error === "string" && body.error
+    // Keep HTTP status + server code in the message so the call UI can show the real cause.
+    const serverCode = typeof (body as { code?: unknown }).code === "string" ? ` ${(body as { code: string }).code}` : "";
+    lastError = new Error(`${typeof body.error === "string" && body.error
       ? body.error
-      : `Agora token request failed: HTTP ${response.status}`);
+      : "Agora token request failed"} (agora-token HTTP ${response.status}${serverCode})`);
     if (response.status !== 503 || attempt === 2) break;
     // The service advertises a two-second startup window. Retrying at 250/500ms
     // exhausted all attempts before that window had even elapsed.
