@@ -4,7 +4,6 @@ import { getAgoraConfigStatus, readAgoraServerConfig } from "../lib/agora-config
 import { getAuthoritativeCall } from "../lib/call-signal-store";
 import { canIssueGroupAgoraToken, getGroupCall } from "../lib/group-call-store";
 import { currentGroupCallMember } from "../lib/group-call-eligibility";
-import { callSessionBinding } from "../lib/firebase-call-push";
 
 const TOKEN_TTL_SEC = 60 * 60;
 
@@ -19,10 +18,10 @@ export function issueAgoraCredentials(channel: string, userId: number) {
 export { getAgoraConfigStatus };
 
 /** Resolves the durable invitation before a token is minted; never logs token material. */
-export async function authorizeAgoraJoin(channel: string, userId: number, sessionId: string, deviceId: string): Promise<boolean> {
+export async function authorizeAgoraJoin(channel: string, userId: number): Promise<boolean> {
   const direct = await getAuthoritativeCall(channel);
-  if (canIssueAgoraCallToken(direct, userId, callSessionBinding(sessionId), deviceId)) return true;
+  if (canIssueAgoraCallToken(direct, userId)) return true;
   const group = await getGroupCall(channel);
   return !!group && await currentGroupCallMember(group.roomId, userId) &&
-    canIssueGroupAgoraToken(group, userId, sessionId, deviceId);
+    canIssueGroupAgoraToken(group, userId);
 }

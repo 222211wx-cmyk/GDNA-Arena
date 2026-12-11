@@ -474,7 +474,7 @@ export function attachSignalingServer(httpServer: Server, sessionMiddleware: Req
           let recipientIds: number[] | null = null;
           if (direct && canControlDirectCallRecording(direct, self.userId, self.sessionId, self.deviceId)) {
             recipientIds = [direct.caller.id, direct.callee.id];
-          } else if (group && canIssueGroupAgoraToken(group, self.userId, self.sessionId, self.deviceId)) {
+          } else if (group && canIssueGroupAgoraToken(group, self.userId)) {
             recipientIds = group.participants.filter(participant => participant.status === "accepted").map(participant => participant.userId);
           }
           if (!recipientIds) return;
