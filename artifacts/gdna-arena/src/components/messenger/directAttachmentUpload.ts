@@ -71,21 +71,30 @@ export async function directAttachmentUpload(
     };
     try {
       xhr.open("PUT", uploadUrl);
-      xhr.timeout = 120_000;
+      // No fixed total timeout (a 7 MB video at 40 KB/s needs ~3 min): fail only when
+      // no bytes move for STALL_MS, or after an absolute cap.
+      const STALL_MS = 45_000, TOTAL_MS = 20 * 60_000;
+      let stall: ReturnType<typeof setTimeout> | undefined;
+      const rearm = () => { clearTimeout(stall); stall = setTimeout(() => { xhr.abort(); finish(new AttachmentUploadError("put", "timeout")); }, STALL_MS); };
+      const stop = () => clearTimeout(stall);
+      xhr.timeout = TOTAL_MS;
+      rearm();
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
       xhr.setRequestHeader("If-None-Match", "*");
-      xhr.upload.onprogress = event => { if (event.lengthComputable) progress(Math.floor(event.loaded / event.total * 100)); };
+      xhr.upload.onprogress = event => { rearm(); if (event.lengthComputable) progress(Math.floor(event.loaded / event.total * 100)); };
       xhr.onload = () => {
+        stop();
         if (xhr.status >= 200 && xhr.status < 300) { finish(); return; }
         // R2 answers with XML <Code>…</Code>; keep only a known word, drop the rest.
         const found = STORAGE_CODES.find(code => (xhr.responseText || "").includes(`<Code>${code}</Code>`));
         finish(new AttachmentUploadError("put", "http", xhr.status, found ?? ""));
       };
       xhr.onerror = () => {
+        stop();
         void probeCors(uploadUrl).then(code => finish(new AttachmentUploadError("put", "network", 0, code)));
       };
-      xhr.ontimeout = () => finish(new AttachmentUploadError("put", "timeout"));
-      xhr.onabort = () => finish(new DOMException("Cancelled", "AbortError"));
+      xhr.ontimeout = () => { stop(); xhr.abort(); finish(new AttachmentUploadError("put", "timeout")); };
+      xhr.onabort = () => { stop(); finish(new DOMException("Cancelled", "AbortError")); };
       if (signal.aborted) { finish(new DOMException("Cancelled", "AbortError")); return; }
       signal.addEventListener("abort", abort, { once: true });
       xhr.send(blob);

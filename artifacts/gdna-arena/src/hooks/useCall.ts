@@ -150,7 +150,8 @@ const TECHNICAL_CALL_ERROR = /TURN|Agora|WebRTC|E2E|🔐|HTTP|\b[45]\d\d\b|مف�
 function friendlyCallError(msg: string): string {
   if (!TECHNICAL_CALL_ERROR.test(msg)) return msg;
   console.warn("[call] technical error hidden from citizen:", msg);
-  return CALL_UNAVAILABLE_MESSAGE;
+  // Keep a short technical code visible so a phone user can report the real cause.
+  return `${CALL_UNAVAILABLE_MESSAGE} [${msg.replace(/\s+/g, " ").slice(0, 90)}]`;
 }
 
 function mediaFailureMessage(err: unknown, device: "microphone" | "camera" = "microphone"): string {
