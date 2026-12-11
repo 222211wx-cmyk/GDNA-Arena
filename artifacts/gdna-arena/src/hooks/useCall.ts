@@ -2448,7 +2448,9 @@ export function useCall(user: { id: number; username: string } | null) {
       setCallStatus("calling");
 
       let recipients: E2ERecipientKey[] | null = null;
-      for (let attempt = 0; attempt < 3 && !recipients; attempt++) {
+      // The callee's own app registers its key in the background; wait for it (~15s).
+      const KEY_ATTEMPTS = 10;
+      for (let attempt = 0; attempt < KEY_ATTEMPTS && !recipients; attempt++) {
         const keyResponse = await fetch(
           apiPath(`/api/messages/e2e/users/${encodeURIComponent(targetUsername)}/key`),
           { credentials: "include" },
@@ -2458,11 +2460,11 @@ export function useCall(user: { id: number; username: string } | null) {
           recipients = keyData.keys?.length ? keyData.keys : null;
           break;
         }
-        if (keyResponse.status !== 409 || attempt === 2) {
+        if (keyResponse.status !== 409 || attempt === KEY_ATTEMPTS - 1) {
           const body = await keyResponse.json().catch(() => ({} as { error?: string }));
           throw new Error(body.error ?? "Secure call key unavailable");
         }
-        await new Promise(resolve => setTimeout(resolve, 350));
+        await new Promise(resolve => setTimeout(resolve, 1_500));
       }
       if (!recipients) throw new Error("Secure call key unavailable");
       // E2EE recipient keys are the existing authenticated target data. Keep

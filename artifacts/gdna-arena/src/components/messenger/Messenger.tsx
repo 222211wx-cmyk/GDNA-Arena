@@ -2105,13 +2105,25 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       // refetch the authoritative device set and re-wrap once.
       for (let attempt = 0; attempt < 2; attempt++) {
         let keyData: { keys?: E2ERecipientKey[]; missingUserIds?: number[] } = {};
-        if (deviceReady) {
-          const keysResponse = await fetch(api(`/api/messages/rooms/${roomId}/e2e-keys`), {
-            credentials: "include",
-          });
-          if (keysResponse.ok) keyData = await keysResponse.json();
+        let peerNotReady = true;
+        // Attachments need every member's key. A member whose key is not registered
+        // yet gets it created by their own app in the background, so wait for it
+        // (up to ~30s) instead of failing the upload.
+        for (let wait = 0; wait < (secureAttachment ? 15 : 1); wait++) {
+          if (wait) await new Promise(resolve => setTimeout(resolve, 2_000));
+          if (!mountedRef.current || !shouldSend()) return false;
+          if (!deviceReady) {
+            try { await ensureE2eRegistered(); deviceReady = true; } catch { /* keeper retries */ }
+          }
+          if (deviceReady) {
+            const keysResponse = await fetch(api(`/api/messages/rooms/${roomId}/e2e-keys`), {
+              credentials: "include",
+            });
+            if (keysResponse.ok) keyData = await keysResponse.json();
+          }
+          peerNotReady = !deviceReady || Boolean(keyData.missingUserIds?.length) || !keyData.keys?.length;
+          if (!peerNotReady) break;
         }
-        const peerNotReady = !deviceReady || Boolean(keyData.missingUserIds?.length) || !keyData.keys?.length;
         // The other citizen has not opened the app since secure messaging
         // became automatic: send normally, no blocking error. Their key is
         // created in the background the next time they sign in.

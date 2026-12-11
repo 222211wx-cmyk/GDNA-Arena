@@ -507,6 +507,27 @@ router.put("/messages/e2e/key", async (req, res): Promise<void> => {
   res.json({ deviceId, publicKey, fingerprint });
 });
 
+// Client-side registration failures are logged (fixed fields only, never key
+// material) so they are visible in Railway logs instead of being swallowed.
+const e2eReportHistory = new Map<number, number[]>();
+router.post("/messages/e2e/registration-report", (req, res): void => {
+  const userId = req.session?.userId;
+  if (!userId) { res.status(401).json({ error: "Login required" }); return; }
+  const now = Date.now();
+  const recent = (e2eReportHistory.get(userId) ?? []).filter(t => now - t < 10 * 60_000);
+  if (recent.length >= 10) { res.status(204).end(); return; }
+  recent.push(now); e2eReportHistory.set(userId, recent);
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  logger.warn({
+    userId,
+    attempt: typeof b.attempt === "number" ? b.attempt : undefined,
+    status: typeof b.status === "number" ? b.status : undefined,
+    name: typeof b.name === "string" ? b.name.slice(0, 60) : undefined,
+    message: typeof b.message === "string" ? b.message.slice(0, 120) : undefined,
+  }, "E2EE device registration failed on client");
+  res.status(204).end();
+});
+
 router.get("/messages/e2e/devices", async (req, res): Promise<void> => {
   const userId = req.session?.userId;
   if (!userId) { res.status(401).json({ error: "Login required" }); return; }
