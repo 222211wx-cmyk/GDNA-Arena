@@ -495,6 +495,8 @@ router.put("/messages/e2e/key", async (req, res): Promise<void> => {
       [userId, deviceId, JSON.stringify(publicKey), fingerprint],
     );
     await client.query("COMMIT");
+    const who = await pool.query<{ username: string }>(`SELECT username FROM users WHERE id=$1`, [userId]).catch(() => null);
+    logger.info({ userId, username: who?.rows[0]?.username, deviceId }, "E2E key registered");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     if (error instanceof SessionRevokedError) {
