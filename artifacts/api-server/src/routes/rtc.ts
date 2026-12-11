@@ -46,16 +46,9 @@ router.get(["/rtc/agora-token", "/agora/token"], async (req, res): Promise<void>
 
   res.setHeader("Cache-Control", "no-store");
 
-  const deviceId = typeof req.query.deviceId === "string" ? req.query.deviceId : "";
-  if (!deviceId || deviceId.length > 128) {
-    res.status(400).json({ error: "Valid signaling deviceId required" });
-    return;
-  }
-
-  // Binding tokens to the winning session/device prevents another logged-in
-  // device from joining a call before Answer or after it answered elsewhere.
+  // Tokens follow the account (userId), not the phone: no device binding.
   try {
-    if (!await authorizeAgoraJoin(channel, req.session.userId, req.sessionID, deviceId)) {
+    if (!await authorizeAgoraJoin(channel, req.session.userId)) {
       res.status(403).json({ error: "This session/device is not authorized to join the call" });
       return;
     }
