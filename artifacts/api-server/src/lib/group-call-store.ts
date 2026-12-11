@@ -133,11 +133,10 @@ export async function rejectOrLeaveGroupCall(callId: string, userId: number, ses
   return result;
 }
 
-export function canIssueGroupAgoraToken(call: GroupCallRecord | null, userId: number, sessionId: string, deviceId: string): boolean {
+export function canIssueGroupAgoraToken(call: GroupCallRecord | null, userId: number): boolean {
   if (!call || call.status !== "active") return false;
   const participant = call.participants.find(item => item.userId === userId);
-  return !!participant && participant.status === "accepted" &&
-    participant.deviceId === deviceId && participant.sessionTag === callSessionBinding(sessionId);
+  return !!participant && participant.status === "accepted";
 }
 
 export function isStoredGroupCallParticipant(call: GroupCallRecord | null, userId: number): boolean {
