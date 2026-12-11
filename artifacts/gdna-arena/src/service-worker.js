@@ -145,9 +145,28 @@ self.addEventListener("push", event => {
     data.notification && typeof data.notification === "object" ? data.notification : {},
     data.data && typeof data.data === "object" ? data.data : {},
   );
+  const kind = gdnaKind(data);
+  if (kind === "NEW_MESSAGE") {
+    const rawRoom = gdnaText(String(data.roomId || data.room_id || ""));
+    const roomId = /^[1-9]\d{0,15}$/.test(rawRoom) ? rawRoom : "";
+    const messageUrl = new URL("messages", self.registration.scope);
+    if (roomId) messageUrl.searchParams.set("roomId", roomId);
+    const fromName = gdnaText(data.fromName);
+    event.waitUntil(self.registration.showNotification(
+      gdnaText(data.title) || (fromName ? "رسالة جديدة من " + fromName : "رسالة جديدة"),
+      {
+        body: gdnaText(data.body) || "لديك رسالة جديدة",
+        icon: new URL("icon.png", self.registration.scope).toString(),
+        tag: "gdna-new-message-" + (roomId || "inbox"),
+        renotify: true,
+        vibrate: [200, 100, 200],
+        data: { kind: "message", url: messageUrl.toString() },
+      },
+    ));
+    return;
+  }
   const callId = gdnaCallId(data);
   if (!callId) return;
-  const kind = gdnaKind(data);
   const terminal = [
     "CALL_ENDED", "ENDED_CALL", "CALL_TERMINAL", "MISSED_CALL", "CALL_MISSED",
     "DECLINED_CALL", "CALL_DECLINED", "CALL_EXPIRED",
@@ -175,7 +194,7 @@ self.addEventListener("push", event => {
     tag: "gdna-incoming-call-" + callId,
     requireInteraction: true,
     silent: false,
-    vibrate: [200, 100, 200, 100, 200],
+    vibrate: [500, 200, 500, 200, 500],
     actions: [
       { action: "answer", title: "الرد" },
       { action: "decline", title: "رفض" },
@@ -195,6 +214,14 @@ self.addEventListener("push", event => {
 
 self.addEventListener("notificationclick", event => {
   const data = event.notification && event.notification.data || {};
+  if (data.kind === "message") {
+    event.notification.close();
+    const target = new URL(gdnaText(data.url) || "messages", self.registration.scope);
+    // Same-origin only; fall back to the inbox otherwise.
+    const safe = target.origin === self.location.origin ? target.toString() : gdnaAppUrl("", "");
+    event.waitUntil(gdnaFocusOrOpen(safe));
+    return;
+  }
   if (data.kind !== "incoming") return;
   const callId = gdnaCallId(data);
   event.notification.close();
