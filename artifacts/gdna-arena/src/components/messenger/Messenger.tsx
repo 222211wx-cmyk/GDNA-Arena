@@ -2267,6 +2267,12 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   ): Promise<"sent" | "failed" | "cancelled"> {
     if (!activeRoom) return "failed";
     if (!isOnline) { blockOffline(); return "failed"; }
+    if (file.size === 0) {
+      const message = `${st.upload_failed} · file empty`;
+      setToast(message);
+      updatePending(prev => prev.map(p => p.id === pendingId ? { ...p, error: message } : p));
+      return "failed";
+    }
     const sizeError = attachmentSizeError(file);
     if (sizeError) { setToast(st[sizeError]); return "failed"; }
     const item = pendingRef.current.find(p => p.id === pendingId);
@@ -2299,7 +2305,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       r = { ok: true, status: 200, json, aborted: false };
     } catch (error) {
       if (error instanceof AttachmentUploadError) console.warn("[upload] failed:", uploadErrorLabel(error));
-      const message = st.upload_failed;
+      // Show the real stage/reason (e.g. put/cors, put/http-403) so a phone user can report it.
+      const label = error instanceof AttachmentUploadError ? uploadErrorLabel(error) : "";
+      const message = label ? `${st.upload_failed} · ${label}` : st.upload_failed;
       updatePending(prev => prev.map(p => p.id === pendingId ? { ...p, error: message } : p));
       r = { ok: false, status: error instanceof AttachmentUploadError ? error.status : 0, json: { error: message },
         aborted: controller.signal.aborted };
@@ -2337,6 +2345,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     const staged: PendingFile[] = [];
     let sizeError: ReturnType<typeof attachmentSizeError> = null;
     for (const f of files) {
+      if (f.size === 0) { setToast(`${st.upload_failed} · file empty`); continue; }
       const error = attachmentSizeError(f);
       if (error) { sizeError = error; continue; }
       const isMedia = f.type.startsWith("image/") || f.type.startsWith("video/") || f.type.startsWith("audio/");
@@ -3326,7 +3335,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   {p.status === "error" && (
                     <div role="alert" title={p.error ?? st.upload_failed} className="absolute inset-0 flex items-center justify-center overflow-auto rounded-lg bg-background/90 p-1 text-xs font-semibold text-destructive">
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                        <span>{st.upload_failed}</span>
+                        <span>{p.error ?? st.upload_failed}</span>
                         <button type="button" onClick={() => void confirmPending()} disabled={uploading}
                           style={{ background: GOLD, color: "#000", border: "none", borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}>
                           Réessayer
@@ -3344,7 +3353,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   <X size={12} />
                 </button>
                 <div style={{ fontSize: 10, color: "#888", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {p.file.name} · {(p.file.size / 1024 / 1024).toFixed(1)}MB
+                  {p.file.name} · {p.file.size >= 1024 * 1024 ? `${(p.file.size / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(p.file.size / 1024))}KB`}
                 </div>
               </div>
             ))}
