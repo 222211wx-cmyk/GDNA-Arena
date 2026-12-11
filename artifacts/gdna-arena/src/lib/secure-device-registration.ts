@@ -109,3 +109,54 @@ export function clearSecureDeviceRegistration(userId: number): void {
 export function isTerminalSecureDeviceError(error: unknown): error is SecureDeviceRegistrationError {
   return error instanceof SecureDeviceRegistrationError && error.terminal;
 }
+
+// ── Automatic, self-healing registration ─────────────────────────────────────
+// The citizen never sees or triggers this. A failed attempt is logged (console +
+// server) and retried with backoff, and again on focus / back-online / tab-visible.
+const RETRY_DELAYS_MS = [0, 2_000, 5_000, 15_000, 45_000, 120_000, 300_000];
+
+function reportRegistrationFailure(error: unknown, attempt: number): void {
+  const status = error instanceof SecureDeviceRegistrationError ? error.status : 0;
+  const name = error instanceof Error ? error.name : "unknown";
+  const message = error instanceof Error ? error.message.slice(0, 120) : "";
+  console.warn("[e2ee] auto-registration failed", { attempt, status, name, message });
+  try {
+    void fetch(apiPath("/api/messages/e2e/registration-report"), {
+      method: "POST", credentials: "include", keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attempt, status, name, message }),
+    }).catch(() => {});
+  } catch { /* reporting must never break the app */ }
+}
+
+export function startSecureDeviceKeeper(userId: number): () => void {
+  let stopped = false;
+  let running = false;
+  let lastOk = 0;
+  const run = async () => {
+    if (stopped || running || Date.now() - lastOk < 30_000) return;
+    running = true;
+    try {
+      for (let attempt = 0; attempt < RETRY_DELAYS_MS.length && !stopped; attempt++) {
+        if (RETRY_DELAYS_MS[attempt]) await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+        if (stopped) return;
+        try { await registerSecureDevice(userId); lastOk = Date.now(); return; }
+        catch (error) {
+          reportRegistrationFailure(error, attempt);
+          if (isTerminalSecureDeviceError(error)) return;
+        }
+      }
+    } finally { running = false; }
+  };
+  const onWake = () => { if (document.visibilityState !== "hidden") void run(); };
+  void run();
+  window.addEventListener("online", onWake);
+  window.addEventListener("focus", onWake);
+  document.addEventListener("visibilitychange", onWake);
+  return () => {
+    stopped = true;
+    window.removeEventListener("online", onWake);
+    window.removeEventListener("focus", onWake);
+    document.removeEventListener("visibilitychange", onWake);
+  };
+}

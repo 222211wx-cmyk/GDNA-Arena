@@ -98,11 +98,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userId = user?.id ?? null;
   useEffect(() => {
     if (userId == null) return;
+    let stop: (() => void) | null = null;
     let cancelled = false;
     void import("@/lib/secure-device-registration")
-      .then(m => (cancelled ? undefined : m.registerSecureDevice(userId)))
-      .catch(() => {});
-    return () => { cancelled = true; };
+      .then(m => { if (!cancelled) stop = m.startSecureDeviceKeeper(userId); })
+      .catch(error => console.warn("[e2ee] keeper failed to start", error));
+    return () => { cancelled = true; stop?.(); };
   }, [userId]);
 
   const validUser = (data: AuthUser): AuthUser => {
