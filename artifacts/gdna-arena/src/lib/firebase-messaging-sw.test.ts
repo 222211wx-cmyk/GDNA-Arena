@@ -186,7 +186,7 @@ describe("requested Firebase background worker", () => {
     const [, options] = worker.showNotification.mock.calls[0];
     expect(options).toMatchObject({
       requireInteraction: true,
-      vibrate: [200, 100, 200, 100, 200],
+      vibrate: [500, 200, 500, 200, 500],
       data: expect.objectContaining({ callId: "call_1", fromName: "ليلى", kind: "incoming" }),
     });
     expect(options.actions).toEqual([

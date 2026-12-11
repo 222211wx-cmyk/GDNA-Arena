@@ -239,6 +239,8 @@ function messageOptions(data) {
     body,
     icon: assetUrl(ICON_FILE),
     tag: NEW_MESSAGE_TAG + "-" + tagSuffix,
+    renotify: true,
+    vibrate: [200, 100, 200],
     data: {
       kind: "message",
       type: "NEW_MESSAGE",
@@ -295,7 +297,7 @@ function incomingOptions(data, callId, expiresAt) {
     icon: assetUrl(ICON_FILE),
     tag: tagForCall(callId),
     requireInteraction: true,
-    vibrate: [200, 100, 200, 100, 200],
+    vibrate: [500, 200, 500, 200, 500],
     // `answer` is only a navigation intent.  The authenticated app resumes
     // the invitation and decides whether it can answer it.
     actions: [
@@ -317,7 +319,7 @@ function incomingGroupOptions(data, groupCallId, roomId) {
     icon: assetUrl(ICON_FILE),
     tag: tagForGroupCall(groupCallId),
     requireInteraction: true,
-    vibrate: [200, 100, 200, 100, 200],
+    vibrate: [500, 200, 500, 200, 500],
     // These actions are explicit navigation intents only. The authenticated
     // application verifies current membership and performs Answer/Reject.
     actions: [
