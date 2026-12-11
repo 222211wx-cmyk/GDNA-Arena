@@ -112,10 +112,45 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
         ADD COLUMN IF NOT EXISTS disciplina integer NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS societas integer NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS abundantia integer NOT NULL DEFAULT 0,
-        ADD COLUMN IF NOT EXISTS auctoritas integer NOT NULL DEFAULT 0;
+        ADD COLUMN IF NOT EXISTS auctoritas integer NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS archon_code text NOT NULL DEFAULT '';
     `);
   } catch (err) {
     logger.error({ err }, "ensure archon_sessions columns failed (continuing)");
+  }
+  // Tables missing from production (lib/db/drizzle/0027 and 0021 shapes). CREATE IF NOT EXISTS only.
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS auth_recovery_phones (
+        user_id integer PRIMARY KEY NOT NULL,
+        phone_e164 text NOT NULL, firebase_project_id text NOT NULL,
+        verified_auth_time bigint NOT NULL, verified_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT auth_recovery_phones_e164 CHECK (phone_e164 ~ '^\\+[1-9][0-9]{1,14}$'),
+        CONSTRAINT auth_recovery_phones_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS auth_recovery_phones_phone_unique ON auth_recovery_phones (phone_e164);
+      CREATE TABLE IF NOT EXISTS auth_recovery_proofs (
+        event_digest text PRIMARY KEY NOT NULL, consumed_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT auth_recovery_proofs_digest CHECK (event_digest ~ '^[0-9a-f]{64}$')
+      );
+      CREATE TABLE IF NOT EXISTS auth_recovery_rate_limits (
+        scope_digest text NOT NULL, window_start timestamptz NOT NULL, attempts integer NOT NULL DEFAULT 1,
+        CONSTRAINT auth_recovery_rate_limits_scope_digest_window_start_pk PRIMARY KEY (scope_digest, window_start),
+        CONSTRAINT auth_recovery_rate_limits_attempts CHECK (attempts > 0)
+      );
+    `);
+  } catch (err) {
+    logger.error({ err }, "ensure auth_recovery tables failed (continuing)");
+  }
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS browser_push_vapid_keys (
+        id text PRIMARY KEY NOT NULL, public_key text NOT NULL,
+        encrypted_private_key text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+      );
+    `);
+  } catch (err) {
+    logger.error({ err }, "ensure browser_push_vapid_keys failed (continuing)");
   }
 }
 
