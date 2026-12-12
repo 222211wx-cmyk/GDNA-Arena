@@ -41,6 +41,8 @@ interface Props {
    *  "connecting" state after accept, before media is flowing. Optional. */
   callPhase?:     CallPhaseView;
   peer:           string | null;
+  /** True when the call runs without E2E encryption (peer has no key yet). */
+  unencrypted?:   boolean;
   localStream:    MediaStream | null;
   remoteStream:   MediaStream | null;
   incomingCall:   IncomingCallView | null;
@@ -86,7 +88,7 @@ interface Props {
 }
 
 export default function CallOverlay({
-  status, callPhase, peer, localStream, remoteStream, incomingCall, onAnswer, onReject, onEnd,
+  status, callPhase, peer, unencrypted = false, localStream, remoteStream, incomingCall, onAnswer, onReject, onEnd,
   soundBlocked = false, onEnableCallSound,
   screenSharing = false, onScreenShare, onStopScreen, callError,
   devices = [], selectedMicrophoneId = "", selectedCameraId = "", selectedSpeakerId = "",
@@ -411,6 +413,9 @@ export default function CallOverlay({
             </div>
             <div className="space-y-1">
               <p className="text-2xl font-bold text-foreground">{peer}</p>
+              {unencrypted && (
+                <p data-testid="call-unencrypted-label" className="text-xs text-muted-foreground">غير مشفر E2E</p>
+              )}
               <p
                 data-testid="call-phase-label"
                 className="animate-pulse text-sm font-medium"
