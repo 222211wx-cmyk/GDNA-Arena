@@ -40,7 +40,7 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
         user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         display_name text NOT NULL DEFAULT '', bio text NOT NULL DEFAULT '', city text,
         interests jsonb NOT NULL DEFAULT '[]', status text NOT NULL DEFAULT 'private',
-        visibility text NOT NULL DEFAULT 'everyone', field_visibility jsonb NOT NULL DEFAULT '{}',
+        visibility text NOT NULL DEFAULT 'private', field_visibility jsonb NOT NULL DEFAULT '{}',
         avatar_url text, cover_url text, map_discoverable boolean NOT NULL DEFAULT false,
         ai_consent boolean NOT NULL DEFAULT false, views integer NOT NULL DEFAULT 0
       );
@@ -52,6 +52,13 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
     `);
   } catch (err) {
     logger.error({ err }, "ensureCitizenTablesAdditive failed (continuing)");
+  }
+  // New profiles are Private by default. Changes only the default for rows created
+  // from now on; existing profiles keep the visibility their owners have.
+  try {
+    await pool.query(`ALTER TABLE citizen_profiles ALTER COLUMN visibility SET DEFAULT 'private'`);
+  } catch (err) {
+    logger.error({ err }, "set citizen_profiles.visibility default failed (continuing)");
   }
   // Messenger columns added after the first Railway schema snapshot (drizzle 0016 etc.).
   // Production skips full DDL, so without this every dm_messages read/send fails with
