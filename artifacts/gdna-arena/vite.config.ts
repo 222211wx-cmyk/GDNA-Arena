@@ -58,7 +58,7 @@ ${pushWorkerSource}`);
       const output = path.resolve(import.meta.dirname, "dist/public");
       type ManifestEntry = { file: string; imports?: string[]; dynamicImports?: string[]; css?: string[]; assets?: string[] };
       const manifest = JSON.parse(readFileSync(path.join(output, ".vite/manifest.json"), "utf8")) as Record<string, ManifestEntry>;
-      const liteFiles = new Set<string>(["index.html", "manifest.json", "favicon.svg", "lite-icon-192.png", "lite-icon-512.png"]);
+      const liteFiles = new Set<string>(["index.html", "manifest.json", "favicon.svg", "lite-icon-192.png", "lite-icon-512.png", "ga-icon-192.png", "ga-icon-512.png", "ga-icon-maskable-512.png", "ga-apple-180.png"]);
       const visited = new Set<string>();
       const visit = (key: string) => {
         if (visited.has(key)) return;

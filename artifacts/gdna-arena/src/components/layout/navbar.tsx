@@ -8,6 +8,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@workspace/gdna-ds/components/ui/dropdown-menu";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
+import { InstallHeaderButton } from "@/components/AutoInstallBanner";
 import { AuthHeaderControls } from "@/components/layout/auth-header-controls";
 import { installText, requestSectionInstall, type InstallSection } from "@/lib/section-install";
 import { SEARCH_ROUTE, SETTINGS_ROUTE, UI_TEXT } from "@/config/platform-directory";
@@ -44,7 +45,7 @@ export function Navbar() {
             </Link>
           </div>
           <div className="justify-self-center" data-testid="header-language"><LanguageSwitcher /></div>
-          <div className="justify-self-end"><AuthHeaderControls /></div>
+          <div className="flex items-center gap-2 justify-self-end"><InstallHeaderButton /><AuthHeaderControls /></div>
         </div>
         <form role="search" aria-label={UI_TEXT.search[lang]} className="relative w-full"
           onSubmit={event => {
