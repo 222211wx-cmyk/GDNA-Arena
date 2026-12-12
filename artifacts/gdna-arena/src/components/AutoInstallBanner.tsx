@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { getInstallLang } from "@/lib/section-install";
 
 interface InstallPromptEvent extends Event {
@@ -24,21 +24,22 @@ if (typeof window !== "undefined") {
 }
 
 const TEXT = {
-  ar: { install: "📲 ثبّت GDNA-Arena", ios: "📲 ثبّت: اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية»", notify: "🔔 فعّل تنبيهات المكالمات", close: "إغلاق", open: "مفتوح في التطبيق" },
-  en: { install: "📲 Install GDNA-Arena", ios: "📲 Install: tap Share, then “Add to Home Screen”", notify: "🔔 Turn on call alerts", close: "Close", open: "Open in app" },
-  fr: { install: "📲 Installer GDNA-Arena", ios: "📲 Installer : touchez Partager puis « Sur l’écran d’accueil »", notify: "🔔 Activer les alertes d’appel", close: "Fermer", open: "Ouvert dans l’app" },
+  ar: { install: "تثبيت GDNA-Arena", ios: "في Safari: اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية»", other: "افتح قائمة المتصفح ثم اختر «تثبيت التطبيق»", notify: "🔔 فعّل تنبيهات المكالمات", open: "مفتوح في التطبيق", close: "إغلاق" },
+  en: { install: "Install GDNA-Arena", ios: "In Safari tap Share, then “Add to Home Screen”", other: "Open the browser menu and choose “Install app”", notify: "🔔 Turn on call alerts", open: "Open in app", close: "Close" },
+  fr: { install: "Installer GDNA-Arena", ios: "Dans Safari : Partager puis « Sur l’écran d’accueil »", other: "Ouvrez le menu du navigateur puis « Installer l’application »", notify: "🔔 Activer les alertes d’appel", open: "Ouvert dans l’app", close: "Fermer" },
 } as const;
 
 function isStandalone(): boolean {
   return window.matchMedia?.("(display-mode: standalone)").matches === true ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
-const DISMISS_KEY = "gdna_install_banner_dismissed";
 
 /**
- * Automatic install + call-alert onboarding. Not installed: one big install button.
- * Installed: no install button; a single tap enables call notifications when the
- * phone permission has not been decided yet. Nothing else is asked of the user.
+ * Small fixed "GA" install button (bottom corner, always visible until installed).
+ * Tap: the browser's install dialog opens right away; if the browser offers none
+ * (iOS, in-app browsers) a one-line hint appears instead. Installed: the button is
+ * gone, and a single "call alerts" button shows only while the phone permission is
+ * still undecided. Nothing else is asked of the user.
  */
 export function AutoInstallBanner({ signedIn, enableCallNotifications }: {
   signedIn: boolean;
@@ -47,9 +48,7 @@ export function AutoInstallBanner({ signedIn, enableCallNotifications }: {
   const lang = getInstallLang();
   const t = TEXT[lang === "ar" || lang === "fr" ? lang : "en"];
   const [, force] = useState(0);
-  const [dismissed, setDismissed] = useState(() => {
-    try { return sessionStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; }
-  });
+  const [hint, setHint] = useState<string | null>(null);
   useEffect(() => {
     const fn = () => force(n => n + 1);
     listeners.add(fn);
@@ -57,15 +56,20 @@ export function AutoInstallBanner({ signedIn, enableCallNotifications }: {
     media?.addEventListener?.("change", fn);
     return () => { listeners.delete(fn); media?.removeEventListener?.("change", fn); };
   }, []);
+  useEffect(() => {
+    if (!hint) return;
+    const timer = setTimeout(() => setHint(null), 6000);
+    return () => clearTimeout(timer);
+  }, [hint]);
 
   const section = window.__gdnaSectionInstall?.current() ?? "default";
   const standalone = isStandalone();
-  const ios = /iPad|iPhone|iPod/i.test(navigator.userAgent) && !standalone;
+  const ios = /iPad|iPhone|iPod/i.test(navigator.userAgent);
   const permission = typeof Notification === "undefined" ? "unsupported" : Notification.permission;
 
   const install = useCallback(async () => {
     const event = deferred;
-    if (!event) return;
+    if (!event) { setHint(ios ? t.ios : t.other); return; }
     deferred = null;
     notify();
     try {
@@ -73,52 +77,45 @@ export function AutoInstallBanner({ signedIn, enableCallNotifications }: {
       const choice = await event.userChoice;
       // Push is enabled as part of installing: one permission prompt, no setup.
       if (choice.outcome === "accepted" && signedIn) void enableCallNotifications?.();
-    } catch { /* user can retry from the browser menu */ }
-  }, [signedIn, enableCallNotifications]);
+    } catch { setHint(t.other); }
+  }, [signedIn, enableCallNotifications, ios, t]);
 
-  const dismiss = () => {
-    setDismissed(true);
-    try { sessionStorage.setItem(DISMISS_KEY, "1"); } catch { /* ignore */ }
+  const side: CSSProperties = lang === "ar" ? { left: 14 } : { right: 14 };
+  const base: CSSProperties = {
+    position: "fixed", bottom: "calc(86px + env(safe-area-inset-bottom))", zIndex: 60, ...side,
+    display: "flex", flexDirection: "column", alignItems: lang === "ar" ? "flex-start" : "flex-end", gap: 8, pointerEvents: "none",
   };
 
-  let action: { label: string; onClick?: () => void } | null = null;
   if (standalone) {
-    if (signedIn && permission === "default") {
-      action = { label: t.notify, onClick: () => void enableCallNotifications?.() };
-    }
-  } else if (section === "default" && deferred) {
-    action = { label: t.install, onClick: () => void install() };
-  } else if (section === "default" && ios) {
-    action = { label: t.ios };
+    if (!signedIn || permission !== "default") return null;
+    return (
+      <div style={base}>
+        <button type="button" data-testid="enable-call-alerts-button" onClick={() => void enableCallNotifications?.()}
+          style={{ pointerEvents: "auto", minHeight: 44, padding: "0 16px", borderRadius: 14, border: 0, background: "#C9A84C", color: "#000", fontWeight: 800, boxShadow: "0 6px 20px rgba(0,0,0,.5)" }}>
+          {t.notify}
+        </button>
+      </div>
+    );
   }
-  if (!action || dismissed) return null;
+  // Sections (clips / messages) own their install flow.
+  if (section !== "default") return null;
 
   return (
-    <div
-      data-testid="auto-install-banner"
-      dir={lang === "ar" ? "rtl" : "ltr"}
-      style={{
-        position: "fixed", left: 12, right: 12, bottom: "calc(12px + env(safe-area-inset-bottom))", zIndex: 60,
-        display: "flex", gap: 8, alignItems: "center", justifyContent: "center", pointerEvents: "none",
-      }}
-    >
+    <div data-testid="auto-install-banner" dir={lang === "ar" ? "rtl" : "ltr"} style={base}>
+      {hint && (
+        <div role="status" style={{ pointerEvents: "auto", maxWidth: 260, padding: "10px 12px", borderRadius: 12, background: "rgba(10,10,10,.95)", border: "1px solid #C9A84C", color: "#fff", fontSize: 13, lineHeight: 1.4 }}>
+          {hint}
+        </div>
+      )}
       <button
-        type="button"
-        data-testid={standalone ? "enable-call-alerts-button" : "install-app-button"}
-        onClick={action.onClick}
-        disabled={!action.onClick}
+        type="button" data-testid="install-app-button" aria-label={t.install} title={t.install} onClick={() => void install()}
         style={{
-          pointerEvents: "auto", flex: "0 1 420px", minHeight: 56, padding: "0 20px", borderRadius: 16, border: 0,
-          background: "#C9A84C", color: "#000", fontWeight: 800, fontSize: 17, cursor: action.onClick ? "pointer" : "default",
-          boxShadow: "0 8px 28px rgba(0,0,0,.55)",
+          pointerEvents: "auto", width: 52, height: 52, minHeight: 0, padding: 0, borderRadius: 16, border: "1px solid rgba(255,255,255,.25)",
+          background: "linear-gradient(135deg,#FF7A00,#FFD23F)", color: "#fff", fontWeight: 900, fontSize: 21, letterSpacing: 0.5,
+          fontFamily: "Inter, Arial, sans-serif", textShadow: "0 1px 2px rgba(0,0,0,.45)", cursor: "pointer",
+          boxShadow: "0 6px 20px rgba(0,0,0,.55)",
         }}
-      >
-        {action.label}
-      </button>
-      <button
-        type="button" aria-label={t.close} onClick={dismiss}
-        style={{ pointerEvents: "auto", width: 40, height: 40, minHeight: 0, borderRadius: 999, border: 0, background: "rgba(0,0,0,.7)", color: "#fff", fontSize: 18, cursor: "pointer" }}
-      >×</button>
+      >GA</button>
     </div>
   );
 }
