@@ -73,7 +73,8 @@ router.post("/messages/rooms/:id/report", reportLimit, async (req, res): Promise
   if (!await getMembership(roomId, userId)) { res.status(403).json({ error: "Access denied" }); return; }
   // No decrypted message/attachment is collected. Reporter consciously submits only a reason.
   const result = await pool.query(
-    `INSERT INTO dm_safety_reports(room_id,reporter_id,reason) VALUES($1,$2,$3)
+    `INSERT INTO dm_safety_reports(room_id,reporter_id,reason,participant_ids)
+     VALUES($1,$2,$3,(SELECT array_agg(user_id) FROM dm_room_members WHERE room_id=$1))
      ON CONFLICT(room_id,reporter_id) DO UPDATE SET reason=EXCLUDED.reason RETURNING id`,
     [roomId, userId, reason.trim()]);
   res.status(201).json({ reportId: result.rows[0].id });
@@ -84,7 +85,12 @@ router.get("/messages/safety-reports", async (req, res): Promise<void> => {
   if (!userId) { res.status(401).json({ error: "Login required" }); return; }
   const [user] = await db.select({ admin: usersTable.isAdmin }).from(usersTable).where(eq(usersTable.id, userId));
   if (!user?.admin) { res.status(403).json({ error: "Admin required" }); return; }
-  const result = await pool.query("SELECT * FROM dm_safety_reports ORDER BY created_at DESC LIMIT 100");
+  const result = await pool.query(
+    `SELECT id, room_id, reporter_id, reason, created_at, participant_ids, false AS room_deleted FROM dm_safety_reports
+     UNION ALL
+     SELECT report_id AS id, room_id, reporter_id, reason, reported_at AS created_at, participant_ids, true AS room_deleted
+     FROM dm_safety_reports_archive
+     ORDER BY created_at DESC LIMIT 100`);
   res.json({ reports: result.rows });
 });
 const CHAT_MODERATION_BUDGET_MS = 300;
@@ -778,7 +784,8 @@ router.get("/messages/rooms", async (req, res): Promise<void> => {
       await db.select().from(dmRoomMembers).where(eq(dmRoomMembers.roomId, roomId)), userId);
     const members = await enrichDirectMembers(rawMembers, userId, room.type === "direct");
     const [lastMsg] = await db.select().from(dmMessages)
-      .where(eq(dmMessages.roomId, roomId))
+      .where(and(eq(dmMessages.roomId, roomId),
+        sql`NOT EXISTS (SELECT 1 FROM dm_message_hidden h WHERE h.message_id = ${dmMessages.id} AND h.user_id = ${userId})`))
       .orderBy(desc(dmMessages.createdAt)).limit(1);
     const cnt = await unreadCount(roomId, userId, lastReadAt ?? null);
     // Stable sort key: latest message time, or room creation time as fallback.
@@ -1081,6 +1088,7 @@ router.get("/messages/rooms/:id", async (req, res): Promise<void> => {
   }).from(dmMessages)
     .where(and(eq(dmMessages.roomId, roomId),
       sql`(${dmMessages.expiresAt} IS NULL OR ${dmMessages.expiresAt} > now())`,
+      sql`NOT EXISTS (SELECT 1 FROM dm_message_hidden h WHERE h.message_id = ${dmMessages.id} AND h.user_id = ${userId})`,
       before ? sql`(${dmMessages.createdAt}, ${dmMessages.id}) < (${before.at}::timestamp, ${before.id})` : undefined))
     .orderBy(desc(dmMessages.createdAt), desc(dmMessages.id)).limit(61);
   const hasMore = page.length > 60;
@@ -1486,18 +1494,29 @@ router.delete("/messages/rooms/:roomId/messages/:msgId", async (req, res): Promi
   const membership = await getMembership(roomId, userId);
   if (!membership) { res.status(403).json({ error: "Access denied — not a member of this room" }); return; }
 
-  // Only the author can delete their own message — enforced in the WHERE clause
+  // Who may delete for everyone: the author; in a 1-1 conversation also the other
+  // member (unwanted/spam messages); in a group only the author or the group admin (creator).
+  const [roomInfo] = await db.select({ type: dmRooms.type, createdBy: dmRooms.createdBy })
+    .from(dmRooms).where(eq(dmRooms.id, roomId)).limit(1);
+  const [target] = await db.select({ userId: dmMessages.userId }).from(dmMessages)
+    .where(and(eq(dmMessages.id, msgId), eq(dmMessages.roomId, roomId))).limit(1);
+  const allowed = !!target && !!roomInfo && (
+    target.userId === userId || roomInfo.type === "direct" || roomInfo.createdBy === userId);
+  if (!allowed) {
+    res.status(target ? 403 : 404).json({
+      error: target ? "لا يمكنك حذف رسائل الآخرين في المجموعة — only the author or group admin can delete for everyone"
+        : "Message not found" });
+    return;
+  }
   const deleted = await db.delete(dmMessages)
-    .where(and(eq(dmMessages.id, msgId), eq(dmMessages.roomId, roomId), eq(dmMessages.userId, userId)))
+    .where(and(eq(dmMessages.id, msgId), eq(dmMessages.roomId, roomId)))
     .returning({
       id: dmMessages.id,
       fileUrl: dmMessages.fileUrl,
       audioUrl: dmMessages.audioUrl,
       videoUrl: dmMessages.videoUrl,
     });
-  if (deleted.length === 0) {
-    res.status(403).json({ error: "يمكنك حذف رسائلك فقط — Vous ne pouvez supprimer que vos propres messages" }); return;
-  }
+  if (deleted.length === 0) { res.status(404).json({ error: "Message not found" }); return; }
 
   // Deleting an authored attachment also removes the private bytes once no
   // other message references the same object. Even if storage is temporarily
@@ -1527,6 +1546,8 @@ router.delete("/messages/rooms/:roomId/messages/:msgId", async (req, res): Promi
       console.error("Deleted message attachment cleanup failed:", error);
     }
   }
+  await pool.query("DELETE FROM dm_message_hidden WHERE message_id=$1", [msgId]);
+  await pool.query("DELETE FROM dm_message_pins WHERE message_id=$1", [msgId]);
   void broadcastRoomEvent(roomId, {
     type: "chat-message-deleted",
     messageId: msgId,
@@ -1577,12 +1598,18 @@ router.delete("/messages/rooms/:roomId", async (req, res): Promise<void> => {
         [roomId],
       );
       if ((remainingRows[0]?.count ?? 0) === 0) {
+        await client.query(`DELETE FROM dm_message_pins WHERE room_id = $1`, [roomId]);
+        await client.query(`DELETE FROM dm_message_hidden WHERE message_id IN (SELECT id FROM dm_messages WHERE room_id = $1)`, [roomId]);
         await client.query(`DELETE FROM dm_messages WHERE room_id = $1`, [roomId]);
         await client.query(`DELETE FROM dm_rooms WHERE id = $1`, [roomId]);
         roomDeleted = true;
       }
     }
 
+    await client.query("DELETE FROM dm_room_user_state WHERE room_id = $1 AND user_id = $2", [roomId, userId]);
+    await client.query(
+      `DELETE FROM dm_message_hidden WHERE user_id = $2 AND message_id IN (SELECT id FROM dm_messages WHERE room_id = $1)`,
+      [roomId, userId]);
     await client.query("COMMIT");
     res.json({ deleted: true, roomDeleted });
   } catch (error) {

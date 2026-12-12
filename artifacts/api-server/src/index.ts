@@ -1020,6 +1020,46 @@ async function ensureTables() {
       "reaction" text NOT NULL CHECK (reaction IN ('support','listen','celebrate')),
       "created_at" timestamp NOT NULL DEFAULT now(), UNIQUE ("message_id", "user_id")
     )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "dm_message_hidden" (
+      "user_id" integer NOT NULL, "message_id" integer NOT NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("user_id", "message_id")
+    )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "dm_room_user_state" (
+      "user_id" integer NOT NULL, "room_id" integer NOT NULL,
+      "archived" boolean NOT NULL DEFAULT false, "recorded" boolean NOT NULL DEFAULT false,
+      "updated_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("user_id", "room_id")
+    )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "call_history_hidden" (
+      "user_id" integer NOT NULL, "call_id" integer NOT NULL, PRIMARY KEY ("user_id", "call_id")
+    )`);
+    // Abuse reports are evidence: they must outlive their conversation. The live table has
+    // room_id ... ON DELETE CASCADE, so a trigger copies each report into an archive (no FK)
+    // right before ANY dm_rooms row is deleted. participant_ids records who was in the room.
+    await pool.query(`DO $$ BEGIN
+      IF to_regclass('public.dm_safety_reports') IS NOT NULL THEN
+        ALTER TABLE dm_safety_reports ADD COLUMN IF NOT EXISTS participant_ids integer[];
+      END IF; END $$`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "dm_safety_reports_archive" (
+      "id" bigserial PRIMARY KEY, "report_id" bigint, "room_id" integer NOT NULL, "reporter_id" integer NOT NULL,
+      "participant_ids" integer[], "reason" text NOT NULL, "reported_at" timestamptz NOT NULL,
+      "archived_at" timestamptz NOT NULL DEFAULT now()
+    )`);
+    await pool.query(`DO $$ BEGIN
+      IF to_regclass('public.dm_safety_reports') IS NOT NULL THEN
+        CREATE OR REPLACE FUNCTION dm_archive_safety_reports() RETURNS trigger AS $f$
+        BEGIN
+          INSERT INTO dm_safety_reports_archive (report_id, room_id, reporter_id, participant_ids, reason, reported_at)
+          SELECT id, room_id, reporter_id, participant_ids, reason, created_at FROM dm_safety_reports WHERE room_id = OLD.id;
+          RETURN OLD;
+        END $f$ LANGUAGE plpgsql;
+        DROP TRIGGER IF EXISTS dm_rooms_archive_reports ON dm_rooms;
+        CREATE TRIGGER dm_rooms_archive_reports BEFORE DELETE ON dm_rooms
+          FOR EACH ROW EXECUTE FUNCTION dm_archive_safety_reports();
+      END IF; END $$`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "dm_message_pins" (
+      "room_id" integer NOT NULL, "message_id" integer NOT NULL, "pinned_by" integer NOT NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("room_id", "message_id")
+    )`);
     await pool.query(`CREATE TABLE IF NOT EXISTS "citizen_blocks" (
       "id" serial PRIMARY KEY, "blocker_id" integer NOT NULL, "blocked_id" integer NOT NULL,
       "created_at" timestamp NOT NULL DEFAULT now(), UNIQUE ("blocker_id", "blocked_id"),

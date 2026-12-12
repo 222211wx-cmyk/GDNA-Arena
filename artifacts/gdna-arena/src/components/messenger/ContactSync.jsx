@@ -2,17 +2,33 @@ import { useState, useMemo } from "react";
 import { MessageCircle, Phone, Video, Mic, Link2 } from "lucide-react";
 import { apiPath } from "@/lib/network";
 
-// Contacts never leave the device: they live in localStorage under "gdna.contacts". No server.
+// Contacts never leave the device. They are private to ONE account: stored per user id
+// ("gdna.contacts.<id>"), so another account on the same browser never sees them.
 const byName = (list) => [...list].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", "ar", { sensitivity: "base" }));
-export const CONTACTS_KEY = "gdna.contacts";
+export const CONTACTS_PREFIX = "gdna.contacts";
+export const contactsKey = (userId) => `${CONTACTS_PREFIX}.${userId}`;
+const LEGACY_KEY = "gdna.contacts"; // old shared key: owner unknown, so never shown to anyone
+const QUARANTINE_KEY = "gdna.contacts.legacy-unassigned";
 const OLD_KEY = (userId) => `gdna.linkedContacts.${userId ?? "anon"}`;
 
-export function loadContacts(userId) {
+function quarantineLegacy() {
   try {
-    const cur = localStorage.getItem(CONTACTS_KEY);
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy !== null) {
+      if (!localStorage.getItem(QUARANTINE_KEY)) localStorage.setItem(QUARANTINE_KEY, legacy);
+      localStorage.removeItem(LEGACY_KEY);
+    }
+  } catch {}
+}
+
+export function loadContacts(userId) {
+  if (userId == null) return [];
+  try {
+    quarantineLegacy();
+    const cur = localStorage.getItem(contactsKey(userId));
     if (cur) return byName(JSON.parse(cur));
     const old = localStorage.getItem(OLD_KEY(userId));
-    if (old) { localStorage.setItem(CONTACTS_KEY, old); localStorage.removeItem(OLD_KEY(userId)); return byName(JSON.parse(old)); }
+    if (old) { localStorage.setItem(contactsKey(userId), old); localStorage.removeItem(OLD_KEY(userId)); return byName(JSON.parse(old)); }
   } catch {}
   return [];
 }
@@ -23,14 +39,15 @@ export function loadContacts(userId) {
 //  3. Community: its own section, not affected by the others.
 //  4. Family group: opt-in; the owner picks members from their contacts with "+".
 // After a confirmed change in 1 or 4, only what is enabled is POSTed to /api/contacts/privacy.
-export const PRIVACY_KEY = "gdna.contactPrivacy";
+export const privacyKey = (userId) => `gdna.contactPrivacy.${userId}`;
 export const DEFAULT_PRIVACY = {
   personal: { status: false, phone: false, email: false, gallery: false, posts: false },
   family: { enabled: false, members: /** @type {string[]} */ ([]) },
 };
-export function loadPrivacy() {
+export function loadPrivacy(userId) {
   try {
-    const j = JSON.parse(localStorage.getItem(PRIVACY_KEY) || "{}");
+    try { localStorage.removeItem("gdna.contactPrivacy"); } catch {} // old shared key
+    const j = userId == null ? {} : JSON.parse(localStorage.getItem(privacyKey(userId)) || "{}");
     return { personal: { ...DEFAULT_PRIVACY.personal, ...(j.personal ?? {}) },
       family: { enabled: !!j.family?.enabled, members: Array.isArray(j.family?.members) ? j.family.members : [] } };
   } catch { return structuredClone(DEFAULT_PRIVACY); }
@@ -79,11 +96,12 @@ const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", displ
 // Browsers without a picker get a plain name + number form. Nothing is sent to the server.
 export default function ContactSync({ currentUserId = /** @type {any} */ (undefined), userId = currentUserId, st = {}, style = /** @type {any} */ ({}),
   onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined),
-  profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined) }) {
+  profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined), onWipeWith = /** @type {any} */ (undefined) }) {
   const [open, setOpen] = useState(/** @type {any} */ (null));
-  const [privacy, setPrivacy] = useState(loadPrivacy);
+  const [privacy, setPrivacy] = useState(() => loadPrivacy(userId));
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState(/** @type {any} */ (null));
   const [addQ, setAddQ] = useState("");
 
   const [contacts, setContacts] = useState(() => loadContacts(userId));
@@ -95,14 +113,14 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
 
   const save = (next) => {
     const sorted = byName(next);
-    try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(sorted)); } catch {}
+    try { if (userId != null) localStorage.setItem(contactsKey(userId), JSON.stringify(sorted)); } catch {}
     setContacts(sorted);
   };
 
   // Sections 1 and 4 only: ask first, save on the device, then send the enabled items.
   function changePrivacy(next) {
     if (!window.confirm(st.privacy_confirm ?? "واش متأكد بغيتي تشارك؟")) return false;
-    try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(next)); } catch {}
+    try { if (userId != null) localStorage.setItem(privacyKey(userId), JSON.stringify(next)); } catch {}
     setPrivacy(next);
     const payload = sharePayload(next, profile, contacts);
     fetch(apiPath("/api/contacts/privacy"), { method: "POST", credentials: "include",
@@ -136,6 +154,23 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
     } catch (e) {
       if (e?.name !== "AbortError") setMsg(st.contact_share_failed ?? "تعذر جلب جهات الاتصال.");
     }
+  }
+
+  // Deleting a contact never touches the conversation unless the user explicitly picks "contact + conversation".
+  //  scope "contact": remove the contact from this device only (the conversation stays).
+  //  scope "chat-me": also leave/clear the 1-1 conversation for me.
+  //  scope "chat-all": also wipe the 1-1 conversation for both sides (typed confirmation).
+  const [delText, setDelText] = useState("");
+  const DEL_WORDS = ["حذف", "delete", "supprimer", "eliminar", "löschen"];
+  async function removeContact(c, scope) {
+    if (scope !== "contact" && !DEL_WORDS.includes(delText.trim().toLowerCase())) return;
+    if (scope !== "contact") {
+      if (!c.accountId) { setMsg(st.contact_need_id ?? "دخل ID الحساب باش تخدم الأزرار"); return; }
+      const ok = await onWipeWith?.(c.accountId.trim(), scope === "chat-all" ? "all" : "me");
+      if (!ok) { setMsg(st.action_failed ?? "Error"); return; }
+    }
+    save(contacts.filter(x => x !== c));
+    setDeleting(null); setDelText(""); setOpen(null); setMsg("");
   }
 
   function addManual(e) {
@@ -190,6 +225,32 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
         <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>ID {st.account ?? "الحساب"}</label>
         <input defaultValue={open.accountId ?? ""} onBlur={e => update(open, { accountId: e.target.value.trim() })} dir="ltr" data-testid="input-contact-id" style={input} />
         <p style={{ margin: "6px 0 0", color: "#666", fontSize: 11 }}>{st.contact_local_note ?? "كلشي كيتحفظ فهاتفك فقط."}</p>
+        <button type="button" onClick={() => { setDelText(""); setDeleting(open); }} data-testid="button-contact-delete"
+          style={{ marginTop: 14, padding: "10px 12px", borderRadius: 12, border: "1px solid #ef444466", background: "transparent", color: "#ef4444", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
+          🗑 {st.delete_contact ?? "حذف جهة الاتصال"}
+        </button>
+        {deleting && (() => { const typedOk = DEL_WORDS.includes(delText.trim().toLowerCase()); return (
+          <div role="dialog" aria-modal="true" data-testid="contact-delete-dialog" onClick={() => setDeleting(null)}
+            style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 360px)", padding: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <p style={{ margin: 0, color: "#ef4444", fontWeight: 800 }}>{st.delete_contact ?? "حذف جهة الاتصال"}</p>
+                <button type="button" onClick={() => setDeleting(null)} aria-label={st.close ?? "×"} data-testid="contact-delete-close"
+                  style={{ background: "none", border: 0, color: "#888", fontSize: 20, cursor: "pointer" }}>×</button>
+              </div>
+              <p style={{ margin: "10px 0 0", color: "#bbb", fontSize: 12 }}>{st.contact_only_note ?? "حذف جهة الاتصال فقط: المحادثة كتبقى."}</p>
+              <button type="button" onClick={() => removeContact(deleting, "contact")} data-testid="contact-delete-contact"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: "#ef4444", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{st.delete_contact_only ?? "حذف جهة الاتصال فقط (المحادثة كتبقى)"}</button>
+              <p style={{ margin: "14px 0 4px", color: "#ef4444", fontSize: 12, fontWeight: 700 }}>{st.contact_and_chat_note ?? "حذف جهة الاتصال + المحادثة 1-1 (اكتب «حذف»)"}</p>
+              <input value={delText} onChange={e => setDelText(e.target.value)} dir="auto" data-testid="contact-delete-input"
+                style={{ ...input, padding: "8px 10px" }} />
+              <button type="button" disabled={!typedOk} onClick={() => removeContact(deleting, "chat-me")} data-testid="contact-delete-chat-me"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: typedOk ? "#ef4444" : "#ef444422", color: typedOk ? "#fff" : "#ef444488", fontWeight: 800, cursor: typedOk ? "pointer" : "not-allowed" }}>{st.delete_contact_chat_me ?? "جهة الاتصال + المحادثة، ليا فقط"}</button>
+              <button type="button" disabled={!typedOk} onClick={() => removeContact(deleting, "chat-all")} data-testid="contact-delete-chat-all"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: typedOk ? "#ef4444" : "#ef444422", color: typedOk ? "#fff" : "#ef444488", fontWeight: 800, cursor: typedOk ? "pointer" : "not-allowed" }}>{st.delete_contact_chat_all ?? "جهة الاتصال + المحادثة، للجميع (عند الطرفين)"}</button>
+            </div>
+          </div>
+        ); })()}
       </div>
     );
   }

@@ -591,7 +591,8 @@ router.get("/social/v2/call-history", async (req, res): Promise<void> => {
   if (!userId) { res.json({ records: [] }); return; }
   const { rows } = await pool.query(
     `SELECT * FROM call_history
-     WHERE caller_id = $1 OR callee_id = $1
+     WHERE (caller_id = $1 OR callee_id = $1)
+       AND NOT EXISTS (SELECT 1 FROM call_history_hidden h WHERE h.call_id = call_history.id AND h.user_id = $1)
      ORDER BY started_at DESC LIMIT 30`,
     [userId]
   );

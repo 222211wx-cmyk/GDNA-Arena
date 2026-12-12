@@ -24,7 +24,7 @@ import {
   PhoneCall, Video, Settings, Trash2, Copy, MoreVertical, BellOff, Search, Lock,
   Camera, Image as ImageIcon, Paperclip, Smile, Send, Plus, ArrowLeft, ArrowRight, Wifi, LoaderCircle, BellRing,
   ChevronRight, HandHeart, Ear, PartyPopper, CornerUpLeft, ClipboardPaste, ShieldOff, ContactRound,
-  MapPin, Link2, Share2, Menu, Newspaper,
+  MapPin, Link2, Share2, Menu, Newspaper, Pin, Archive, Forward, Download,
 } from "lucide-react";
 import SolidarityRelay from "./SolidarityRelay";
 import ActusTab, { type ActusCommand } from "./ActusTab";
@@ -444,6 +444,23 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
   const call = useCallContext();
   const { user: authUser } = useAuth();
   const { data: myProfile } = useMyCitizenProfile();
+  // Contact + conversation only when the user explicitly chooses it: leave (me) or wipe (all) the 1-1 room.
+  const onWipeWith = useCallback(async (username: string, scope: "me" | "all" = "all"): Promise<boolean> => {
+    if (!isOnline) { onOffline(); return false; }
+    try {
+      const r = await fetch(api("/api/messages/rooms"), { credentials: "include", cache: "no-store" });
+      if (!r.ok) return false;
+      const rooms = ((await r.json()).rooms ?? []) as DmRoom[];
+      const room = rooms.find(x => x.type === "direct" && x.members.some(m => m.username.toLowerCase() === username.toLowerCase()));
+      if (!room) return true;
+      const w = scope === "all"
+        ? await fetch(api(`/api/messages/rooms/${room.id}/wipe`), { method: "POST", credentials: "include",
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "all" }) })
+        : await fetch(api(`/api/messages/rooms/${room.id}`), { method: "DELETE", credentials: "include" });
+      if (w.ok) window.dispatchEvent(new CustomEvent("amis:room-deleted", { detail: { roomId: room.id } }));
+      return w.ok;
+    } catch { return false; }
+  }, [isOnline, onOffline]);
   // Own profile only (never device contacts): what ContactSync may send once the owner enables it.
   const contactProfile = {
     name: myProfile?.displayName ?? authUser?.displayName ?? user.username,
@@ -534,7 +551,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
           ))}
         </div>
       )}
-      {!callMode && tab === "mine" ? <ContactSync currentUserId={user?.id} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={(username: string) => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username: string, video: boolean) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
+      {!callMode && tab === "mine" ? <ContactSync key={user?.id} currentUserId={user?.id} onWipeWith={onWipeWith} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={(username: string) => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username: string, video: boolean) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
       <div style={{ padding: "10px 14px" }}>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
@@ -811,6 +828,9 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   const handledCmd = useRef<number | null>(command?.id ?? null);
   const searchRef = useRef<HTMLInputElement>(null);
   const diaryRef = useRef<HTMLDivElement>(null);
+  const [callMenuId, setCallMenuId] = useState<number | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearText, setClearText] = useState("");
   const communityRef = useRef<HTMLDivElement>(null);
 
   // ── Honest network status for the direct WebRTC call path ────────────────
@@ -869,18 +889,38 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
     handledCmd.current = command.id;
     if (command.name === "search") searchRef.current?.focus();
     if (command.name === "settings") setShowSettings(s => !s);
-    if (command.name === "clearLog") {
-      if (window.confirm("حذف سجل المكالمات من هذا الجهاز؟")) {
-        const now = Date.now();
-        try { localStorage.setItem(CALLS_CLEARED_KEY, String(now)); } catch { /* storage unavailable */ }
-        setClearedAt(now);
-        onToast("تم حذف السجل");
-      }
-    }
+    if (command.name === "clearLog") { setClearText(""); setClearOpen(true); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command?.id]);
 
   const peer = (r: CallRecord) => r.callerId === user.id ? r.calleeUsername : r.callerUsername;
+  async function clearJournal(scope: "me" | "all") {
+    if (!["حذف", "delete", "supprimer", "eliminar", "löschen"].includes(clearText.trim().toLowerCase())) return;
+    if (!isOnline) { onOffline(); return; }
+    const res = await fetch(api(`/api/calls/history?scope=${scope}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    if (!res?.ok) { onToast(st.action_failed ?? "Error"); return; }
+    const now = Date.now();
+    try { localStorage.setItem(CALLS_CLEARED_KEY, String(now)); } catch { /* storage unavailable */ }
+    setClearedAt(now); setRecords([]); setClearOpen(false); setClearText("");
+    onToast("تم حذف السجل");
+  }
+  async function deleteCall(r: CallRecord, mode: "me" | "all" | "block") {
+    setCallMenuId(null);
+    if (!isOnline) { onOffline(); return; }
+    if (!window.confirm(mode === "all" ? (st.delete_all_confirm ?? "واش متأكد؟ غادي تتحذف عند الطرفين.")
+        : mode === "block" ? (st.delete_block_confirm ?? "واش متأكد؟ غادي تتحذف المكالمة وغادي يتحظر الطرف الآخر.")
+        : (st.delete_me_confirm ?? "واش متأكد؟"))) return;
+    const res = await fetch(api(`/api/calls/history/${r.id}?scope=${mode === "all" ? "all" : "me"}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    if (!res?.ok) { onToast(st.action_failed ?? "Error"); return; }
+    setRecords(prev => prev.filter(x => x.id !== r.id));
+    if (mode === "block") {
+      const otherId = r.callerId === user.id ? r.calleeId : r.callerId;
+      if (otherId) {
+        const b = await fetch(api(`/api/solidarity/blocks/${otherId}`), { method: "POST", credentials: "include" }).catch(() => null);
+        onToast(b?.ok ? (st.deleted_blocked ?? "تم الحذف والحظر") : (st.action_failed ?? "Error"));
+      }
+    }
+  }
   const statusLabel = (s: string) =>
     s === "missed" ? (st.call_missed ?? "Missed") : s === "answered" ? (st.call_answered ?? "Answered") : (st.call_ended ?? "Ended");
   const connectionResult = connectionTest === "ready"
@@ -957,6 +997,30 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
         )}
 
         {/* Phone diary: recent calls */}
+        {clearOpen && (
+          <div role="dialog" aria-modal="true" data-testid="clear-journal-dialog" onClick={() => setClearOpen(false)}
+            style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 380px)", padding: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <p style={{ color: "#ef4444", fontWeight: 800, margin: 0, fontSize: 15 }}>حذف سجل المكالمات كامل</p>
+                <button type="button" onClick={() => setClearOpen(false)} aria-label={st.close ?? "×"} data-testid="clear-journal-close"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
+              </div>
+              <p style={{ color: "#888", fontSize: 12, margin: "8px 0 6px" }}>{st.wipe_type ?? "اكتب كلمة «حذف» للتأكيد"}</p>
+              <input value={clearText} onChange={e => setClearText(e.target.value)} dir="auto" data-testid="clear-journal-input"
+                style={{ width: "100%", boxSizing: "border-box", background: "#0d0d0d", border: "1px solid #ffffff22", borderRadius: 10, color: "#fff", padding: "10px 12px", fontSize: 15, outline: "none" }} />
+              {(["me", "all"] as const).map(scope => {
+                const ok = ["حذف", "delete", "supprimer", "eliminar", "löschen"].includes(clearText.trim().toLowerCase());
+                return (
+                  <button key={scope} type="button" disabled={!ok} onClick={() => void clearJournal(scope)} data-testid={`clear-journal-${scope}`}
+                    style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: ok ? "#ef4444" : "#ef444422", color: ok ? "#fff" : "#ef444488", fontWeight: 800, fontSize: 14, cursor: ok ? "pointer" : "not-allowed" }}>
+                    {scope === "me" ? (st.delete_for_me ?? "حذف ليا فقط") : (st.delete_for_everyone ?? "حذف للجميع")}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div ref={diaryRef} data-testid="calls-diary">
           <p style={sectionTitle}>يوميات الهاتف</p>
           {loading && <p style={{ color: "#444", textAlign: "center", padding: 24 }}>…</p>}
@@ -967,7 +1031,8 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
             </div>
           )}
           {shownRecords.map(r => (
-            <button key={r.id} data-testid={`call-row-${r.id}`} aria-label={`${peer(r)}`}
+            <div key={r.id} style={{ position: "relative", display: "flex", alignItems: "center" }}>
+            <button data-testid={`call-row-${r.id}`} aria-label={`${peer(r)}`}
               onClick={() => (isOnline ? onRecall(peer(r), r.callType === "video") : onOffline())}
               style={{ width: "100%", textAlign: "start", background: "none", border: 0, borderBottom: "1px solid #ffffff10", cursor: "pointer", display: "flex", alignItems: "center", gap: 12, padding: "10px 4px", minHeight: 44 }}>
               <Avatar name={peer(r)} size={44} />
@@ -991,6 +1056,17 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
               <span style={{ fontSize: 11, color: "#ffffff50", flexShrink: 0 }}>{timeAgo(r.startedAt, st, getMessengerIntlLocale(lang))}</span>
               {r.callType === "video" ? <Video size={18} style={{ color: GOLD, flexShrink: 0 }} /> : <Phone size={18} style={{ color: GOLD, flexShrink: 0 }} />}
             </button>
+            <button type="button" data-testid={`call-delete-${r.id}`} aria-label={st.delete_for_me ?? "Delete"} onClick={() => setCallMenuId(v => v === r.id ? null : r.id)}
+              style={{ background: "none", border: 0, cursor: "pointer", color: "#ef4444", padding: 8, flexShrink: 0 }}><Trash2 size={16} /></button>
+            {callMenuId === r.id && (
+              <div role="menu" data-testid={`call-delete-menu-${r.id}`} style={{ position: "absolute", insetInlineEnd: 8, top: "100%", zIndex: 5, minWidth: 190, background: "#161616", border: `1px solid ${GOLD_A(0.25)}`, borderRadius: 12, padding: 4, boxShadow: "0 10px 30px rgba(0,0,0,.6)" }}>
+                <button type="button" onClick={() => void deleteCall(r, "me")} data-testid="call-delete-me" style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#fff", padding: "9px 10px", fontSize: 13, cursor: "pointer" }}>{st.delete_for_me ?? "حذف ليا فقط"}</button>
+                <button type="button" onClick={() => void deleteCall(r, "all")} data-testid="call-delete-all" style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#ef4444", padding: "9px 10px", fontSize: 13, cursor: "pointer" }}>{st.delete_for_everyone ?? "حذف للجميع"}</button>
+                <button type="button" onClick={() => void deleteCall(r, "block")} data-testid="call-delete-block" style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#ef4444", padding: "9px 10px", fontSize: 13, cursor: "pointer" }}>{st.delete_and_block ?? "حذف مع حظر"}</button>
+                <button type="button" onClick={() => setCallMenuId(null)} aria-label={st.close ?? "×"} style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#888", padding: "9px 10px", fontSize: 13, cursor: "pointer" }}>×</button>
+              </div>
+            )}
+            </div>
           ))}
         </div>
 
@@ -1109,7 +1185,7 @@ async function decryptMessageForUser(message: DmMessage, userId: number, st: Rec
     } catch {
       next = {
         ...next,
-        content: `🔐 ${st.secure_other_device}`,
+        content: st.secure_other_device,
         encrypted: true,
         decryptionFailed: true,
       };
@@ -1430,6 +1506,13 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const [pending,     setPending]     = useState<PendingFile[]>([]);
   const [dragOver,    setDragOver]    = useState(false);
   const [menuMsgId,   setMenuMsgId]   = useState<number | null>(null);
+  const [roomFlags,   setRoomFlags]   = useState<{ archived: number[]; recorded: number[] }>({ archived: [], recorded: [] });
+  const [showArchived, setShowArchived] = useState(false);
+  const [pinnedIds,   setPinnedIds]   = useState<number[]>([]);
+  const [forwardMsgState, setForwardMsgState] = useState<DmMessage | null>(null);
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [wipeText, setWipeText] = useState("");
+  const [wipeBusy, setWipeBusy] = useState(false);
   const [isMobile,    setIsMobile]    = useState(typeof window !== "undefined" && window.innerWidth < 640);
   const [e2eReady,     setE2eReady]    = useState(false);
   const [e2eTerminalError, setE2eTerminalError] = useState<SecureDeviceRegistrationError | null>(null);
@@ -1832,7 +1915,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       if (detail.roomId === activeRoomIdRef.current) {
         if (user) {
           void decryptMessageForUser(detail.message, user.id, st).catch(() => ({
-            ...detail.message!, content: `🔐 ${st.secure_other_device}`, encrypted: true, decryptionFailed: true,
+            ...detail.message!, content: st.secure_other_device, encrypted: true, decryptionFailed: true,
           })).then(message => {
             if (mountedRef.current && detail.roomId === activeRoomIdRef.current) appendMessage(message);
           });
@@ -1960,7 +2043,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       const page = await r.json();
       const older = await Promise.all((page.messages as DmMessage[]).map(message =>
         decryptMessageForUser(message, owner, st).catch(() => ({
-          ...message, content: `🔐 ${st.secure_other_device}`, encrypted: true, decryptionFailed: true,
+          ...message, content: st.secure_other_device, encrypted: true, decryptionFailed: true,
         }))));
       if (!mountedRef.current || syncIdentityRef.current !== owner ||
           activeRoomIdRef.current !== roomId || request !== historyRequest.current) return;
@@ -2000,7 +2083,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       const decrypted = user
         ? await Promise.all(((j.messages ?? []) as DmMessage[]).filter(message => message && typeof message === "object").map(message =>
           decryptMessageForUser(message, user.id, st).catch(() => ({
-            ...message, content: `🔐 ${st.secure_other_device}`, encrypted: true, decryptionFailed: true,
+            ...message, content: st.secure_other_device, encrypted: true, decryptionFailed: true,
           }))))
         : [];
       // Only commit if this room is still the active one (guards stale responses
@@ -2177,10 +2260,138 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     } finally { setSending(false); }
   }
 
+  // Per-account room flags (archive / recording) and shared pins.
+  useEffect(() => {
+    if (!user || !isOnline) return;
+    let cancelled = false;
+    fetch(api("/api/messages/room-state"), { credentials: "include", cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (!cancelled && j) setRoomFlags({ archived: j.archived ?? [], recorded: j.recorded ?? [] }); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.id, isOnline, rooms.length]);
+
+  useEffect(() => {
+    setPinnedIds([]);
+    if (!activeRoom || !isOnline) return;
+    const roomId = activeRoom.id;
+    let cancelled = false;
+    fetch(api(`/api/messages/rooms/${roomId}/pins`), { credentials: "include", cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (!cancelled && j) setPinnedIds(j.pins ?? []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeRoom?.id, isOnline]);
+
+  // Keep the opened message menu fully visible (it opens below the message).
+  useEffect(() => {
+    if (menuMsgId === null) return;
+    const t = window.setTimeout(() => {
+      const menu = document.querySelector('[data-testid="msg-menu"]') as HTMLElement | null;
+      let sc: HTMLElement | null = menu?.parentElement ?? null;
+      while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+      if (menu && sc) {
+        const over = menu.getBoundingClientRect().bottom - sc.getBoundingClientRect().bottom;
+        if (over > 0) sc.scrollTop += over + 8;
+      }
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [menuMsgId]);
+
+  async function toggleRoomFlag(roomId: number, kind: "archive" | "recording") {
+    if (!isOnline) { blockOffline(); return; }
+    const key = kind === "archive" ? "archived" : "recorded";
+    const on = !roomFlags[key].includes(roomId);
+    const r = await fetch(api(`/api/messages/rooms/${roomId}/${kind}`), { method: on ? "PUT" : "DELETE", credentials: "include" }).catch(() => null);
+    if (!r?.ok) { setToast(st.action_failed); return; }
+    setRoomFlags(prev => ({ ...prev, [key]: on ? [...prev[key], roomId] : prev[key].filter(id => id !== roomId) }));
+    setToast(kind === "archive" ? (on ? st.archived_toast : st.unarchived_toast) : (on ? st.recorded_toast : st.unrecorded_toast));
+  }
+
+  async function deleteForMe(msgId: number) {
+    if (!activeRoom) return;
+    if (!isOnline) { blockOffline(); return; }
+    if (!window.confirm(st.delete_me_confirm)) return;
+    setMenuMsgId(null);
+    const r = await fetch(api(`/api/messages/rooms/${activeRoom.id}/messages/${msgId}/hide`), { method: "POST", credentials: "include" }).catch(() => null);
+    if (r?.ok) { setMessages(prev => prev.filter(m => m.id !== msgId)); loadRooms(); }
+    else setToast(st.action_failed);
+  }
+
+  async function togglePin(msg: DmMessage) {
+    if (!activeRoom) return;
+    if (!isOnline) { blockOffline(); return; }
+    setMenuMsgId(null);
+    const on = !pinnedIds.includes(msg.id);
+    const r = await fetch(api(`/api/messages/rooms/${activeRoom.id}/messages/${msg.id}/pin`), { method: on ? "PUT" : "DELETE", credentials: "include" }).catch(() => null);
+    if (r?.ok) setPinnedIds(prev => on ? [msg.id, ...prev] : prev.filter(id => id !== msg.id));
+    else setToast(st.action_failed);
+  }
+
+  async function forwardTo(targetRoomId: number) {
+    const msg = forwardMsgState;
+    setForwardMsgState(null);
+    if (!msg?.content) return;
+    if (!isOnline) { blockOffline(); return; }
+    const r = await fetch(api(`/api/messages/rooms/${targetRoomId}/send`), {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ content: msg.content, type: "text" }),
+    }).catch(() => null);
+    if (r?.ok) { setToast(st.forwarded_toast); loadRooms(); } else setToast(st.action_failed);
+  }
+
+  function downloadMessage(msg: DmMessage) {
+    setMenuMsgId(null);
+    const url = msg.fileUrl ?? msg.videoUrl ?? msg.audioUrl;
+    const a = document.createElement("a");
+    if (url) { a.href = url.startsWith("/") ? api(url) : url; a.download = ""; }
+    else {
+      a.href = URL.createObjectURL(new Blob([msg.content ?? ""], { type: "text/plain;charset=utf-8" }));
+      a.download = `message-${msg.id}.txt`;
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    }
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // Delete for everyone + block the sender (unwanted / spam message in a 1-1 conversation).
+  async function deleteAndBlock(msg: DmMessage) {
+    if (!activeRoom || !msg.userId || msg.userId === user?.id) return;
+    if (!isOnline) { blockOffline(); return; }
+    if (!window.confirm(st.delete_block_confirm ?? "واش متأكد؟ غادي تتحذف الرسالة عند الطرفين وغادي يتحظر المرسل.")) return;
+    setMenuMsgId(null);
+    const del = await fetch(api(`/api/messages/rooms/${activeRoom.id}/messages/${msg.id}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    if (!del?.ok) { setToast(st.action_failed); return; }
+    setMessages(prev => prev.filter(m => m.id !== msg.id));
+    const blk = await fetch(api(`/api/solidarity/blocks/${msg.userId}`), { method: "POST", credentials: "include" }).catch(() => null);
+    if (blk?.ok) setActiveRoom(prev => prev && prev.id === activeRoom.id ? { ...prev, blockedByMe: true } : prev);
+    setToast(blk?.ok ? (st.deleted_blocked ?? "تم الحذف والحظر") : st.action_failed);
+    loadRooms();
+  }
+
+  const WIPE_WORDS = ["حذف", "delete", "supprimer", "eliminar", "löschen"];
+  async function wipeConversation(scope: "me" | "all") {
+    if (!activeRoom || wipeBusy) return;
+    if (!isOnline) { blockOffline(); return; }
+    if (!WIPE_WORDS.includes(wipeText.trim().toLowerCase())) return;
+    setWipeBusy(true);
+    const roomId = activeRoom.id;
+    const r = scope === "all"
+      ? await fetch(api(`/api/messages/rooms/${roomId}/wipe`), { method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "all" }) }).catch(() => null)
+      : await fetch(api(`/api/messages/rooms/${roomId}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    setWipeBusy(false);
+    if (r?.ok) {
+      setWipeOpen(false); setWipeText("");
+      removeRoomFromAllSurfaces(roomId);
+      setToast(st.conversation_deleted ?? "Conversation deleted");
+    } else if (r?.status === 403) setToast(st.wipe_admin_only ?? "فقط أدمن المجموعة يقدر يحذفها للجميع");
+    else setToast(st.action_failed);
+  }
+
   async function deleteMessage(msgId: number) {
     if (!activeRoom) return;
     if (!isOnline) { blockOffline(); return; }
-    if (!window.confirm(st.delete_everyone_confirm)) return;
+    if (!window.confirm(st.delete_all_confirm || st.delete_everyone_confirm)) return;
     setMenuMsgId(null);
     const r = await fetch(api(`/api/messages/rooms/${activeRoom.id}/messages/${msgId}`), {
       method: "DELETE", credentials: "include",
@@ -2702,7 +2913,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     variant === "full"     ? "calc(100dvh - 48px)" :
     variant === "embedded" ? "calc(100dvh - 280px)" : "100%";
 
-  const filteredRooms = rooms.filter(r => getPeerName(r).toLowerCase().includes(roomQuery.toLowerCase()));
+  const filteredRooms = rooms.filter(r => getPeerName(r).toLowerCase().includes(roomQuery.toLowerCase())
+    && roomFlags.archived.includes(r.id) === showArchived);
 
   const BackArrow = dir === "rtl" ? ArrowRight : ArrowLeft;
 
@@ -3085,14 +3297,14 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             };
             const doDelete = async () => {
               if (!isOnline) { blockOffline(); return; }
-              if (!window.confirm(st.delete_conversation_confirm ?? "Delete this conversation from your messages? The other member keeps their copy.")) return;
-              const r = await fetch(api(`/api/messages/rooms/${activeRoom.id}`), { method: "DELETE", credentials: "include" }).catch(() => null);
-              if (r?.ok) { removeRoomFromAllSurfaces(activeRoom.id); setToast(st.conversation_deleted ?? "Conversation deleted"); }
+              setWipeText(""); setWipeOpen(true);
             };
             const openCard = () => { if (isDirectRoom) setDrawerUsername(peer); else setShowSettings(true); };
             const tools: Array<[string, string, () => void]> = [
               ["search", "بحث داخل المحادثة", () => setTimeout(() => chatSearchRef.current?.focus(), 50)],
               ["mute", activeRoom.muted ? "إلغاء الكتم" : "كتم", () => void doMute()],
+              ["archive", roomFlags.archived.includes(activeRoom.id) ? st.unarchive_chat : st.archive_chat, () => void toggleRoomFlag(activeRoom.id, "archive")],
+              ["recording", roomFlags.recorded.includes(activeRoom.id) ? st.unrecord_chat : st.record_chat, () => void toggleRoomFlag(activeRoom.id, "recording")],
               ...(isDirectRoom ? [["block", activeRoom.blockedByMe ? "إلغاء الحظر" : "حظر", () => void doBlock()] as [string, string, () => void]] : []),
               ["info", isDirectRoom ? "معلومات المستخدم" : "معلومات المجموعة", openCard],
             ];
@@ -3194,6 +3406,65 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         </div>
       )}
 
+      {pinnedIds.length > 0 && (
+        <div data-testid="pinned-bar" style={{ background: BG_BAR, borderBottom: `1px solid ${GOLD_A(0.15)}`, padding: "6px 12px", display: "flex", gap: 8, alignItems: "center", overflowX: "auto", flexShrink: 0 }}>
+          <Pin size={13} style={{ color: GOLD, flexShrink: 0 }} />
+          {pinnedIds.map(id => messages.find(m => m.id === id)).filter((m): m is DmMessage => !!m).map(m => (
+            <button key={m.id} type="button" onClick={() => document.getElementById(`msg-${m.id}`)?.scrollIntoView({ block: "center" })}
+              style={{ background: GOLD_A(0.08), border: `1px solid ${GOLD_A(0.25)}`, borderRadius: 10, color: "#fff", fontSize: 12, padding: "3px 10px", maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" }}>
+              {m.content || "…"}
+            </button>
+          ))}
+        </div>
+      )}
+      {wipeOpen && activeRoom && (
+        <div role="dialog" aria-modal="true" data-testid="wipe-dialog" onClick={() => setWipeOpen(false)}
+          style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 380px)", padding: 14 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <p style={{ color: "#ef4444", fontWeight: 800, margin: 0, fontSize: 15 }}>{st.delete_whole_chat ?? "حذف المحادثة كاملة"}</p>
+              <button type="button" onClick={() => setWipeOpen(false)} aria-label={st.close ?? "×"} data-testid="wipe-close"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
+            </div>
+            <p style={{ color: "#bbb", fontSize: 13, lineHeight: 1.6, margin: "8px 0" }}>
+              {st.wipe_warning ?? "هادا غادي يمسح كلشي نهائيا: الرسائل، الصور، الوثائق، الفيديو، المكالمات، التسجيلات، الأرشيف والتثبيت."}
+            </p>
+            <p style={{ color: "#888", fontSize: 12, margin: "0 0 6px" }}>{st.wipe_type ?? "اكتب كلمة «حذف» للتأكيد"}</p>
+            <input value={wipeText} onChange={e => setWipeText(e.target.value)} dir="auto" data-testid="wipe-input" autoFocus
+              style={{ width: "100%", boxSizing: "border-box", background: "#0d0d0d", border: "1px solid #ffffff22", borderRadius: 10, color: "#fff", padding: "10px 12px", fontSize: 15, outline: "none" }} />
+            {(() => {
+              const ok = WIPE_WORDS.includes(wipeText.trim().toLowerCase()) && !wipeBusy;
+              const canAll = activeRoom.type === "direct" || activeRoom.createdBy === user.id;
+              const btn = (enabled: boolean): React.CSSProperties => ({ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466",
+                background: enabled ? "#ef4444" : "#ef444422", color: enabled ? "#fff" : "#ef444488", fontWeight: 800, fontSize: 14, cursor: enabled ? "pointer" : "not-allowed" });
+              return (<>
+                <button type="button" disabled={!ok} onClick={() => void wipeConversation("me")} data-testid="wipe-me" style={btn(ok)}>
+                  {activeRoom.type === "direct" ? (st.delete_for_me ?? "حذف ليا فقط") : (st.leave_delete_me ?? "حذف ليا فقط (نخرج من المجموعة)")}
+                </button>
+                {canAll && (
+                  <button type="button" disabled={!ok} onClick={() => void wipeConversation("all")} data-testid="wipe-all" style={btn(ok)}>
+                    {st.delete_for_everyone ?? "حذف للجميع"}
+                  </button>
+                )}
+              </>);
+            })()}
+          </div>
+        </div>
+      )}
+      {forwardMsgState && (
+        <div role="dialog" data-testid="forward-dialog" onClick={() => setForwardMsgState(null)}
+          style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: `1px solid ${GOLD_A(0.3)}`, borderRadius: 14, width: "min(92vw, 360px)", maxHeight: "70vh", overflowY: "auto", padding: 10 }}>
+            <p style={{ color: GOLD, fontWeight: 800, margin: "4px 8px 8px", fontSize: 14 }}>{st.forward_to}</p>
+            {rooms.map(r => (
+              <button key={r.id} type="button" onClick={() => void forwardTo(r.id)} data-testid={`forward-room-${r.id}`}
+                style={{ display: "block", width: "100%", textAlign: "start", background: "transparent", border: "none", color: "#fff", padding: "10px 8px", fontSize: 14, cursor: "pointer", borderRadius: 8 }}>
+                {getPeerName(r)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {/* ── Messages with date separators ── */}
       <div ref={messageScroller}
         onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
@@ -3219,7 +3490,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 new Date(member.lastReadAt).getTime() >= new Date(msg.createdAt).getTime());
               const hasReactions = msg.reactions && (msg.reactions.support + msg.reactions.listen + msg.reactions.celebrate) > 0;
               return (
-                <div key={msg.id} style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start", alignItems: "flex-end", gap: 6, position: "relative" }}>
+                <div key={msg.id} id={`msg-${msg.id}`} style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start", alignItems: "flex-end", gap: 6, position: "relative" }}>
                   <div style={{ maxWidth: "78%", background: mine ? GOLD : BUBBLE_OTHER, borderRadius: mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px", padding: "8px 12px 6px", userSelect: "text", WebkitUserSelect: "text", position: "relative", boxShadow: "0 1px 2px rgba(0,0,0,0.4)" }}>
                     {!mine && activeRoom.type === "group" && <p style={{ margin: "0 0 3px", fontSize: 12, fontWeight: 800, color: GOLD }}>{msg.username}</p>}
                     {/* Reply preview bubble */}
@@ -3285,7 +3556,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   </button>
                   {menuMsgId === msg.id && (
                     <div onClick={e => e.stopPropagation()}
-                      className="absolute bottom-full z-30 min-w-[150px] overflow-hidden rounded-md border border-border bg-popover shadow-lg"
+                      data-testid="msg-menu"
+                      className="absolute top-full z-30 mt-1 min-w-[170px] overflow-hidden rounded-md border border-border bg-popover shadow-lg"
                       style={{ insetInlineEnd: mine ? 0 : "auto", insetInlineStart: mine ? "auto" : 8 }}>
                       {/* Reply */}
                       <button onClick={() => startReply(msg)}
@@ -3315,10 +3587,37 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                           <Copy size={12} /> {st.copy_msg ?? "Copy"}
                         </button>
                       )}
-                      {mine && (
-                        <button onClick={() => deleteMessage(msg.id)}
+                      <button onClick={() => void togglePin(msg)} data-testid="msg-action-pin"
+                        className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-popover-foreground hover:bg-accent">
+                        <Pin size={12} /> {pinnedIds.includes(msg.id) ? st.unpin_msg : st.pin_msg}
+                      </button>
+                      {msg.content && !msg.decryptionFailed && !msg.secureAttachment && (
+                        <button onClick={() => { setMenuMsgId(null); setForwardMsgState(msg); }} data-testid="msg-action-forward"
+                          className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-popover-foreground hover:bg-accent">
+                          <Forward size={12} /> {st.forward_msg}
+                        </button>
+                      )}
+                      {!msg.decryptionFailed && (msg.fileUrl || msg.videoUrl || msg.audioUrl || (msg.content && !msg.secureAttachment)) && (
+                        <button onClick={() => downloadMessage(msg)} data-testid="msg-action-download"
+                          className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-popover-foreground hover:bg-accent">
+                          <Download size={12} /> {st.download_msg}
+                        </button>
+                      )}
+                      <div className="border-t border-border/40" />
+                      <button onClick={() => void deleteForMe(msg.id)} data-testid="msg-action-delete-me"
+                        className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-destructive hover:bg-accent">
+                        <Trash2 size={12} /> {st.delete_for_me}
+                      </button>
+                      {(mine || activeRoom.type === "direct" || activeRoom.createdBy === user.id) && (
+                        <button onClick={() => deleteMessage(msg.id)} data-testid="msg-action-delete-everyone"
                           className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-destructive hover:bg-accent">
-                          <Trash2 size={12} /> حذف عند الطرفين
+                          <Trash2 size={12} /> {st.delete_for_everyone}
+                        </button>
+                      )}
+                      {!mine && msg.userId && activeRoom.type === "direct" && (
+                        <button onClick={() => void deleteAndBlock(msg)} data-testid="msg-action-delete-block"
+                          className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-destructive hover:bg-accent">
+                          <Trash2 size={12} /> {st.delete_and_block ?? "حذف مع حظر"}
                         </button>
                       )}
                     </div>
@@ -3532,6 +3831,12 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
               </div>
             </div>
             <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 90px" }}>
+              {(roomFlags.archived.length > 0 || showArchived) && (
+                <button type="button" onClick={() => setShowArchived(v => !v)} data-testid="button-toggle-archived"
+                  style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", background: "transparent", border: "none", color: GOLD, fontSize: 13, fontWeight: 700, padding: "8px 0", cursor: "pointer" }}>
+                  <Archive size={15} /> {showArchived ? `← ${st.back ?? ""}` : `${st.archived_chats} (${roomFlags.archived.length})`}
+                </button>
+              )}
               {filteredRooms.length === 0 && (
                 <p style={{ color: "#444", fontSize: 13, textAlign: "center", marginTop: 32 }}>{st.no_messages}</p>
               )}
