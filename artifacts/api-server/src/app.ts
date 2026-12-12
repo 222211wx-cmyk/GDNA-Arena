@@ -166,6 +166,21 @@ export const sessionMiddleware = session({
 });
 
 app.use((req, _res, next) => withRequestHost(req.hostname, next));
+// A stale host-only "connect.sid" (issued before the cookie got Domain=gdnaarena.app) is sent next to the
+// fresh domain cookie. express-session reads the FIRST one, the stale one, so every request looks signed out
+// right after a good login, and the domain-scoped clearCookie can never delete the host-only copy.
+// With two session cookies keep the newest for this request and expire the host-only copy.
+app.use((req, res, next) => {
+  const header = req.headers.cookie;
+  if (header && (header.match(/(?:^|;\s*)connect\.sid=/g) ?? []).length > 1) {
+    // Browsers list older cookies first, so the last connect.sid is the freshest one.
+    const parts = header.split(";").map(c => c.trim());
+    const lastSid = parts.map(c => c.startsWith("connect.sid=")).lastIndexOf(true);
+    req.headers.cookie = parts.filter((c, i) => !c.startsWith("connect.sid=") || i === lastSid).join("; ");
+    res.clearCookie("connect.sid", { path: "/", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+  }
+  next();
+});
 app.use(sessionMiddleware);
 // Self-heal: a session cookie issued with a wrong/stale Domain is re-issued
 // with the correct one on the next response (rolling), no re-login needed.
