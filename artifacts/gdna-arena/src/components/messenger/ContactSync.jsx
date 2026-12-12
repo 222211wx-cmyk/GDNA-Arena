@@ -96,11 +96,12 @@ const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", displ
 // Browsers without a picker get a plain name + number form. Nothing is sent to the server.
 export default function ContactSync({ currentUserId = /** @type {any} */ (undefined), userId = currentUserId, st = {}, style = /** @type {any} */ ({}),
   onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined),
-  profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined) }) {
+  profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined), onWipeWith = /** @type {any} */ (undefined) }) {
   const [open, setOpen] = useState(/** @type {any} */ (null));
   const [privacy, setPrivacy] = useState(() => loadPrivacy(userId));
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState(/** @type {any} */ (null));
   const [addQ, setAddQ] = useState("");
 
   const [contacts, setContacts] = useState(() => loadContacts(userId));
@@ -155,6 +156,15 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
     }
   }
 
+  // Pour moi: remove the contact from this device only.
+  // Pour tous: also wipe the 1-1 conversation with that account on both sides.
+  async function removeContact(c, everyone) {
+    if (!window.confirm(st.delete_all_confirm && everyone ? st.delete_all_confirm : (st.delete_me_confirm ?? "واش متأكد؟"))) return;
+    if (everyone && c.accountId && !(await onWipeWith?.(c.accountId.trim()))) { setMsg(st.action_failed ?? "Error"); return; }
+    save(contacts.filter(x => x !== c));
+    setDeleting(null); setOpen(null); setMsg("");
+  }
+
   function addManual(e) {
     e.preventDefault();
     if (digits(phone).length < 5) return;
@@ -207,6 +217,27 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
         <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>ID {st.account ?? "الحساب"}</label>
         <input defaultValue={open.accountId ?? ""} onBlur={e => update(open, { accountId: e.target.value.trim() })} dir="ltr" data-testid="input-contact-id" style={input} />
         <p style={{ margin: "6px 0 0", color: "#666", fontSize: 11 }}>{st.contact_local_note ?? "كلشي كيتحفظ فهاتفك فقط."}</p>
+        <button type="button" onClick={() => setDeleting(open)} data-testid="button-contact-delete"
+          style={{ marginTop: 14, padding: "10px 12px", borderRadius: 12, border: "1px solid #ef444466", background: "transparent", color: "#ef4444", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
+          🗑 {st.delete_contact ?? "حذف جهة الاتصال"}
+        </button>
+        {deleting && (
+          <div role="dialog" aria-modal="true" data-testid="contact-delete-dialog" onClick={() => setDeleting(null)}
+            style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 360px)", padding: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <p style={{ margin: 0, color: "#ef4444", fontWeight: 800 }}>{st.delete_contact ?? "حذف جهة الاتصال"}</p>
+                <button type="button" onClick={() => setDeleting(null)} aria-label={st.close ?? "×"} data-testid="contact-delete-close"
+                  style={{ background: "none", border: 0, color: "#888", fontSize: 20, cursor: "pointer" }}>×</button>
+              </div>
+              <button type="button" onClick={() => removeContact(deleting, false)} data-testid="contact-delete-me"
+                style={{ width: "100%", marginTop: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: "#ef4444", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{st.delete_for_me ?? "حذف ليا فقط"}</button>
+              <button type="button" onClick={() => removeContact(deleting, true)} data-testid="contact-delete-all"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: "#ef4444", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{st.delete_for_everyone ?? "حذف للجميع"}</button>
+              <p style={{ margin: "8px 0 0", color: "#888", fontSize: 11 }}>{st.contact_delete_all_note ?? "للجميع: كتتمسح كذلك المحادثة 1-1 عند الطرفين."}</p>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

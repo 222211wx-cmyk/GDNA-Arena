@@ -29,6 +29,7 @@ export interface DmRoom {
   name?: string;
   type: string;   // direct | group
   icon?: string;
+  createdBy?: number | null; // group admin
   createdAt: string;
   members: {
     userId: number;

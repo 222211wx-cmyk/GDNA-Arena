@@ -444,6 +444,21 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
   const call = useCallContext();
   const { user: authUser } = useAuth();
   const { data: myProfile } = useMyCitizenProfile();
+  // "Pour tous" on a contact: also wipe the 1-1 conversation with that account for both sides.
+  const onWipeWith = useCallback(async (username: string): Promise<boolean> => {
+    if (!isOnline) { onOffline(); return false; }
+    try {
+      const r = await fetch(api("/api/messages/rooms"), { credentials: "include", cache: "no-store" });
+      if (!r.ok) return false;
+      const rooms = ((await r.json()).rooms ?? []) as DmRoom[];
+      const room = rooms.find(x => x.type === "direct" && x.members.some(m => m.username.toLowerCase() === username.toLowerCase()));
+      if (!room) return true;
+      const w = await fetch(api(`/api/messages/rooms/${room.id}/wipe`), { method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "all" }) });
+      if (w.ok) window.dispatchEvent(new CustomEvent("amis:room-deleted", { detail: { roomId: room.id } }));
+      return w.ok;
+    } catch { return false; }
+  }, [isOnline, onOffline]);
   // Own profile only (never device contacts): what ContactSync may send once the owner enables it.
   const contactProfile = {
     name: myProfile?.displayName ?? authUser?.displayName ?? user.username,
@@ -534,7 +549,7 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
           ))}
         </div>
       )}
-      {!callMode && tab === "mine" ? <ContactSync key={user?.id} currentUserId={user?.id} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={(username: string) => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username: string, video: boolean) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
+      {!callMode && tab === "mine" ? <ContactSync key={user?.id} currentUserId={user?.id} onWipeWith={onWipeWith} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={(username: string) => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username: string, video: boolean) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
       <div style={{ padding: "10px 14px" }}>
         <div style={{ position: "relative" }}>
           <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
@@ -811,6 +826,9 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   const handledCmd = useRef<number | null>(command?.id ?? null);
   const searchRef = useRef<HTMLInputElement>(null);
   const diaryRef = useRef<HTMLDivElement>(null);
+  const [callMenuId, setCallMenuId] = useState<number | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearText, setClearText] = useState("");
   const communityRef = useRef<HTMLDivElement>(null);
 
   // ── Honest network status for the direct WebRTC call path ────────────────
@@ -869,18 +887,38 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
     handledCmd.current = command.id;
     if (command.name === "search") searchRef.current?.focus();
     if (command.name === "settings") setShowSettings(s => !s);
-    if (command.name === "clearLog") {
-      if (window.confirm("حذف سجل المكالمات من هذا الجهاز؟")) {
-        const now = Date.now();
-        try { localStorage.setItem(CALLS_CLEARED_KEY, String(now)); } catch { /* storage unavailable */ }
-        setClearedAt(now);
-        onToast("تم حذف السجل");
-      }
-    }
+    if (command.name === "clearLog") { setClearText(""); setClearOpen(true); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command?.id]);
 
   const peer = (r: CallRecord) => r.callerId === user.id ? r.calleeUsername : r.callerUsername;
+  async function clearJournal(scope: "me" | "all") {
+    if (!["حذف", "delete", "supprimer", "eliminar", "löschen"].includes(clearText.trim().toLowerCase())) return;
+    if (!isOnline) { onOffline(); return; }
+    const res = await fetch(api(`/api/calls/history?scope=${scope}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    if (!res?.ok) { onToast(st.action_failed ?? "Error"); return; }
+    const now = Date.now();
+    try { localStorage.setItem(CALLS_CLEARED_KEY, String(now)); } catch { /* storage unavailable */ }
+    setClearedAt(now); setRecords([]); setClearOpen(false); setClearText("");
+    onToast("تم حذف السجل");
+  }
+  async function deleteCall(r: CallRecord, mode: "me" | "all" | "block") {
+    setCallMenuId(null);
+    if (!isOnline) { onOffline(); return; }
+    if (!window.confirm(mode === "all" ? (st.delete_all_confirm ?? "واش متأكد؟ غادي تتحذف عند الطرفين.")
+        : mode === "block" ? (st.delete_block_confirm ?? "واش متأكد؟ غادي تتحذف المكالمة وغادي يتحظر الطرف الآخر.")
+        : (st.delete_me_confirm ?? "واش متأكد؟"))) return;
+    const res = await fetch(api(`/api/calls/history/${r.id}?scope=${mode === "all" ? "all" : "me"}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    if (!res?.ok) { onToast(st.action_failed ?? "Error"); return; }
+    setRecords(prev => prev.filter(x => x.id !== r.id));
+    if (mode === "block") {
+      const otherId = r.callerId === user.id ? r.calleeId : r.callerId;
+      if (otherId) {
+        const b = await fetch(api(`/api/solidarity/blocks/${otherId}`), { method: "POST", credentials: "include" }).catch(() => null);
+        onToast(b?.ok ? (st.deleted_blocked ?? "تم الحذف والحظر") : (st.action_failed ?? "Error"));
+      }
+    }
+  }
   const statusLabel = (s: string) =>
     s === "missed" ? (st.call_missed ?? "Missed") : s === "answered" ? (st.call_answered ?? "Answered") : (st.call_ended ?? "Ended");
   const connectionResult = connectionTest === "ready"
@@ -957,6 +995,30 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
         )}
 
         {/* Phone diary: recent calls */}
+        {clearOpen && (
+          <div role="dialog" aria-modal="true" data-testid="clear-journal-dialog" onClick={() => setClearOpen(false)}
+            style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 380px)", padding: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <p style={{ color: "#ef4444", fontWeight: 800, margin: 0, fontSize: 15 }}>حذف سجل المكالمات كامل</p>
+                <button type="button" onClick={() => setClearOpen(false)} aria-label={st.close ?? "×"} data-testid="clear-journal-close"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
+              </div>
+              <p style={{ color: "#888", fontSize: 12, margin: "8px 0 6px" }}>{st.wipe_type ?? "اكتب كلمة «حذف» للتأكيد"}</p>
+              <input value={clearText} onChange={e => setClearText(e.target.value)} dir="auto" data-testid="clear-journal-input"
+                style={{ width: "100%", boxSizing: "border-box", background: "#0d0d0d", border: "1px solid #ffffff22", borderRadius: 10, color: "#fff", padding: "10px 12px", fontSize: 15, outline: "none" }} />
+              {(["me", "all"] as const).map(scope => {
+                const ok = ["حذف", "delete", "supprimer", "eliminar", "löschen"].includes(clearText.trim().toLowerCase());
+                return (
+                  <button key={scope} type="button" disabled={!ok} onClick={() => void clearJournal(scope)} data-testid={`clear-journal-${scope}`}
+                    style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: ok ? "#ef4444" : "#ef444422", color: ok ? "#fff" : "#ef444488", fontWeight: 800, fontSize: 14, cursor: ok ? "pointer" : "not-allowed" }}>
+                    {scope === "me" ? (st.delete_for_me ?? "حذف ليا فقط") : (st.delete_for_everyone ?? "حذف للجميع")}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div ref={diaryRef} data-testid="calls-diary">
           <p style={sectionTitle}>يوميات الهاتف</p>
           {loading && <p style={{ color: "#444", textAlign: "center", padding: 24 }}>…</p>}
@@ -967,7 +1029,8 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
             </div>
           )}
           {shownRecords.map(r => (
-            <button key={r.id} data-testid={`call-row-${r.id}`} aria-label={`${peer(r)}`}
+            <div key={r.id} style={{ position: "relative", display: "flex", alignItems: "center" }}>
+            <button data-testid={`call-row-${r.id}`} aria-label={`${peer(r)}`}
               onClick={() => (isOnline ? onRecall(peer(r), r.callType === "video") : onOffline())}
               style={{ width: "100%", textAlign: "start", background: "none", border: 0, borderBottom: "1px solid #ffffff10", cursor: "pointer", display: "flex", alignItems: "center", gap: 12, padding: "10px 4px", minHeight: 44 }}>
               <Avatar name={peer(r)} size={44} />
@@ -991,6 +1054,17 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
               <span style={{ fontSize: 11, color: "#ffffff50", flexShrink: 0 }}>{timeAgo(r.startedAt, st, getMessengerIntlLocale(lang))}</span>
               {r.callType === "video" ? <Video size={18} style={{ color: GOLD, flexShrink: 0 }} /> : <Phone size={18} style={{ color: GOLD, flexShrink: 0 }} />}
             </button>
+            <button type="button" data-testid={`call-delete-${r.id}`} aria-label={st.delete_for_me ?? "Delete"} onClick={() => setCallMenuId(v => v === r.id ? null : r.id)}
+              style={{ background: "none", border: 0, cursor: "pointer", color: "#ef4444", padding: 8, flexShrink: 0 }}><Trash2 size={16} /></button>
+            {callMenuId === r.id && (
+              <div role="menu" data-testid={`call-delete-menu-${r.id}`} style={{ position: "absolute", insetInlineEnd: 8, top: "100%", zIndex: 5, minWidth: 190, background: "#161616", border: `1px solid ${GOLD_A(0.25)}`, borderRadius: 12, padding: 4, boxShadow: "0 10px 30px rgba(0,0,0,.6)" }}>
+                <button type="button" onClick={() => void deleteCall(r, "me")} data-testid="call-delete-me" style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#fff", padding: "9px 10px", fontSize: 13, cursor: "pointer" }}>{st.delete_for_me ?? "حذف ليا فقط"}</button>
+                <button type="button" onClick={() => void deleteCall(r, "all")} data-testid="call-delete-all" style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#ef4444", padding: "9px 10px", fontSize: 13, cursor: "pointer" }}>{st.delete_for_everyone ?? "حذف للجميع"}</button>
+                <button type="button" onClick={() => void deleteCall(r, "block")} data-testid="call-delete-block" style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#ef4444", padding: "9px 10px", fontSize: 13, cursor: "pointer" }}>{st.delete_and_block ?? "حذف مع حظر"}</button>
+                <button type="button" onClick={() => setCallMenuId(null)} aria-label={st.close ?? "×"} style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#888", padding: "9px 10px", fontSize: 13, cursor: "pointer" }}>×</button>
+              </div>
+            )}
+            </div>
           ))}
         </div>
 
@@ -1434,6 +1508,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const [showArchived, setShowArchived] = useState(false);
   const [pinnedIds,   setPinnedIds]   = useState<number[]>([]);
   const [forwardMsgState, setForwardMsgState] = useState<DmMessage | null>(null);
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [wipeText, setWipeText] = useState("");
+  const [wipeBusy, setWipeBusy] = useState(false);
   const [isMobile,    setIsMobile]    = useState(typeof window !== "undefined" && window.innerWidth < 640);
   const [e2eReady,     setE2eReady]    = useState(false);
   const [e2eTerminalError, setE2eTerminalError] = useState<SecureDeviceRegistrationError | null>(null);
@@ -2257,6 +2334,41 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     }
     document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // Delete for everyone + block the sender (unwanted / spam message in a 1-1 conversation).
+  async function deleteAndBlock(msg: DmMessage) {
+    if (!activeRoom || !msg.userId || msg.userId === user?.id) return;
+    if (!isOnline) { blockOffline(); return; }
+    if (!window.confirm(st.delete_block_confirm ?? "واش متأكد؟ غادي تتحذف الرسالة عند الطرفين وغادي يتحظر المرسل.")) return;
+    setMenuMsgId(null);
+    const del = await fetch(api(`/api/messages/rooms/${activeRoom.id}/messages/${msg.id}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    if (!del?.ok) { setToast(st.action_failed); return; }
+    setMessages(prev => prev.filter(m => m.id !== msg.id));
+    const blk = await fetch(api(`/api/solidarity/blocks/${msg.userId}`), { method: "POST", credentials: "include" }).catch(() => null);
+    if (blk?.ok) setActiveRoom(prev => prev && prev.id === activeRoom.id ? { ...prev, blockedByMe: true } : prev);
+    setToast(blk?.ok ? (st.deleted_blocked ?? "تم الحذف والحظر") : st.action_failed);
+    loadRooms();
+  }
+
+  const WIPE_WORDS = ["حذف", "delete", "supprimer", "eliminar", "löschen"];
+  async function wipeConversation(scope: "me" | "all") {
+    if (!activeRoom || wipeBusy) return;
+    if (!isOnline) { blockOffline(); return; }
+    if (!WIPE_WORDS.includes(wipeText.trim().toLowerCase())) return;
+    setWipeBusy(true);
+    const roomId = activeRoom.id;
+    const r = scope === "all"
+      ? await fetch(api(`/api/messages/rooms/${roomId}/wipe`), { method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "all" }) }).catch(() => null)
+      : await fetch(api(`/api/messages/rooms/${roomId}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    setWipeBusy(false);
+    if (r?.ok) {
+      setWipeOpen(false); setWipeText("");
+      removeRoomFromAllSurfaces(roomId);
+      setToast(st.conversation_deleted ?? "Conversation deleted");
+    } else if (r?.status === 403) setToast(st.wipe_admin_only ?? "فقط أدمن المجموعة يقدر يحذفها للجميع");
+    else setToast(st.action_failed);
   }
 
   async function deleteMessage(msgId: number) {
@@ -3168,9 +3280,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             };
             const doDelete = async () => {
               if (!isOnline) { blockOffline(); return; }
-              if (!window.confirm(st.delete_conversation_confirm ?? "Delete this conversation from your messages? The other member keeps their copy.")) return;
-              const r = await fetch(api(`/api/messages/rooms/${activeRoom.id}`), { method: "DELETE", credentials: "include" }).catch(() => null);
-              if (r?.ok) { removeRoomFromAllSurfaces(activeRoom.id); setToast(st.conversation_deleted ?? "Conversation deleted"); }
+              setWipeText(""); setWipeOpen(true);
             };
             const openCard = () => { if (isDirectRoom) setDrawerUsername(peer); else setShowSettings(true); };
             const tools: Array<[string, string, () => void]> = [
@@ -3288,6 +3398,40 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
               {m.content || "…"}
             </button>
           ))}
+        </div>
+      )}
+      {wipeOpen && activeRoom && (
+        <div role="dialog" aria-modal="true" data-testid="wipe-dialog" onClick={() => setWipeOpen(false)}
+          style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 380px)", padding: 14 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <p style={{ color: "#ef4444", fontWeight: 800, margin: 0, fontSize: 15 }}>{st.delete_whole_chat ?? "حذف المحادثة كاملة"}</p>
+              <button type="button" onClick={() => setWipeOpen(false)} aria-label={st.close ?? "×"} data-testid="wipe-close"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
+            </div>
+            <p style={{ color: "#bbb", fontSize: 13, lineHeight: 1.6, margin: "8px 0" }}>
+              {st.wipe_warning ?? "هادا غادي يمسح كلشي نهائيا: الرسائل، الصور، الوثائق، الفيديو، المكالمات، التسجيلات، الأرشيف والتثبيت."}
+            </p>
+            <p style={{ color: "#888", fontSize: 12, margin: "0 0 6px" }}>{st.wipe_type ?? "اكتب كلمة «حذف» للتأكيد"}</p>
+            <input value={wipeText} onChange={e => setWipeText(e.target.value)} dir="auto" data-testid="wipe-input" autoFocus
+              style={{ width: "100%", boxSizing: "border-box", background: "#0d0d0d", border: "1px solid #ffffff22", borderRadius: 10, color: "#fff", padding: "10px 12px", fontSize: 15, outline: "none" }} />
+            {(() => {
+              const ok = WIPE_WORDS.includes(wipeText.trim().toLowerCase()) && !wipeBusy;
+              const canAll = activeRoom.type === "direct" || activeRoom.createdBy === user.id;
+              const btn = (enabled: boolean): React.CSSProperties => ({ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466",
+                background: enabled ? "#ef4444" : "#ef444422", color: enabled ? "#fff" : "#ef444488", fontWeight: 800, fontSize: 14, cursor: enabled ? "pointer" : "not-allowed" });
+              return (<>
+                <button type="button" disabled={!ok} onClick={() => void wipeConversation("me")} data-testid="wipe-me" style={btn(ok)}>
+                  {activeRoom.type === "direct" ? (st.delete_for_me ?? "حذف ليا فقط") : (st.leave_delete_me ?? "حذف ليا فقط (نخرج من المجموعة)")}
+                </button>
+                {canAll && (
+                  <button type="button" disabled={!ok} onClick={() => void wipeConversation("all")} data-testid="wipe-all" style={btn(ok)}>
+                    {st.delete_for_everyone ?? "حذف للجميع"}
+                  </button>
+                )}
+              </>);
+            })()}
+          </div>
         </div>
       )}
       {forwardMsgState && (
@@ -3446,10 +3590,16 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                         className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-destructive hover:bg-accent">
                         <Trash2 size={12} /> {st.delete_for_me}
                       </button>
-                      {mine && (
+                      {(mine || activeRoom.type === "direct" || activeRoom.createdBy === user.id) && (
                         <button onClick={() => deleteMessage(msg.id)} data-testid="msg-action-delete-everyone"
                           className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-destructive hover:bg-accent">
                           <Trash2 size={12} /> {st.delete_for_everyone}
+                        </button>
+                      )}
+                      {!mine && msg.userId && activeRoom.type === "direct" && (
+                        <button onClick={() => void deleteAndBlock(msg)} data-testid="msg-action-delete-block"
+                          className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-destructive hover:bg-accent">
+                          <Trash2 size={12} /> {st.delete_and_block ?? "حذف مع حظر"}
                         </button>
                       )}
                     </div>

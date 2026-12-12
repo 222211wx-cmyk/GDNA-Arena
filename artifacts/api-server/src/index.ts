@@ -1029,6 +1029,9 @@ async function ensureTables() {
       "archived" boolean NOT NULL DEFAULT false, "recorded" boolean NOT NULL DEFAULT false,
       "updated_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("user_id", "room_id")
     )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "call_history_hidden" (
+      "user_id" integer NOT NULL, "call_id" integer NOT NULL, PRIMARY KEY ("user_id", "call_id")
+    )`);
     await pool.query(`CREATE TABLE IF NOT EXISTS "dm_message_pins" (
       "room_id" integer NOT NULL, "message_id" integer NOT NULL, "pinned_by" integer NOT NULL,
       "created_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("room_id", "message_id")

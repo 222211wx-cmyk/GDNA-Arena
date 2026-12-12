@@ -43,8 +43,25 @@ test("delete-for-me, archive, recording and pins are per-account and member-only
   assert.equal((await req(`/messages/rooms/${roomId}/messages/${msgId}/hide`, { method: "POST", headers: { cookie: b } })).status, 200);
   assert.deepEqual(await history(b), []);
   assert.deepEqual(await history(a), [msgId]);
-  // Delete for everyone: author only.
-  assert.equal((await req(`/messages/rooms/${roomId}/messages/${msgId}`, { method: "DELETE", headers: { cookie: b } })).status, 403);
-  assert.equal((await req(`/messages/rooms/${roomId}/messages/${msgId}`, { method: "DELETE", headers: { cookie: a } })).status, 200);
+  // 1-1: either member may delete for everyone (incoming included); outsiders may not.
+  assert.equal((await req(`/messages/rooms/${roomId}/messages/${msgId}`, { method: "DELETE", headers: { cookie: c } })).status, 403);
+  assert.equal((await req(`/messages/rooms/${roomId}/messages/${msgId}`, { method: "DELETE", headers: { cookie: b } })).status, 200);
   assert.deepEqual(await history(a), []);
+
+  // Wipe: outsider refused, member wipes the 1-1 room for both.
+  assert.equal((await req(`/messages/rooms/${roomId}/wipe`, { method: "POST", headers: { cookie: c }, body: JSON.stringify({ scope: "all" }) })).status, 403);
+  assert.equal((await req(`/messages/rooms/${roomId}/wipe`, { method: "POST", headers: { cookie: b }, body: JSON.stringify({ scope: "all" }) })).status, 200);
+  assert.equal((await req(`/messages/rooms/${roomId}`, { headers: { cookie: a } })).status, 403);
+
+  // Group: only the creator may delete others' messages / wipe for everyone.
+  const g = (await (await req("/messages/rooms", { method: "POST", headers: { cookie: a }, body: JSON.stringify({ type: "group", name: `g${s}`, memberUsernames: [bName] }) })).json()).room;
+  if (g?.id) {
+    const gm = await req(`/messages/rooms/${g.id}/send`, { method: "POST", headers: { cookie: b }, body: JSON.stringify({ content: "x", type: "text" }) });
+    if (gm.status === 200) {
+      const gid = (await gm.json()).message.id;
+      assert.equal((await req(`/messages/rooms/${g.id}/wipe`, { method: "POST", headers: { cookie: b }, body: JSON.stringify({ scope: "all" }) })).status, 403);
+      assert.equal((await req(`/messages/rooms/${g.id}/messages/${gid}`, { method: "DELETE", headers: { cookie: a } })).status, 200);
+      assert.equal((await req(`/messages/rooms/${g.id}/wipe`, { method: "POST", headers: { cookie: a }, body: JSON.stringify({ scope: "all" }) })).status, 200);
+    }
+  }
 });
