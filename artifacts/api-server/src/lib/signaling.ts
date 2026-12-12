@@ -412,7 +412,7 @@ export function attachSignalingServer(httpServer: Server, sessionMiddleware: Req
           stage = "block-policy";
           if (await currentCallBlocked(self.userId, callee.id)) { send(ws, { type: "call-blocked", callId: msg.callId }); return; }
           stage = "secure-envelope";
-          if (!await validateEnvelope(callee.id, msg.e2e)) { send(ws, { type: "call-unavailable", callId: msg.callId, code: "SECURE_DEVICE_KEYS_CHANGED", reason: "secure-device-keys-changed" }); return; }
+          if (msg.e2e !== undefined && !await validateEnvelope(callee.id, msg.e2e)) { send(ws, { type: "call-unavailable", callId: msg.callId, code: "SECURE_DEVICE_KEYS_CHANGED", reason: "secure-device-keys-changed" }); return; }
           stage = "durable-create";
           const record = await createAuthoritativeCall({
             callId: msg.callId, caller: { id: self.userId, name: self.username, avatar: await callerAvatar(self.userId) },
@@ -502,7 +502,7 @@ export function attachSignalingServer(httpServer: Server, sessionMiddleware: Req
             (current.transport.provider === "webrtc" && current.deferredMedia && msg.answer !== null && !validDescription(msg.answer, "answer")) ||
             (current.transport.provider === "agora" && msg.answer !== null) ||
             await currentCallBlocked(current.caller.id, self.userId)) { return; }
-          if (!await validateEnvelope(self.userId, current.e2e as E2eCallEnvelope | undefined)) {
+          if (current.e2e && !await validateEnvelope(self.userId, current.e2e as unknown as E2eCallEnvelope | undefined)) {
             send(ws, { type: "call-unavailable", callId: msg.callId, code: "SECURE_DEVICE_KEYS_CHANGED" });
             return;
           }

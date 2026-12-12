@@ -641,7 +641,7 @@ router.get("/messages/e2e/users/:username/key", async (req, res): Promise<void> 
     res.status(403).json({ error: "Communication is unavailable for this citizen" }); return;
   }
   if (!row.public_key || !row.fingerprint || !row.device_id) {
-    res.status(409).json({ error: "حاول من بعد شوية" }); return;
+    res.status(409).json({ error: "حاول من بعد شوية", userId: row.id }); return;
   }
   res.json({
     userId: row.id,
@@ -1237,7 +1237,11 @@ router.post("/messages/rooms/:id/send", expectedSenderGuard, async (req, res): P
     if (other && def) starPeer = { id: other.id, username: other.username, def };
   }
 
-  if (content && !encryptedEnvelope) {
+  // Attachment sent to a member without an E2E key yet: content is the plain attachment
+  // metadata envelope, not user prose, so chat-content moderation does not apply to it.
+  const plainAttachmentEnvelope = typeof content === "string" && content.startsWith("plain:v1:") &&
+    content.length <= 20_000 && Boolean(audioUrl ?? videoUrl ?? fileUrl);
+  if (content && !encryptedEnvelope && !plainAttachmentEnvelope) {
     const hasAttachment = Boolean(audioUrl ?? videoUrl ?? fileUrl);
     const check = await validateChatContent(content, true);
     if (!check.ok) { res.status(400).json({ error: check.reason }); return; }

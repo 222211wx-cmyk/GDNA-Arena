@@ -63,6 +63,9 @@ import {
   encryptMessagePayload,
   ensureDeviceIdentity,
   isE2EMessage,
+  encodePlainAttachment,
+  decodePlainPayload,
+  isPlainAttachmentMessage,
   type E2ERecipientKey,
   type SecureAttachmentMetadata,
   type SecureMessagePayload,
@@ -1084,6 +1087,12 @@ function attachmentLabel(metadata: SecureAttachmentMetadata, st: Record<string, 
 
 async function decryptMessageForUser(message: DmMessage, userId: number, st: Record<string, string>): Promise<DmMessage> {
   let next = { ...message };
+  if (message.content && isPlainAttachmentMessage(message.content)) {
+    const plain = decodePlainPayload(message.content);
+    if (plain?.kind === "attachment") {
+      next = { ...next, content: attachmentLabel(plain.attachment, st), secureAttachment: plain.attachment, encrypted: false };
+    }
+  }
   if (message.content && isE2EMessage(message.content)) {
     try {
       const payload = await decryptMessagePayload(message.content, userId);
@@ -1105,6 +1114,10 @@ async function decryptMessageForUser(message: DmMessage, userId: number, st: Rec
         decryptionFailed: true,
       };
     }
+  }
+  if (message.replyTo?.content && isPlainAttachmentMessage(message.replyTo.content)) {
+    const plain = decodePlainPayload(message.replyTo.content);
+    if (plain?.kind === "attachment") next.replyTo = { ...message.replyTo, content: attachmentLabel(plain.attachment, st) };
   }
   if (message.replyTo?.content && isE2EMessage(message.replyTo.content)) {
     try {
@@ -1719,6 +1732,12 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       // Server returns rooms newest-first; preserve that order — never re-sort client-side.
       const list: DmRoom[] = await Promise.all(((j.rooms ?? []) as DmRoom[]).map(async room => {
         const content = room.lastMessage?.content;
+        if (content && isPlainAttachmentMessage(content)) {
+          const plain = decodePlainPayload(content);
+          return plain?.kind === "attachment" && room.lastMessage
+            ? { ...room, lastMessage: { ...room.lastMessage, content: attachmentLabel(plain.attachment, st) } }
+            : room;
+        }
         if (!content || !isE2EMessage(content)) return room;
         try {
           const payload = await decryptMessagePayload(content, user.id);
@@ -2106,11 +2125,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       for (let attempt = 0; attempt < 2; attempt++) {
         let keyData: { keys?: E2ERecipientKey[]; missingUserIds?: number[] } = {};
         let peerNotReady = true;
-        // Attachments need every member's key. A member whose key is not registered
-        // yet gets it created by their own app in the background, so wait for it
-        // (up to ~30s) instead of failing the upload.
-        for (let wait = 0; wait < (secureAttachment ? 15 : 1); wait++) {
-          if (wait) await new Promise(resolve => setTimeout(resolve, 2_000));
+        // Never wait for a peer key: without one the message or attachment is sent
+        // immediately, not end-to-end encrypted.
+        for (let wait = 0; wait < 1; wait++) {
           if (!mountedRef.current || !shouldSend()) return false;
           if (!deviceReady) {
             try { await ensureE2eRegistered(); deviceReady = true; } catch { /* keeper retries */ }
@@ -2124,12 +2141,10 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           peerNotReady = !deviceReady || Boolean(keyData.missingUserIds?.length) || !keyData.keys?.length;
           if (!peerNotReady) break;
         }
-        // The other citizen has not opened the app since secure messaging
-        // became automatic: send normally, no blocking error. Their key is
-        // created in the background the next time they sign in.
-        if (peerNotReady && secureAttachment) throw new Error(st.send_failed);
+        // A member has no E2E key yet: send normally (attachments carry their
+        // metadata in a plain envelope). Never a blocking error.
         const body = peerNotReady
-          ? { ...baseBody }
+          ? { ...baseBody, ...(secureAttachment ? { content: encodePlainAttachment(secureAttachment) } : {}) }
           : { ...baseBody, content: await encryptMessagePayload(payload, keyData.keys!) };
         if (!mountedRef.current || !shouldSend()) return false;
         r = await fetch(api(`/api/messages/rooms/${roomId}/send`), {

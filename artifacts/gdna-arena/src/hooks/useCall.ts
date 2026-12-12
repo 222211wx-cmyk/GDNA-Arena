@@ -270,6 +270,8 @@ export function useCall(user: { id: number; username: string } | null) {
   const [secureCallRegistrationError, setSecureCallRegistrationError] = useState<string | null>(null);
   const secureCallRegistrationRetryRef = useRef<(() => void) | null>(null);
   const secureCallRegistrationReadyRef = useRef(false);
+  // True while the current call runs without E2E frame encryption (peer has no key yet).
+  const [callUnencrypted, setCallUnencrypted] = useState(false);
   const [liveStatus,   setLiveStatus]   = useState<LiveStatus>("idle");
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const [activePeer,   setActivePeer]   = useState<string | null>(null);
@@ -959,7 +961,7 @@ export function useCall(user: { id: number; username: string } | null) {
       "SHA-256",
       new TextEncoder().encode(`gdna-agora:${channel}`),
     ));
-    client.setEncryptionConfig("aes-256-gcm2", encryptionSecret, salt);
+    if (encryptionSecret) client.setEncryptionConfig("aes-256-gcm2", encryptionSecret, salt);
 
     const subscribedMedia = new Set<string>();
     const liveRemotePeers = new Set<string>();
@@ -1372,10 +1374,7 @@ export function useCall(user: { id: number; username: string } | null) {
     // peer connection (or its signed standby token).
     if (!callPcRef.current && agoraStandbyTokenRef.current?.callId !== callId) return;
     const secret = callSecretRef.current;
-    if (!secret) {
-      showCallError("تعذّر تبديل مسار المكالمة الآمن — مفتاح الوسائط غير متاح", 15_000);
-      return;
-    }
+    if (secret === null) return;
     const withVideo = callVideoRef.current;
     // UI mute/video controls change MediaStreamTrack.enabled. Keep those user
     // choices through transport replacement instead of silently unmuting them.
@@ -2421,10 +2420,6 @@ export function useCall(user: { id: number; username: string } | null) {
       showCallError("الاتصال بالشبكة منقطع — انتظر ثوانٍ وأعد المحاولة");
       return;
     }
-    if (!secureCallRegistrationReadyRef.current) {
-      showCallError("🔐 الجهاز الآمن غير مسجل بعد — انتظر التسجيل أو أعد المحاولة من إعدادات الأجهزة");
-      return;
-    }
     const callId = `call_${crypto.randomUUID().replace(/-/g, "")}`;
     setCallBusy(false);
     let offered = false;
@@ -2447,39 +2442,35 @@ export function useCall(user: { id: number; username: string } | null) {
       setCallPhase("ringing");
       setCallStatus("calling");
 
+      // One key lookup, no waiting. If the callee has no E2E key yet the call
+      // still goes out immediately, just without E2E frame encryption.
       let recipients: E2ERecipientKey[] | null = null;
-      // The callee's own app registers its key in the background; wait for it (~15s).
-      const KEY_ATTEMPTS = 10;
-      for (let attempt = 0; attempt < KEY_ATTEMPTS && !recipients; attempt++) {
+      let calleeUserId: number | null = null;
+      try {
         const keyResponse = await fetch(
           apiPath(`/api/messages/e2e/users/${encodeURIComponent(targetUsername)}/key`),
           { credentials: "include" },
         );
-        if (keyResponse.ok) {
-          const keyData = await keyResponse.json() as { keys?: E2ERecipientKey[] };
-          recipients = keyData.keys?.length ? keyData.keys : null;
-          break;
-        }
-        if (keyResponse.status !== 409 || attempt === KEY_ATTEMPTS - 1) {
-          const body = await keyResponse.json().catch(() => ({} as { error?: string }));
-          throw new Error(body.error ?? "Secure call key unavailable");
-        }
-        await new Promise(resolve => setTimeout(resolve, 1_500));
+        const keyData = await keyResponse.json().catch(() => ({})) as { keys?: E2ERecipientKey[]; userId?: number };
+        if (Number.isSafeInteger(keyData.userId)) calleeUserId = keyData.userId!;
+        if (keyResponse.ok && keyData.keys?.length) recipients = keyData.keys;
+      } catch { /* proceed unencrypted */ }
+      const recordingPeerId = recipients?.[0]?.userId ?? calleeUserId;
+      if (typeof recordingPeerId === "number" && Number.isSafeInteger(recordingPeerId)) {
+        setRecordingParticipantIds([user.id, recordingPeerId]);
       }
-      if (!recipients) throw new Error("Secure call key unavailable");
-      // E2EE recipient keys are the existing authenticated target data. Keep
-      // the first user's id as the recording peer; devices never create extra
-      // recording participants.
-      const recordingPeerId = recipients[0]?.userId;
-      if (!Number.isSafeInteger(recordingPeerId)) throw new Error("Secure call recipient is unavailable");
-      setRecordingParticipantIds([user.id, recordingPeerId]);
-      const callSecret = randomSecret();
+      let e2e: { devices: Record<string, unknown> } | undefined;
+      let callSecret = "";
+      if (recipients) {
+        callSecret = randomSecret();
+        const wrappedDevices = await Promise.all(recipients.map(async recipient => [
+          recipient.deviceId,
+          await encryptCallSecret(callSecret, recipient),
+        ] as const));
+        e2e = { devices: Object.fromEntries(wrappedDevices) };
+      }
       callSecretRef.current = callSecret;
-      const wrappedDevices = await Promise.all(recipients.map(async recipient => [
-        recipient.deviceId,
-        await encryptCallSecret(callSecret, recipient),
-      ] as const));
-      const e2e = { devices: Object.fromEntries(wrappedDevices) };
+      setCallUnencrypted(!recipients);
 
       let offer: RTCSessionDescriptionInit | null = null;
       const selectedConfig = await fetchCallRtcConfig();
@@ -2693,8 +2684,9 @@ export function useCall(user: { id: number; username: string } | null) {
         const identity = await ensureDeviceIdentity(user.id);
         assertCanAnswer();
         const envelope = invitation.e2e?.devices?.[identity.deviceId];
-        if (!envelope) throw new Error("Secure call key is unavailable for this device");
-        const secret = await decryptCallSecret(user.id, envelope);
+        if (invitation.e2e?.devices && !envelope) throw new Error("Secure call key is unavailable for this device");
+        setCallUnencrypted(!invitation.e2e?.devices);
+        const secret = envelope ? await decryptCallSecret(user.id, envelope) : "";
         assertCanAnswer();
         callSecretRef.current = secret;
         await createAgoraCall(
@@ -2716,8 +2708,9 @@ export function useCall(user: { id: number; username: string } | null) {
       const identity = await ensureDeviceIdentity(user.id);
       assertCanAnswer();
       const envelope = invitation.e2e?.devices?.[identity.deviceId];
-      if (!envelope) throw new Error("Secure call key is unavailable for this device");
-      const secret = await decryptCallSecret(user.id, envelope);
+      if (invitation.e2e?.devices && !envelope) throw new Error("Secure call key is unavailable for this device");
+      setCallUnencrypted(!invitation.e2e?.devices);
+      const secret = envelope ? await decryptCallSecret(user.id, envelope) : "";
       assertCanAnswer();
       callSecretRef.current = secret;
       const answer = await answerWebRtcOffer({
@@ -3098,7 +3091,7 @@ export function useCall(user: { id: number; username: string } | null) {
     reportSpeakerFailure, reportSpeakerSuccess, reportDeviceRecoveryAttempt,
     ...callPush,
     soundBlocked, enableCallSound,
-    secureCallRegistrationStatus, secureCallRegistrationError, retrySecureCallRegistration,
+    secureCallRegistrationStatus, secureCallRegistrationError, retrySecureCallRegistration, callUnencrypted,
   };
 }
 

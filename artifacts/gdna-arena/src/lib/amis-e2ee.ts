@@ -194,6 +194,23 @@ function validPayload(value: unknown): value is SecureMessagePayload {
     (item.kind === "attachment" && validAttachment(item.attachment));
 }
 
+// Fallback when a recipient has no registered E2E key yet: the message still goes
+// out, readable by the server, and is labelled as not end-to-end encrypted.
+const PLAIN_PREFIX = "plain:v1:";
+export function encodePlainAttachment(attachment: SecureAttachmentMetadata): string {
+  return PLAIN_PREFIX + JSON.stringify({ kind: "attachment", attachment });
+}
+export function isPlainAttachmentMessage(value: string): boolean {
+  return typeof value === "string" && value.startsWith(PLAIN_PREFIX);
+}
+export function decodePlainPayload(value: string): SecureMessagePayload | null {
+  if (!isPlainAttachmentMessage(value)) return null;
+  try {
+    const parsed: unknown = JSON.parse(value.slice(PLAIN_PREFIX.length));
+    return validPayload(parsed) ? parsed : null;
+  } catch { return null; }
+}
+
 export function isE2EMessage(value: string): boolean {
   return typeof value === "string" && value.startsWith(PREFIX);
 }
