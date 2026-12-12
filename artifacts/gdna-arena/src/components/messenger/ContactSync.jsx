@@ -2,17 +2,33 @@ import { useState, useMemo } from "react";
 import { MessageCircle, Phone, Video, Mic, Link2 } from "lucide-react";
 import { apiPath } from "@/lib/network";
 
-// Contacts never leave the device: they live in localStorage under "gdna.contacts". No server.
+// Contacts never leave the device. They are private to ONE account: stored per user id
+// ("gdna.contacts.<id>"), so another account on the same browser never sees them.
 const byName = (list) => [...list].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", "ar", { sensitivity: "base" }));
-export const CONTACTS_KEY = "gdna.contacts";
+export const CONTACTS_PREFIX = "gdna.contacts";
+export const contactsKey = (userId) => `${CONTACTS_PREFIX}.${userId}`;
+const LEGACY_KEY = "gdna.contacts"; // old shared key: owner unknown, so never shown to anyone
+const QUARANTINE_KEY = "gdna.contacts.legacy-unassigned";
 const OLD_KEY = (userId) => `gdna.linkedContacts.${userId ?? "anon"}`;
 
-export function loadContacts(userId) {
+function quarantineLegacy() {
   try {
-    const cur = localStorage.getItem(CONTACTS_KEY);
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy !== null) {
+      if (!localStorage.getItem(QUARANTINE_KEY)) localStorage.setItem(QUARANTINE_KEY, legacy);
+      localStorage.removeItem(LEGACY_KEY);
+    }
+  } catch {}
+}
+
+export function loadContacts(userId) {
+  if (userId == null) return [];
+  try {
+    quarantineLegacy();
+    const cur = localStorage.getItem(contactsKey(userId));
     if (cur) return byName(JSON.parse(cur));
     const old = localStorage.getItem(OLD_KEY(userId));
-    if (old) { localStorage.setItem(CONTACTS_KEY, old); localStorage.removeItem(OLD_KEY(userId)); return byName(JSON.parse(old)); }
+    if (old) { localStorage.setItem(contactsKey(userId), old); localStorage.removeItem(OLD_KEY(userId)); return byName(JSON.parse(old)); }
   } catch {}
   return [];
 }
@@ -23,14 +39,15 @@ export function loadContacts(userId) {
 //  3. Community: its own section, not affected by the others.
 //  4. Family group: opt-in; the owner picks members from their contacts with "+".
 // After a confirmed change in 1 or 4, only what is enabled is POSTed to /api/contacts/privacy.
-export const PRIVACY_KEY = "gdna.contactPrivacy";
+export const privacyKey = (userId) => `gdna.contactPrivacy.${userId}`;
 export const DEFAULT_PRIVACY = {
   personal: { status: false, phone: false, email: false, gallery: false, posts: false },
   family: { enabled: false, members: /** @type {string[]} */ ([]) },
 };
-export function loadPrivacy() {
+export function loadPrivacy(userId) {
   try {
-    const j = JSON.parse(localStorage.getItem(PRIVACY_KEY) || "{}");
+    try { localStorage.removeItem("gdna.contactPrivacy"); } catch {} // old shared key
+    const j = userId == null ? {} : JSON.parse(localStorage.getItem(privacyKey(userId)) || "{}");
     return { personal: { ...DEFAULT_PRIVACY.personal, ...(j.personal ?? {}) },
       family: { enabled: !!j.family?.enabled, members: Array.isArray(j.family?.members) ? j.family.members : [] } };
   } catch { return structuredClone(DEFAULT_PRIVACY); }
@@ -81,7 +98,7 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
   onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined),
   profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined) }) {
   const [open, setOpen] = useState(/** @type {any} */ (null));
-  const [privacy, setPrivacy] = useState(loadPrivacy);
+  const [privacy, setPrivacy] = useState(() => loadPrivacy(userId));
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addQ, setAddQ] = useState("");
@@ -95,14 +112,14 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
 
   const save = (next) => {
     const sorted = byName(next);
-    try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(sorted)); } catch {}
+    try { if (userId != null) localStorage.setItem(contactsKey(userId), JSON.stringify(sorted)); } catch {}
     setContacts(sorted);
   };
 
   // Sections 1 and 4 only: ask first, save on the device, then send the enabled items.
   function changePrivacy(next) {
     if (!window.confirm(st.privacy_confirm ?? "واش متأكد بغيتي تشارك؟")) return false;
-    try { localStorage.setItem(PRIVACY_KEY, JSON.stringify(next)); } catch {}
+    try { if (userId != null) localStorage.setItem(privacyKey(userId), JSON.stringify(next)); } catch {}
     setPrivacy(next);
     const payload = sharePayload(next, profile, contacts);
     fetch(apiPath("/api/contacts/privacy"), { method: "POST", credentials: "include",
