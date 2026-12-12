@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { GOLD, GOLD_A } from "../../components/social/social-i18n";
 import { useLanguage } from "../contexts/language-context";
+import { PasswordInput } from "@/components/ui-password-input";
 import { adminUploadCopy } from "../i18n/admin-upload-copy";
 
 const API = (p: string) => p; // deployed at root; dev proxy handles /api
@@ -182,7 +183,7 @@ export default function AdminWithdrawals() {
            <h1 style={{ color: GOLD, fontSize: 18, fontWeight: 900, margin: "0 0 6px" }}>{c.portal}</h1>
            <p style={{ color: "#888", fontSize: 12, margin: "0 0 18px" }}>{c.portalHelp}</p>
            <label htmlFor="admin-secret" style={{ display: "block", color: "#aaa", fontSize: 12, marginBottom: 6 }}>{c.adminKey}</label>
-           <input id="admin-secret" aria-label={c.adminKey} type="password" value={input} onChange={e => setInput(e.target.value)}
+           <PasswordInput id="admin-secret" aria-label={c.adminKey} value={input} onChange={e => setInput(e.target.value)}
             onKeyDown={e => e.key === "Enter" && input.trim() && (setSecret(input.trim()), load(input.trim()))}
             placeholder="ADMIN_SECRET"
             style={{ width: "100%", boxSizing: "border-box", background: "#111", border: `1px solid ${GOLD_A(0.145)}`, borderRadius: 10, padding: "10px 14px", color: "#fff", fontSize: 14, outline: "none", marginBottom: 12, textAlign: "center" }} />

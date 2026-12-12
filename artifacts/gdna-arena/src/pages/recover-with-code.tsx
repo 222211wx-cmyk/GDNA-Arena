@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { PasswordInput } from "@/components/ui-password-input";
 import { useSearch } from "wouter";
 import { redeemRecoveryCode, type OfflineRecoveryResult } from "@workspace/api-client-react";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
@@ -145,11 +146,11 @@ export default function RecoverWithCode() {
             </div>
             <div className="space-y-1">
               <Label htmlFor="recover-new-password">{copy.newPassword}</Label>
-              <Input id="recover-new-password" type="password" autoComplete="new-password" maxLength={72} value={pw} onChange={e => setPw(e.target.value)} disabled={busy} data-testid="input-recover-new-password" />
+              <PasswordInput id="recover-new-password" autoComplete="new-password" maxLength={72} value={pw} onChange={e => setPw(e.target.value)} disabled={busy} data-testid="input-recover-new-password" />
             </div>
             <div className="space-y-1">
               <Label htmlFor="recover-confirm-password">{copy.confirmPassword}</Label>
-              <Input id="recover-confirm-password" type="password" autoComplete="new-password" maxLength={72} value={pw2} onChange={e => setPw2(e.target.value)} disabled={busy} data-testid="input-recover-confirm-password" />
+              <PasswordInput id="recover-confirm-password" autoComplete="new-password" maxLength={72} value={pw2} onChange={e => setPw2(e.target.value)} disabled={busy} data-testid="input-recover-confirm-password" />
             </div>
             <p className="text-sm text-muted-foreground">{copy.resetWarn}</p>
             {error && <p role="alert" className="text-sm text-destructive" data-testid="status-recover-code-error">{error}</p>}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { PasswordInput } from "@/components/ui-password-input";
 import type { FirebaseOptions } from "firebase/app";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Input } from "@workspace/gdna-ds/components/ui/input";
@@ -146,7 +147,7 @@ export function PhoneRecoveryFlow({ action, config, lang, onSuccess, onCancel, o
       {step === "phone" && <>
         {action !== "reset" && action !== "access" && <div className="space-y-2">
           <Label htmlFor={`${id}-current`}>{copy.currentPassword}</Label>
-          <Input id={`${id}-current`} type="password" autoComplete="current-password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} disabled={busy} required data-testid="input-recovery-current-password" />
+          <PasswordInput id={`${id}-current`} autoComplete="current-password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} disabled={busy} required data-testid="input-recovery-current-password" />
           <p className="text-xs text-muted-foreground">{copy.stepUp}</p>
         </div>}
         <div className="space-y-2">
@@ -173,12 +174,12 @@ export function PhoneRecoveryFlow({ action, config, lang, onSuccess, onCancel, o
         {action === "reset" && <>
           <div className="space-y-2">
             <Label htmlFor={`${id}-new`}>{copy.newPassword}</Label>
-            <Input id={`${id}-new`} type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} minLength={6} disabled={busy} required data-testid="input-recovery-new-password" />
+            <PasswordInput id={`${id}-new`} autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} minLength={6} disabled={busy} required data-testid="input-recovery-new-password" />
             <p className="text-xs text-muted-foreground">{copy.passwordHint}</p>
           </div>
           <div className="space-y-2">
             <Label htmlFor={`${id}-confirm`}>{copy.confirmPassword}</Label>
-            <Input id={`${id}-confirm`} type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} minLength={6} disabled={busy} required data-testid="input-recovery-confirm-password" />
+            <PasswordInput id={`${id}-confirm`} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} minLength={6} disabled={busy} required data-testid="input-recovery-confirm-password" />
           </div>
         </>}
       </>}

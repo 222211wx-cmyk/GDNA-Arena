@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { PasswordInput } from "@/components/ui-password-input";
 import { Link } from "wouter";
 import { generateRecoveryCode, getGetRecoveryCodeStatusQueryKey, removeRecoveryCode, useGetRecoveryCodeStatus, type OfflineRecoveryStatus } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -260,7 +261,7 @@ export function RecoveryCodeSettings({ showPageLink = false }: { showPageLink?: 
         {mode === "generate" && data?.active && <p className="text-sm text-muted-foreground">{copy.passwordStepUp}</p>}
         <div className="space-y-1">
           <Label htmlFor="recovery-code-password">{copy.currentPassword}</Label>
-          <Input ref={passwordRef} id="recovery-code-password" type="password" autoComplete="current-password" value={password} maxLength={1024}
+          <PasswordInput ref={passwordRef} id="recovery-code-password" autoComplete="current-password" value={password} maxLength={1024}
             onChange={e => setPassword(e.target.value)} disabled={busy} data-testid="input-recovery-code-password" />
         </div>
         {mode === "generate" && <div className="flex items-start gap-2">
