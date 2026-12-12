@@ -43,6 +43,7 @@ function getHonorTitle(honorCount: number): { title: string; color: string; badg
 // Exclusions (server-enforced, never client-controlled):
 //   • is_star = TRUE  → hosted world stars are not citizen-discoverable
 //   • password_hash = 'DELETED' → GDPR-erased accounts are not discoverable
+//   • guest sessions (@guest.invalid) are not registered citizens
 router.get("/citizens", async (req, res): Promise<void> => {
   const viewerId = req.session?.userId ?? null;
   const limit  = Math.min(Math.max(parseInt(req.query.limit  as string) || 50,  1), 200);
@@ -74,6 +75,7 @@ router.get("/citizens", async (req, res): Promise<void> => {
       LEFT JOIN citizen_solidarity_profiles sp ON sp.user_id = u.id
      WHERE COALESCE(u.is_star, FALSE) = FALSE
        AND u.password_hash <> 'DELETED'
+       AND COALESCE(u.email, '') NOT LIKE '%@guest.invalid'
        AND u.username ILIKE $1
         AND ($4::integer IS NULL OR NOT EXISTS (
           SELECT 1 FROM citizen_blocks cb WHERE (cb.blocker_id=$4 AND cb.blocked_id=u.id)

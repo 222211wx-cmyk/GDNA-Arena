@@ -778,7 +778,8 @@ router.get("/messages/rooms", async (req, res): Promise<void> => {
       await db.select().from(dmRoomMembers).where(eq(dmRoomMembers.roomId, roomId)), userId);
     const members = await enrichDirectMembers(rawMembers, userId, room.type === "direct");
     const [lastMsg] = await db.select().from(dmMessages)
-      .where(eq(dmMessages.roomId, roomId))
+      .where(and(eq(dmMessages.roomId, roomId),
+        sql`NOT EXISTS (SELECT 1 FROM dm_message_hidden h WHERE h.message_id = ${dmMessages.id} AND h.user_id = ${userId})`))
       .orderBy(desc(dmMessages.createdAt)).limit(1);
     const cnt = await unreadCount(roomId, userId, lastReadAt ?? null);
     // Stable sort key: latest message time, or room creation time as fallback.
@@ -1081,6 +1082,7 @@ router.get("/messages/rooms/:id", async (req, res): Promise<void> => {
   }).from(dmMessages)
     .where(and(eq(dmMessages.roomId, roomId),
       sql`(${dmMessages.expiresAt} IS NULL OR ${dmMessages.expiresAt} > now())`,
+      sql`NOT EXISTS (SELECT 1 FROM dm_message_hidden h WHERE h.message_id = ${dmMessages.id} AND h.user_id = ${userId})`,
       before ? sql`(${dmMessages.createdAt}, ${dmMessages.id}) < (${before.at}::timestamp, ${before.id})` : undefined))
     .orderBy(desc(dmMessages.createdAt), desc(dmMessages.id)).limit(61);
   const hasMore = page.length > 60;
@@ -1527,6 +1529,8 @@ router.delete("/messages/rooms/:roomId/messages/:msgId", async (req, res): Promi
       console.error("Deleted message attachment cleanup failed:", error);
     }
   }
+  await pool.query("DELETE FROM dm_message_hidden WHERE message_id=$1", [msgId]);
+  await pool.query("DELETE FROM dm_message_pins WHERE message_id=$1", [msgId]);
   void broadcastRoomEvent(roomId, {
     type: "chat-message-deleted",
     messageId: msgId,

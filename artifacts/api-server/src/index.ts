@@ -1020,6 +1020,19 @@ async function ensureTables() {
       "reaction" text NOT NULL CHECK (reaction IN ('support','listen','celebrate')),
       "created_at" timestamp NOT NULL DEFAULT now(), UNIQUE ("message_id", "user_id")
     )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "dm_message_hidden" (
+      "user_id" integer NOT NULL, "message_id" integer NOT NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("user_id", "message_id")
+    )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "dm_room_user_state" (
+      "user_id" integer NOT NULL, "room_id" integer NOT NULL,
+      "archived" boolean NOT NULL DEFAULT false, "recorded" boolean NOT NULL DEFAULT false,
+      "updated_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("user_id", "room_id")
+    )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS "dm_message_pins" (
+      "room_id" integer NOT NULL, "message_id" integer NOT NULL, "pinned_by" integer NOT NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("room_id", "message_id")
+    )`);
     await pool.query(`CREATE TABLE IF NOT EXISTS "citizen_blocks" (
       "id" serial PRIMARY KEY, "blocker_id" integer NOT NULL, "blocked_id" integer NOT NULL,
       "created_at" timestamp NOT NULL DEFAULT now(), UNIQUE ("blocker_id", "blocked_id"),
