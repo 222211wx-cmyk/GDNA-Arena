@@ -8,7 +8,7 @@ export const citizenProfilesTable = pgTable("citizen_profiles", {
   city: text("city"),
   interests: jsonb("interests").$type<string[]>().notNull().default([]),
   status: text("status").notNull().default("private"),
-  visibility: text("visibility").notNull().default("everyone"),
+  visibility: text("visibility").notNull().default("private"),
   fieldVisibility: jsonb("field_visibility").$type<Record<string, string>>().notNull().default({}),
   avatarUrl: text("avatar_url"),
   coverUrl: text("cover_url"),
