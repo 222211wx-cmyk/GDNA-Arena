@@ -3,6 +3,7 @@ import { useCall } from "@/client/hooks/useCall";
 import { useAuth } from "@/contexts/AuthContext";
 import CallOverlay from "@/components/CallOverlay";
 import GlobalCallAlerts from "@/components/GlobalCallAlerts";
+import AutoInstallBanner from "@/components/AutoInstallBanner";
 
 type CallCtx = ReturnType<typeof useCall>;
 const CallContext = createContext<CallCtx | null>(null);
@@ -14,6 +15,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   return (
     <CallContext.Provider value={call}>
       {children}
+      <AutoInstallBanner signedIn={!!user} enableCallNotifications={call.enableCallNotifications} />
       <CallOverlay
         status={call.callStatus}
         callPhase={call.callPhase}

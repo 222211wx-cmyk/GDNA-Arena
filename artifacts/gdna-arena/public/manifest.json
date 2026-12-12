@@ -1,6 +1,6 @@
 {
-  "name": "ARENA",
-  "short_name": "ARENA",
+  "name": "GDNA-Arena",
+  "short_name": "GDNA-Arena",
   "description": "ARENA — Play. Compete. Rise. The sovereign play-to-earn gaming and voting platform.",
   "start_url": "./",
   "scope": "./",
@@ -19,10 +19,21 @@
       "src": "./lite-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./lite-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
-  "categories": ["games", "entertainment", "finance"],
+  "categories": [
+    "games",
+    "entertainment",
+    "finance"
+  ],
   "lang": "en",
-  "dir": "auto"
+  "dir": "auto",
+  "id": "./"
 }
