@@ -2283,6 +2283,21 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     return () => { cancelled = true; };
   }, [activeRoom?.id, isOnline]);
 
+  // Keep the opened message menu fully visible (it opens below the message).
+  useEffect(() => {
+    if (menuMsgId === null) return;
+    const t = window.setTimeout(() => {
+      const menu = document.querySelector('[data-testid="msg-menu"]') as HTMLElement | null;
+      let sc: HTMLElement | null = menu?.parentElement ?? null;
+      while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+      if (menu && sc) {
+        const over = menu.getBoundingClientRect().bottom - sc.getBoundingClientRect().bottom;
+        if (over > 0) sc.scrollTop += over + 8;
+      }
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [menuMsgId]);
+
   async function toggleRoomFlag(roomId: number, kind: "archive" | "recording") {
     if (!isOnline) { blockOffline(); return; }
     const key = kind === "archive" ? "archived" : "recorded";
@@ -3541,7 +3556,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   </button>
                   {menuMsgId === msg.id && (
                     <div onClick={e => e.stopPropagation()}
-                      className="absolute bottom-full z-30 min-w-[150px] overflow-hidden rounded-md border border-border bg-popover shadow-lg"
+                      data-testid="msg-menu"
+                      className="absolute top-full z-30 mt-1 min-w-[170px] overflow-hidden rounded-md border border-border bg-popover shadow-lg"
                       style={{ insetInlineEnd: mine ? 0 : "auto", insetInlineStart: mine ? "auto" : 8 }}>
                       {/* Reply */}
                       <button onClick={() => startReply(msg)}
