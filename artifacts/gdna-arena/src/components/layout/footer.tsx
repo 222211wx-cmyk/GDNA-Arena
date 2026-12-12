@@ -1,15 +1,6 @@
 import { Link } from "wouter";
 import { useLang } from "@/contexts/LangContext";
-import { Crown, Shield, Globe, FileCheck, Lock, Cpu, ExternalLink } from "lucide-react";
-
-const CERT_BADGES = [
-  { code: "ISO 27001", color: "text-primary" },
-  { code: "GDPR",      color: "text-primary" },
-  { code: "SSL TLS",   color: "text-primary" },
-  { code: "CCPA",      color: "text-primary" },
-  { code: "OpenAI",    color: "text-primary" },
-  { code: "W3C",       color: "text-primary" },
-];
+import { Crown, ExternalLink } from "lucide-react";
 
 export function Footer() {
   const { t, lang } = useLang();
@@ -17,23 +8,9 @@ export function Footer() {
 
   return (
     <footer className="mt-auto border-t border-primary/10 bg-background/95">
-      {/* Certification Strip */}
-      <div className="border-b border-primary/10 py-3 px-4">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-3">
-          <span className="text-xs text-muted-foreground font-mono uppercase tracking-widest shrink-0">
-            {t("footer_certified")}:
-          </span>
-          {CERT_BADGES.map(b => (
-            <span key={b.code} className={`text-xs font-mono font-bold px-2 py-0.5 rounded border border-current/20 bg-current/5 ${b.color}`}>
-              ✓ {b.code}
-            </span>
-          ))}
-        </div>
-      </div>
-
       {/* Main Footer */}
       <div className="max-w-7xl mx-auto px-4 py-8">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-8">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-8 mb-8">
 
           {/* Brand */}
           <div className="col-span-2 md:col-span-1 space-y-3">
@@ -86,28 +63,6 @@ export function Footer() {
                   </Link>
                 </li>
               ))}
-            </ul>
-          </div>
-
-          {/* Legal */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-widest text-primary">{t("footer_legal")}</h4>
-            <ul className="space-y-2">
-              <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Shield className="w-3 h-3 text-primary" /> {t("footer_gdpr_compliant")}
-              </li>
-              <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Lock className="w-3 h-3 text-primary" /> SSL/TLS 1.3
-              </li>
-              <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Cpu className="w-3 h-3 text-primary" /> {t("footer_ai_moderated")}
-              </li>
-              <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Globe className="w-3 h-3 text-primary" /> {t("footer_countries")}
-              </li>
-              <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <FileCheck className="w-3 h-3 text-primary" /> ISO 27001
-              </li>
             </ul>
           </div>
         </div>

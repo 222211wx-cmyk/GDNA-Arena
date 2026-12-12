@@ -14,6 +14,9 @@ vi.mock("./language-switcher", () => ({
 vi.mock("./auth-header-controls", () => ({
   AuthHeaderControls: () => <button>Auth</button>,
 }));
+vi.mock("./certifications-button", () => ({
+  CertificationsButton: () => null,
+}));
 afterEach(cleanup);
 
 describe("horizontal platform utilities", () => {

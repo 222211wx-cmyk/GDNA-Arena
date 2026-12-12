@@ -9,6 +9,7 @@ import {
 } from "@workspace/gdna-ds/components/ui/dropdown-menu";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { InstallHeaderButton } from "@/components/AutoInstallBanner";
+import { CertificationsButton } from "@/components/layout/certifications-button";
 import { AuthHeaderControls } from "@/components/layout/auth-header-controls";
 import { installText, requestSectionInstall, type InstallSection } from "@/lib/section-install";
 import { SEARCH_ROUTE, SETTINGS_ROUTE, UI_TEXT } from "@/config/platform-directory";
@@ -103,6 +104,7 @@ export function Navbar() {
               <span>{UI_TEXT.settings[lang]}</span>
             </Link>
           </Button>
+          <CertificationsButton />
         </nav>
       </div>
       {installHelp && (
