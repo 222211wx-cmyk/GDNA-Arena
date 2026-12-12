@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { PasswordInput } from "@/components/ui-password-input";
 import { Loader2 } from "lucide-react";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Input } from "@workspace/gdna-ds/components/ui/input";
@@ -53,7 +54,7 @@ export function SignupForm({ onDone }: { onDone: () => void }) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="signup-password">{t.password}</Label>
-        <Input id="signup-password" type="password" dir="ltr" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" placeholder={t.pw8} data-testid="signup-password" />
+        <PasswordInput id="signup-password" dir="ltr" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" placeholder={t.pw8} data-testid="signup-password" />
       </div>
       <p role="alert" className="min-h-5 text-sm text-destructive" data-testid="signup-error">{error}</p>
       <Button type="submit" className="w-full" disabled={busy} data-testid="signup-submit">
