@@ -167,8 +167,11 @@ function decryptJson<T>(value: string): T {
 }
 
 function vapidSubject(): string {
-  const subject = process.env.WEB_PUSH_SUBJECT ??
-    (process.env.NODE_ENV === "production" ? "" : "mailto:web-push@localhost.invalid");
+  // WEB_PUSH_SUBJECT is optional: without it, derive a valid VAPID subject from
+  // the public domain so push works with no operator setup.
+  const domain = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
+  const subject = process.env.WEB_PUSH_SUBJECT?.trim() ||
+    (domain ? `https://${domain}` : process.env.NODE_ENV === "production" ? "https://gdnaarena.app" : "mailto:web-push@localhost.invalid");
   if (!subject || (!subject.startsWith("mailto:") && !/^https:\/\//.test(subject))) {
     throw new BrowserPushError("WEB_PUSH_SUBJECT is not configured");
   }
