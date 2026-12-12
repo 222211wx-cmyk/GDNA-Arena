@@ -73,7 +73,8 @@ router.post("/messages/rooms/:id/report", reportLimit, async (req, res): Promise
   if (!await getMembership(roomId, userId)) { res.status(403).json({ error: "Access denied" }); return; }
   // No decrypted message/attachment is collected. Reporter consciously submits only a reason.
   const result = await pool.query(
-    `INSERT INTO dm_safety_reports(room_id,reporter_id,reason) VALUES($1,$2,$3)
+    `INSERT INTO dm_safety_reports(room_id,reporter_id,reason,participant_ids)
+     VALUES($1,$2,$3,(SELECT array_agg(user_id) FROM dm_room_members WHERE room_id=$1))
      ON CONFLICT(room_id,reporter_id) DO UPDATE SET reason=EXCLUDED.reason RETURNING id`,
     [roomId, userId, reason.trim()]);
   res.status(201).json({ reportId: result.rows[0].id });
@@ -84,7 +85,12 @@ router.get("/messages/safety-reports", async (req, res): Promise<void> => {
   if (!userId) { res.status(401).json({ error: "Login required" }); return; }
   const [user] = await db.select({ admin: usersTable.isAdmin }).from(usersTable).where(eq(usersTable.id, userId));
   if (!user?.admin) { res.status(403).json({ error: "Admin required" }); return; }
-  const result = await pool.query("SELECT * FROM dm_safety_reports ORDER BY created_at DESC LIMIT 100");
+  const result = await pool.query(
+    `SELECT id, room_id, reporter_id, reason, created_at, participant_ids, false AS room_deleted FROM dm_safety_reports
+     UNION ALL
+     SELECT report_id AS id, room_id, reporter_id, reason, reported_at AS created_at, participant_ids, true AS room_deleted
+     FROM dm_safety_reports_archive
+     ORDER BY created_at DESC LIMIT 100`);
   res.json({ reports: result.rows });
 });
 const CHAT_MODERATION_BUDGET_MS = 300;

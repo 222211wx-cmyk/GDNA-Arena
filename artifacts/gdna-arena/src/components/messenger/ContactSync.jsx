@@ -156,13 +156,21 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
     }
   }
 
-  // Pour moi: remove the contact from this device only.
-  // Pour tous: also wipe the 1-1 conversation with that account on both sides.
-  async function removeContact(c, everyone) {
-    if (!window.confirm(st.delete_all_confirm && everyone ? st.delete_all_confirm : (st.delete_me_confirm ?? "واش متأكد؟"))) return;
-    if (everyone && c.accountId && !(await onWipeWith?.(c.accountId.trim()))) { setMsg(st.action_failed ?? "Error"); return; }
+  // Deleting a contact never touches the conversation unless the user explicitly picks "contact + conversation".
+  //  scope "contact": remove the contact from this device only (the conversation stays).
+  //  scope "chat-me": also leave/clear the 1-1 conversation for me.
+  //  scope "chat-all": also wipe the 1-1 conversation for both sides (typed confirmation).
+  const [delText, setDelText] = useState("");
+  const DEL_WORDS = ["حذف", "delete", "supprimer", "eliminar", "löschen"];
+  async function removeContact(c, scope) {
+    if (scope !== "contact" && !DEL_WORDS.includes(delText.trim().toLowerCase())) return;
+    if (scope !== "contact") {
+      if (!c.accountId) { setMsg(st.contact_need_id ?? "دخل ID الحساب باش تخدم الأزرار"); return; }
+      const ok = await onWipeWith?.(c.accountId.trim(), scope === "chat-all" ? "all" : "me");
+      if (!ok) { setMsg(st.action_failed ?? "Error"); return; }
+    }
     save(contacts.filter(x => x !== c));
-    setDeleting(null); setOpen(null); setMsg("");
+    setDeleting(null); setDelText(""); setOpen(null); setMsg("");
   }
 
   function addManual(e) {
@@ -217,11 +225,11 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
         <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>ID {st.account ?? "الحساب"}</label>
         <input defaultValue={open.accountId ?? ""} onBlur={e => update(open, { accountId: e.target.value.trim() })} dir="ltr" data-testid="input-contact-id" style={input} />
         <p style={{ margin: "6px 0 0", color: "#666", fontSize: 11 }}>{st.contact_local_note ?? "كلشي كيتحفظ فهاتفك فقط."}</p>
-        <button type="button" onClick={() => setDeleting(open)} data-testid="button-contact-delete"
+        <button type="button" onClick={() => { setDelText(""); setDeleting(open); }} data-testid="button-contact-delete"
           style={{ marginTop: 14, padding: "10px 12px", borderRadius: 12, border: "1px solid #ef444466", background: "transparent", color: "#ef4444", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
           🗑 {st.delete_contact ?? "حذف جهة الاتصال"}
         </button>
-        {deleting && (
+        {deleting && (() => { const typedOk = DEL_WORDS.includes(delText.trim().toLowerCase()); return (
           <div role="dialog" aria-modal="true" data-testid="contact-delete-dialog" onClick={() => setDeleting(null)}
             style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 360px)", padding: 14 }}>
@@ -230,14 +238,19 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
                 <button type="button" onClick={() => setDeleting(null)} aria-label={st.close ?? "×"} data-testid="contact-delete-close"
                   style={{ background: "none", border: 0, color: "#888", fontSize: 20, cursor: "pointer" }}>×</button>
               </div>
-              <button type="button" onClick={() => removeContact(deleting, false)} data-testid="contact-delete-me"
-                style={{ width: "100%", marginTop: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: "#ef4444", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{st.delete_for_me ?? "حذف ليا فقط"}</button>
-              <button type="button" onClick={() => removeContact(deleting, true)} data-testid="contact-delete-all"
-                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: "#ef4444", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{st.delete_for_everyone ?? "حذف للجميع"}</button>
-              <p style={{ margin: "8px 0 0", color: "#888", fontSize: 11 }}>{st.contact_delete_all_note ?? "للجميع: كتتمسح كذلك المحادثة 1-1 عند الطرفين."}</p>
+              <p style={{ margin: "10px 0 0", color: "#bbb", fontSize: 12 }}>{st.contact_only_note ?? "حذف جهة الاتصال فقط: المحادثة كتبقى."}</p>
+              <button type="button" onClick={() => removeContact(deleting, "contact")} data-testid="contact-delete-contact"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: "#ef4444", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{st.delete_contact_only ?? "حذف جهة الاتصال فقط (المحادثة كتبقى)"}</button>
+              <p style={{ margin: "14px 0 4px", color: "#ef4444", fontSize: 12, fontWeight: 700 }}>{st.contact_and_chat_note ?? "حذف جهة الاتصال + المحادثة 1-1 (اكتب «حذف»)"}</p>
+              <input value={delText} onChange={e => setDelText(e.target.value)} dir="auto" data-testid="contact-delete-input"
+                style={{ ...input, padding: "8px 10px" }} />
+              <button type="button" disabled={!typedOk} onClick={() => removeContact(deleting, "chat-me")} data-testid="contact-delete-chat-me"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: typedOk ? "#ef4444" : "#ef444422", color: typedOk ? "#fff" : "#ef444488", fontWeight: 800, cursor: typedOk ? "pointer" : "not-allowed" }}>{st.delete_contact_chat_me ?? "جهة الاتصال + المحادثة، ليا فقط"}</button>
+              <button type="button" disabled={!typedOk} onClick={() => removeContact(deleting, "chat-all")} data-testid="contact-delete-chat-all"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: typedOk ? "#ef4444" : "#ef444422", color: typedOk ? "#fff" : "#ef444488", fontWeight: 800, cursor: typedOk ? "pointer" : "not-allowed" }}>{st.delete_contact_chat_all ?? "جهة الاتصال + المحادثة، للجميع (عند الطرفين)"}</button>
             </div>
           </div>
-        )}
+        ); })()}
       </div>
     );
   }

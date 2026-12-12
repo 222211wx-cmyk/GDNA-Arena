@@ -444,8 +444,8 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
   const call = useCallContext();
   const { user: authUser } = useAuth();
   const { data: myProfile } = useMyCitizenProfile();
-  // "Pour tous" on a contact: also wipe the 1-1 conversation with that account for both sides.
-  const onWipeWith = useCallback(async (username: string): Promise<boolean> => {
+  // Contact + conversation only when the user explicitly chooses it: leave (me) or wipe (all) the 1-1 room.
+  const onWipeWith = useCallback(async (username: string, scope: "me" | "all" = "all"): Promise<boolean> => {
     if (!isOnline) { onOffline(); return false; }
     try {
       const r = await fetch(api("/api/messages/rooms"), { credentials: "include", cache: "no-store" });
@@ -453,8 +453,10 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
       const rooms = ((await r.json()).rooms ?? []) as DmRoom[];
       const room = rooms.find(x => x.type === "direct" && x.members.some(m => m.username.toLowerCase() === username.toLowerCase()));
       if (!room) return true;
-      const w = await fetch(api(`/api/messages/rooms/${room.id}/wipe`), { method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "all" }) });
+      const w = scope === "all"
+        ? await fetch(api(`/api/messages/rooms/${room.id}/wipe`), { method: "POST", credentials: "include",
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "all" }) })
+        : await fetch(api(`/api/messages/rooms/${room.id}`), { method: "DELETE", credentials: "include" });
       if (w.ok) window.dispatchEvent(new CustomEvent("amis:room-deleted", { detail: { roomId: room.id } }));
       return w.ok;
     } catch { return false; }

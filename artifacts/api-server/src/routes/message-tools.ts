@@ -120,8 +120,9 @@ router.post("/messages/rooms/:roomId/wipe", async (req, res): Promise<void> => {
     await client.query("DELETE FROM dm_message_pins WHERE room_id=$1", [roomId]);
     await client.query("DELETE FROM dm_room_user_state WHERE room_id=$1", [roomId]);
     await client.query("DELETE FROM dm_messages WHERE room_id=$1", [roomId]);
-    await client.query("DELETE FROM dm_room_members WHERE room_id=$1", [roomId]);
+    // Abuse reports are kept: a DB trigger archives them before the room row goes.
     await client.query("DELETE FROM dm_rooms WHERE id=$1", [roomId]);
+    await client.query("DELETE FROM dm_room_members WHERE room_id=$1", [roomId]);
     await client.query("COMMIT");
   } catch (error) {
     try { await client.query("ROLLBACK"); } catch { /* finished */ }
