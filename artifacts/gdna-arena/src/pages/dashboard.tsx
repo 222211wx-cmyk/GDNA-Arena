@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Card, CardContent } from "@workspace/gdna-ds/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
+import { PasswordInput } from "@/components/ui-password-input";
 import { RecoveryPhoneSettings } from "@/components/auth/recovery-phone-settings";
 import { CardHeader, CardTitle } from "@workspace/gdna-ds/components/ui/card";
 import { useLang } from "@/contexts/LangContext";
@@ -1036,8 +1037,7 @@ function ChangePasswordForm() {
     <form onSubmit={submit} noValidate className="space-y-4 max-w-md" dir={lang === "ar" ? "rtl" : "ltr"}>
       {err && <div className="p-3 rounded-md bg-destructive/10 border border-destructive/30 text-destructive text-sm">{err}</div>}
       {msg && <div className="p-3 rounded-md bg-primary/10 border border-primary/30 text-primary text-sm">{msg}</div>}
-      <input
-        type="password"
+      <PasswordInput
         autoComplete="current-password"
         placeholder={tx("currentPassword")}
         aria-label={tx("currentPassword")}
@@ -1047,8 +1047,7 @@ function ChangePasswordForm() {
         required
         data-testid="input-current-password"
       />
-      <input
-        type="password"
+      <PasswordInput
         autoComplete="new-password"
         placeholder={tx("newPassword")}
         aria-label={tx("newPassword")}

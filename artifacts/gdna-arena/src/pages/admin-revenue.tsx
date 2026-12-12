@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { GOLD, GOLD_A } from "../components/social/social-i18n";
 import { useLang } from "@/contexts/LangContext";
+import { PasswordInput } from "@/components/ui-password-input";
 import { financeT } from "@/i18n/finance-copy";
 
 /* ── الإدارة المالية الملكية الموحدة ─────────────────────────────────────────
@@ -104,7 +105,7 @@ export default function AdminRevenuePage() {
       <div dir={lang === "ar" ? "rtl" : "ltr"} style={{ maxWidth: 420, margin: "60px auto", padding: 24, textAlign: "center" }}>
         <h1 style={{ color: GOLD, fontSize: 22, marginBottom: 12 }}>👑 {t("الإدارة المالية الملكية", "Royal Finance Administration", "Administration financière royale", "Administración financiera real", "Königliche Finanzverwaltung")}</h1>
         <p style={{ color: "#999", fontSize: 14, marginBottom: 16 }}>{t("ادخل المفتاح الإداري أو سجّل الدخول بحساب إداري", "Enter the admin key or sign in with an admin account", "Saisissez la clé administrateur ou connectez-vous avec un compte administrateur", "Introduce la clave de administrador o inicia sesión con una cuenta de administrador", "Gib den Administratorschlüssel ein oder melde dich mit einem Administratorkonto an")}</p>
-        <input type="password" value={input} onChange={e => setInput(e.target.value)} placeholder={t("المفتاح الإداري", "Admin key", "Clé administrateur", "Clave de administrador", "Administratorschlüssel")}
+        <PasswordInput value={input} onChange={e => setInput(e.target.value)} placeholder={t("المفتاح الإداري", "Admin key", "Clé administrateur", "Clave de administrador", "Administratorschlüssel")}
           style={{ width: "100%", padding: 12, borderRadius: 10, border: `1px solid ${GOLD_A(0.267)}`, background: "#111", color: "#eee", marginBottom: 10 }} />
         <button onClick={() => { setSecret(input); void load(input); }}
           style={{ width: "100%", padding: 12, borderRadius: 10, border: "none", background: GOLD, color: "#111", fontWeight: 700, cursor: "pointer" }}>
