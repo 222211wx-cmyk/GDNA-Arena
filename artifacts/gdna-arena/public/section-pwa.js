@@ -5,7 +5,7 @@
   const names = {
     clips: { manifest: "manifest-clips.json", icon: "clips-apple-180.png", title: "ARENA Clips" },
     messages: { manifest: "manifest-messages.json", icon: "messages-apple-180.png", title: "MESS & APPL" },
-    default: { manifest: "manifest.json", icon: "lite-icon-192.png", title: "ARENA" },
+    default: { manifest: "manifest.json", icon: "ga-apple-180.png", title: "GDNA-Arena" },
   };
   const current = () => {
     const pathname = location.pathname;

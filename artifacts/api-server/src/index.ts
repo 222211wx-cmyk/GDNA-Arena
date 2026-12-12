@@ -152,6 +152,61 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
   } catch (err) {
     logger.error({ err }, "ensure browser_push_vapid_keys failed (continuing)");
   }
+  // Call wake-up push tables (lib/db/drizzle 0021, 0023, 0024). Each block is independent; CREATE IF NOT EXISTS only.
+  const pushBlocks: Array<[string, string]> = [
+    ["browser_push", `
+      CREATE TABLE IF NOT EXISTS browser_push_subscriptions (
+        id bigserial PRIMARY KEY NOT NULL,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        session_hash text NOT NULL, installation_id text NOT NULL, endpoint text NOT NULL,
+        encrypted_keys text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS browser_push_subscriptions_endpoint_uniq ON browser_push_subscriptions (endpoint);
+      CREATE UNIQUE INDEX IF NOT EXISTS browser_push_subscriptions_installation_uniq ON browser_push_subscriptions (user_id, session_hash, installation_id);
+      CREATE TABLE IF NOT EXISTS browser_push_deliveries (
+        id bigserial PRIMARY KEY NOT NULL, subscription_id integer NOT NULL,
+        call_id text NOT NULL, notification_type text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS browser_push_deliveries_dedupe_uniq ON browser_push_deliveries (subscription_id, call_id, notification_type);
+    `],
+    ["expo_push", `
+      CREATE TABLE IF NOT EXISTS expo_push_installations (
+        id bigserial PRIMARY KEY,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        session_hash text NOT NULL, installation_id text NOT NULL, token text NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS expo_push_installations_installation_id_unique ON expo_push_installations (installation_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS expo_push_installations_token_unique ON expo_push_installations (token);
+      CREATE TABLE IF NOT EXISTS expo_push_deliveries (
+        installation_id bigint NOT NULL REFERENCES expo_push_installations(id) ON DELETE CASCADE,
+        event_key text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (installation_id, event_key)
+      );
+    `],
+    ["native_call_push", `
+      CREATE TABLE IF NOT EXISTS native_call_push_installations (
+        id bigserial PRIMARY KEY,
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        session_hash text NOT NULL, installation_id text NOT NULL, provider text NOT NULL, token text NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS native_call_push_installation_unique ON native_call_push_installations (installation_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS native_call_push_token_unique ON native_call_push_installations (provider, token);
+      CREATE TABLE IF NOT EXISTS native_call_push_deliveries (
+        installation_id bigint NOT NULL REFERENCES native_call_push_installations(id) ON DELETE CASCADE,
+        event_key text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (installation_id, event_key)
+      );
+    `],
+  ];
+  for (const [name, ddl] of pushBlocks) {
+    try { await pool.query(ddl); } catch (err) {
+      logger.error({ err }, `ensure ${name} tables failed (continuing)`);
+    }
+  }
 }
 
 async function prepareDevelopmentDatabase(): Promise<void> {

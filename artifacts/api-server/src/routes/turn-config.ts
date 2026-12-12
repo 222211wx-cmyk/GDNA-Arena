@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import rateLimit from "express-rate-limit";
-import { TurnConfigurationError } from "../lib/turn-config";
+import { TurnConfigurationError, getConfiguredCallMediaProvider } from "../lib/turn-config";
 import { getRtcIceServers, getTurnCredentials } from "../server/turn";
 
 const router: IRouter = Router();
@@ -28,6 +28,12 @@ router.get(["/rtc/ice-servers", "/rtc/turn-ice-servers", "/turn/creds"], iceConf
     res.json(config);
   } catch (error) {
     if (error instanceof TurnConfigurationError) {
+      // Agora/hybrid calls do not need a custom relay: the client already falls
+      // back to Agora's managed network. Report "no relay" instead of a 503.
+      if (getConfiguredCallMediaProvider() !== "webrtc") {
+        res.json({ iceServers: [], configured: false });
+        return;
+      }
       req.log.error({ error: error.message }, "WebRTC provider is opted in but TURN is not ready");
       res.status(503).json({
         error: "المكالمة غير متوفرة دابا، جرب من بعد", code: "CALL_UNAVAILABLE",
