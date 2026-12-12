@@ -110,6 +110,7 @@ export async function serializeWithProfile(user: typeof usersTable.$inferSelect)
 
 function clearSessionCookie(res: Response): void {
   res.clearCookie("connect.sid", { ...SESSION_COOKIE_OPTIONS, domain: cookieDomain() });
+  if (cookieDomain()) res.clearCookie("connect.sid", { ...SESSION_COOKIE_OPTIONS, domain: undefined }); // stale host-only copy
 }
 
 router.post("/auth/register", async (req, res): Promise<void> => {
