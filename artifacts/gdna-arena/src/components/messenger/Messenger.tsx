@@ -1873,15 +1873,23 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   useEffect(() => {
     let cancelled = false;
-    void loadRooms().then(list => {
-      if (cancelled || initialRoomId === null || !isOnline) return;
-      const requestedRoom = list.find(room => room.id === initialRoomId);
+    void (async () => {
+      if (initialRoomId === null || !isOnline) { void loadRooms(); return; }
+      // Other mount effects also call loadRooms; a superseded call resolves to [] even though the
+      // room exists. Retry before deciding the requested room is missing (that wrongly cleared ?room=).
+      let requestedRoom: DmRoom | undefined;
+      for (let attempt = 0; attempt < 3 && !requestedRoom; attempt++) {
+        const list = await loadRooms();
+        if (cancelled) return;
+        requestedRoom = list.find(room => room.id === initialRoomId);
+      }
+      if (cancelled) return;
       if (requestedRoom) {
         // Returning from a picker or reconnecting must not reopen the same
         // room: openRoom clears the pending attachment queue.
         if (activeRoomIdRef.current !== requestedRoom.id) void openRoom(requestedRoom);
       } else if (activeRoomIdRef.current === null) onActiveRoomChange?.(null);
-    });
+    })();
     return () => { cancelled = true; };
   }, [initialRoomId, isOnline, loadRooms, onActiveRoomChange]);
 
