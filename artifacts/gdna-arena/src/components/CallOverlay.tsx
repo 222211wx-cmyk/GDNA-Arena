@@ -468,9 +468,9 @@ export default function CallOverlay({
         {callError && (
           <div
             role="alert"
-            className="absolute top-16 left-1/2 -translate-x-1/2 rounded-xl border px-4 py-3 text-center text-sm font-bold"
+            className="absolute top-3 end-3 rounded-lg border px-3 py-2 text-xs font-medium pointer-events-none"
             style={{
-              width: "min(90vw, 520px)",
+              maxWidth: "min(70vw, 260px)",
               background: "hsl(var(--card) / 0.96)",
               borderColor: "hsl(var(--destructive) / 0.55)",
               color: "hsl(var(--destructive))",

@@ -17,8 +17,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || !window.isSecureContext) return;
     const key = `gdna:media-primed:${user.id}`;
-    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* storage blocked: still try once */ }
     void (async () => {
+      // Ask only while the browser has not decided yet; a saved grant or denial is respected silently.
+      try {
+        const q = async (n: string) => (await navigator.permissions.query({ name: n as PermissionName })).state;
+        const [mic, cam] = await Promise.all([q("microphone"), q("camera")]);
+        if (mic !== "prompt" && cam !== "prompt") return;
+      } catch {
+        try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* storage blocked: still try once */ }
+      }
       let stream: MediaStream | null = null;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); }
       catch { try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { /* denied or no device: calls still ring and stay open */ } }

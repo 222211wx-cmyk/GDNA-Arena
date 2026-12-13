@@ -1,17 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft, ArrowRight, Menu, MoreHorizontal, Home, Clapperboard, Users, Store, Bell, UserRound,
-  MapPin, Cake, Heart, Loader2, UserPlus, UserCheck, Lock, ChevronLeft, LayoutDashboard, Settings2, HelpCircle, Pin, Video as VideoIcon,
+  MapPin, Cake, Heart, Loader2, UserPlus, UserCheck, Lock, ChevronLeft, LayoutDashboard, Settings2, HelpCircle, Pin, Video as VideoIcon, Camera, ImageIcon,
 } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@workspace/gdna-ds/components/ui/avatar";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@workspace/gdna-ds/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@workspace/gdna-ds/components/ui/sheet";
 import { citizenMediaSrc } from "@/lib/citizen";
-import { useFollowCitizen, type CitizenProfile } from "@/hooks/use-citizen";
-import { ProfileToolbar, useProfilePosts, PostsList, MediaGrid, HostButton, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
+import { useFollowCitizen, useUploadProfileMedia, type CitizenProfile } from "@/hooks/use-citizen";
+import { ProfileToolbar, useProfilePosts, PostsList, MediaGrid, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
 
 const STATUS: Record<string, string> = { available: "متاح للتعارف", busy: "مشغول", private: "خاص" };
 
@@ -54,6 +54,8 @@ export function FacebookProfile({
           {citizen.avatarUrl && <AvatarImage src={citizenMediaSrc(citizen.avatarUrl)} alt={citizen.displayName} />}
           <AvatarFallback className="bg-secondary text-2xl text-secondary-foreground">{initials}</AvatarFallback>
         </Avatar>
+        <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" aria-hidden
+          className="absolute -bottom-12 start-[5.5rem] size-8 rounded-full border-2 border-background bg-background object-cover" />
       </div>
 
       <div className="mt-14 space-y-1 px-1">
@@ -61,7 +63,7 @@ export function FacebookProfile({
         <p className="text-sm text-muted-foreground">@{citizen.username}</p>
         {tagline && <p className="text-sm" data-testid="fb-tagline">{tagline}</p>}
         <p className="text-sm text-muted-foreground" data-testid="fb-counts">
-          <b className="text-foreground">{citizen.stats.followers}</b> متابِع · <b className="text-foreground">{citizen.stats.following}</b> متابَع
+          <b className="text-foreground">{(citizen.stats?.followers ?? 0)}</b> متابِع · <b className="text-foreground">{(citizen.stats?.following ?? 0)}</b> متابَع
           {citizen.isFriend && " · صديق"}
         </p>
       </div>
@@ -74,7 +76,6 @@ export function FacebookProfile({
             {follow.isPending ? <Loader2 className="size-4 animate-spin" /> : citizen.isFollowing ? <UserCheck className="size-4" /> : <UserPlus className="size-4" />}
             {citizen.isFollowing ? "متابَع" : "أتابع"}
           </Button>
-          <HostButton citizen={citizen} />
         </div>
       )}
 
@@ -85,7 +86,7 @@ export function FacebookProfile({
       <Tabs defaultValue="all" className="mt-4">
         <TabsList className="grid w-full grid-cols-3" data-testid="fb-tabs">
           <TabsTrigger value="all" data-testid="fb-tab-all">الكل</TabsTrigger>
-          <TabsTrigger value="reels" data-testid="fb-tab-reels">Reels</TabsTrigger>
+          <TabsTrigger value="clips" data-testid="fb-tab-clips">Clips</TabsTrigger>
           <TabsTrigger value="more" data-testid="fb-tab-more">المزيد</TabsTrigger>
         </TabsList>
 
@@ -96,8 +97,8 @@ export function FacebookProfile({
               {citizen.city && <li className="flex items-center gap-2"><MapPin className="size-4 text-muted-foreground" /> {citizen.city}</li>}
               {citizen.age != null && <li className="flex items-center gap-2"><Cake className="size-4 text-muted-foreground" /> {citizen.age} سنة</li>}
               <li className="flex items-center gap-2"><Heart className="size-4 text-muted-foreground" /> {STATUS[citizen.status] ?? citizen.status}</li>
-              {citizen.interests.length > 0 && <li className="flex flex-wrap gap-1.5 pt-1">{citizen.interests.map(i => <span key={i} className="rounded-full bg-secondary px-2 py-0.5 text-xs">{i}</span>)}</li>}
-              {!citizen.city && citizen.age == null && citizen.interests.length === 0 && <li className="text-xs text-muted-foreground">لا توجد معلومات عامة.</li>}
+              {(citizen.interests ?? []).length > 0 && <li className="flex flex-wrap gap-1.5 pt-1">{(citizen.interests ?? []).map(i => <span key={i} className="rounded-full bg-secondary px-2 py-0.5 text-xs">{i}</span>)}</li>}
+              {!citizen.city && citizen.age == null && (citizen.interests ?? []).length === 0 && <li className="text-xs text-muted-foreground">لا توجد معلومات عامة.</li>}
             </ul>
           </section>
 
@@ -112,11 +113,11 @@ export function FacebookProfile({
           </section>
         </TabsContent>
 
-        <TabsContent value="reels" className="pt-3" id="profile-videos">
-          {citizen.videos.length === 0 && media.filter(p => p.mediaType === "video").length === 0
-            ? <p className="rounded-md border bg-card px-3 py-6 text-center text-sm text-muted-foreground" data-testid="fb-reels-empty">لا توجد Reels.</p>
+        <TabsContent value="clips" className="pt-3" id="profile-videos">
+          {(citizen.videos ?? []).length === 0 && media.filter(p => p.mediaType === "video").length === 0
+            ? <p className="rounded-md border bg-card px-3 py-6 text-center text-sm text-muted-foreground" data-testid="fb-clips-empty">لا توجد Clips.</p>
             : <div className="grid grid-cols-3 gap-2">
-                {citizen.videos.map(v => (
+                {(citizen.videos ?? []).map(v => (
                   <a key={v.id} href={v.url} className="block overflow-hidden rounded-md border bg-muted" data-testid={`citizen-video-${v.id}`}>
                     {v.thumbnailUrl
                       ? <img src={citizenMediaSrc(v.thumbnailUrl)} alt={v.title} className="aspect-[9/16] w-full object-cover" />
@@ -154,6 +155,13 @@ export function FacebookProfile({
 /** Tools and settings of THIS profile only. Site settings and phone settings are separate screens. */
 function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenChange: (v: boolean) => void; citizen: CitizenProfile }) {
   const [, navigate] = useLocation();
+  const upload = useUploadProfileMedia();
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
+  const pick = (kind: "avatar" | "cover") => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (file) upload.mutate({ kind, file }, { onSuccess: () => onOpenChange(false) });
+  };
   const go = (path: string) => { onOpenChange(false); navigate(path); };
   const item = (icon: React.ReactNode, label: string, path: string, tid: string) => (
     <button key={tid} type="button" onClick={() => go(path)} data-testid={tid}
@@ -173,6 +181,18 @@ function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenCha
           <SheetDescription>أدوات وإعدادات هذا الملف فقط.</SheetDescription>
         </SheetHeader>
         <div className="mt-2 space-y-1">
+          {citizen.isSelf && (<>
+            <input ref={avatarInput} type="file" accept="image/*" hidden onChange={pick("avatar")} data-testid="fb-input-avatar" />
+            <input ref={coverInput} type="file" accept="image/*" hidden onChange={pick("cover")} data-testid="fb-input-cover" />
+            <button type="button" disabled={upload.isPending} onClick={() => avatarInput.current?.click()} data-testid="fb-menu-avatar"
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-muted">
+              <Camera className="size-5 text-muted-foreground" /><span className="flex-1">تغيير صورة الملف</span>
+            </button>
+            <button type="button" disabled={upload.isPending} onClick={() => coverInput.current?.click()} data-testid="fb-menu-cover"
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-muted">
+              <ImageIcon className="size-5 text-muted-foreground" /><span className="flex-1">تغيير صورة الغلاف</span>
+            </button>
+          </>)}
           {item(<Users className="size-5" />, "الأصدقاء وجهات الاتصال", "/messages?contacts=add", "fb-menu-friends")}
           {citizen.isSelf && item(<LayoutDashboard className="size-5" />, "لوحة المنشئ", "/dashboard", "fb-menu-dashboard")}
           {citizen.isSelf && item(<Settings2 className="size-5" />, "الإعدادات والخصوصية (ملفي)", "/u/me", "fb-menu-settings")}
@@ -186,7 +206,7 @@ function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenCha
 function BottomNav() {
   const tabs: { href: string; label: string; Icon: typeof Home }[] = [
     { href: "/", label: "الرئيسية", Icon: Home },
-    { href: "/clips", label: "Reels", Icon: Clapperboard },
+    { href: "/clips", label: "Clips", Icon: Clapperboard },
     { href: "/messages", label: "الأصدقاء", Icon: Users },
     { href: "/market", label: "Marketplace", Icon: Store },
     { href: "/social", label: "الإشعارات", Icon: Bell },

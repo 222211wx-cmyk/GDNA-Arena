@@ -155,11 +155,16 @@ function friendlyCallError(msg: string): string {
 }
 
 /** The call stays open; only a light note is shown (WhatsApp-style): media trouble never ends or rejects a call. */
-function softMediaNote(err: unknown): string {
+function softMediaNote(err: unknown): string | null {
   const name = (err as { name?: string })?.name ?? "";
   const code = (err as { code?: string })?.code ?? "";
+  // Only a real device/permission problem is worth a note. Token, signalling or SDK errors
+  // are not the microphone's fault and are never reported as such (console only).
+  const deviceError = /^(NotAllowed|PermissionDenied|NotFound|DevicesNotFound|NotReadable|Overconstrained|TrackStart|Abort)/i.test(name)
+    || /PERMISSION_DENIED|DEVICE_NOT_FOUND|DEVICE_BUSY|DEVICE_IN_USE/.test(code);
+  if (!deviceError) return null;
   const camera = /camera|video/i.test(`${name} ${code} ${(err as Error)?.message ?? ""}`);
-  return `${camera ? "الكاميرا" : "الميكروفون"} ما خدامش — المكالمة مكملة`;
+  return `${camera ? "الكاميرا" : "الميكروفون"} غير متاح في جهازك — المكالمة مفتوحة`;
 }
 function isCancelled(err: unknown): boolean {
   const m = err instanceof Error ? err.message : "";
@@ -2574,7 +2579,7 @@ export function useCall(user: { id: number; username: string } | null) {
       } catch (mediaErr) {
         if (isCancelled(mediaErr) || currentCallIdRef.current !== callId || callGenerationRef.current !== callGeneration) throw mediaErr;
         console.warn("[CALL] media setup failed, call kept open:", mediaErr);
-        showCallError(softMediaNote(mediaErr), 8_000);
+        { const note = softMediaNote(mediaErr); if (note) showCallError(note, 6_000); }
       }
     } catch (err: unknown) {
       console.error("[CALL] Failed to start:", err);
@@ -2726,7 +2731,7 @@ export function useCall(user: { id: number; username: string } | null) {
           // Answered already: keep the call open, show a light note only.
           if (isCancelled(mediaErr) || currentCallIdRef.current !== invitation.callId || callGenerationRef.current !== generation) throw mediaErr;
           console.warn("[CALL] media setup failed, call kept open:", mediaErr);
-          showCallError(softMediaNote(mediaErr), 8_000);
+          { const note = softMediaNote(mediaErr); if (note) showCallError(note, 6_000); }
         }
         return;
       }

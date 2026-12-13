@@ -1,18 +1,16 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { MapPin, UserPlus, UserCheck, Heart, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@workspace/gdna-ds/components/ui/card";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Badge } from "@workspace/gdna-ds/components/ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "@workspace/gdna-ds/components/ui/avatar";
 import { cn } from "@workspace/gdna-ds/lib/utils";
-import { UnifiedMessenger } from "@/components/messenger/UnifiedMessenger";
 import { citizenProfileHref, citizenMediaSrc } from "@/lib/citizen";
 import { useFollowCitizen, type CitizenProfile, type CitizenStatus } from "@/hooks/use-citizen";
 
 export interface CitizenCardProps {
   profile: CitizenProfile;
   compact?: boolean;
-  showMessage?: boolean;
   showCompatibility?: boolean;
   className?: string;
 }
@@ -26,11 +24,13 @@ const STATUS_META: Record<CitizenStatus, { label: string; className: string }> =
 export default function CitizenCard({
   profile,
   compact = false,
-  showMessage = true,
   showCompatibility = true,
   className,
 }: CitizenCardProps) {
   const follow = useFollowCitizen();
+  const [, navigate] = useLocation();
+  // Guests / unknown visitors are not citizens: they never get a profile card.
+  if (/^guest-/i.test(profile.username) || !profile.username) return null;
   const status = STATUS_META[profile.status];
   const initials = (profile.displayName || profile.username).slice(0, 2).toUpperCase();
   const meta = [profile.city, profile.age != null ? `${profile.age}` : null].filter(Boolean).join(" · ");
@@ -42,7 +42,8 @@ export default function CitizenCard({
 
   return (
     <Card
-      className={cn("overflow-hidden border bg-card transition-shadow hover:shadow-md", className)}
+      className={cn("cursor-pointer overflow-hidden border bg-card transition-shadow hover:shadow-md", className)}
+      onClick={(e) => { if (!(e.target as HTMLElement).closest("button,a")) navigate(citizenProfileHref(profile.username)); }}
       data-testid={`card-citizen-${profile.username}`}
     >
       {!compact && (
@@ -59,11 +60,13 @@ export default function CitizenCard({
       )}
       <CardContent className={cn("relative", compact ? "p-3" : "px-4 pb-4 pt-0")}>
         <div className={cn("flex items-start gap-3", !compact && "-mt-8")}>
-          <Link href={citizenProfileHref(profile.username)}>
+          <Link href={citizenProfileHref(profile.username)} className="relative shrink-0">
             <Avatar className={cn("border-2 border-card", compact ? "size-12" : "size-16")}>
               {profile.avatarUrl && <AvatarImage src={citizenMediaSrc(profile.avatarUrl)} alt={profile.displayName} />}
               <AvatarFallback className="bg-secondary text-secondary-foreground">{initials}</AvatarFallback>
             </Avatar>
+            <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" aria-hidden
+              className="absolute -bottom-1 -end-1 size-5 rounded-full border-2 border-card bg-card object-cover" />
           </Link>
           <div className={cn("min-w-0 flex-1", !compact && "pt-9")}>
             <Link
@@ -145,14 +148,6 @@ export default function CitizenCard({
               >
                 <Heart className="size-3.5" /> تعارف
               </Button>
-            )}
-            {showMessage && profile.canMessage && (
-              <UnifiedMessenger
-                peerId={profile.userId}
-                peerUsername={profile.username}
-                context="citizen-card"
-                triggerLabel="مراسلة"
-              />
             )}
           </div>
         )}
