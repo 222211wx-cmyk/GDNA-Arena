@@ -60,6 +60,8 @@ const de: Copy = {
 
 // Contacts screens: [ar, en, fr, es, de]. Existing messenger copy wins over these (see Messenger.tsx merge order).
 const X: Record<string, [string, string, string, string, string]> = {
+  cr_spam_done: ["تم الإبلاغ كسبام", "Reported as spam", "Signalé comme spam", "Denunciado como spam", "Als Spam gemeldet"],
+  cr_rejected: ["تم رفض الطلب", "Request rejected", "Demande refusée", "Solicitud rechazada", "Anfrage abgelehnt"],
   cr_translate: ["ترجمة", "Translate", "Traduire", "Traducir", "Übersetzen"],
   cr_translate_fail: ["تعذرت الترجمة", "Translation unavailable", "Traduction indisponible", "Traducción no disponible", "Übersetzung nicht verfügbar"],
   my_contacts_tab: ["جهات اتصالي", "My contacts", "Mes contacts", "Mis contactos", "Meine Kontakte"],
@@ -116,6 +118,7 @@ const ary: Copy = {
   cr_block_confirm: "تبلوكي هاد الحساب؟ غادي يتحيد من جهات الاتصال وما يبقاش يوصلك.",
   cr_replied: "تجاوب", cr_you_replied: "جاوبتي", cr_they_replied: "جاوبك", cr_reply_placeholder: "كتب جوابك",
   cr_pending: "كيتسنى", cr_received: "الطلبات اللي جاتني", cr_sent_list: "الطلبات اللي صيفطت",
+  cr_spam_done: "تبلّغ كسبام", cr_rejected: "تّرفض الطلب",
   cr_translate: "ترجم", cr_translate_fail: "ما تترجمتش",
   my_contacts_tab: "جهات اتصالي", add_friend_tab: "زيد صاحب", invite_friend_tab: "عيّط لصاحبك",
   invite_howto: "حل بروفايل المواطن وكليكي على «عيّط لصاحبك». إلا قبل، كتولو جهات اتصال بجوج.",
@@ -131,6 +134,7 @@ const zgh: Copy = {
   cr_block_confirm: "Ad tesweḥleḍ amiḍan-agi? Ad yettwakkes seg inermasen-ik.",
   cr_replied: "Yettwaru", cr_you_replied: "Terriḍ", cr_they_replied: "Yerra", cr_reply_placeholder: "Aru tiririt-ik",
   cr_pending: "Yettṛaju", cr_received: "Isuturen i d-yusan", cr_sent_list: "Isuturen i d-uzneɣ",
+  cr_spam_done: "Yettwableɣ d spam", cr_rejected: "Yettwagi usuter",
   cr_translate: "Suqqel", cr_translate_fail: "Ur tezmir ara tsuqqelt",
   my_contacts_tab: "Inermasen-iw", add_friend_tab: "Rnu amdakkel", invite_friend_tab: "Ṭṭef-d amdakkel",
   invite_howto: "Ldi amaɣnu n unaẓur sakin sit ɣef «Ṭṭef-d amdakkel». Ma yeqbel, ad tilim d inermasen.",

@@ -2584,6 +2584,21 @@ export function LangProvider({ children, manageDocument = true }: { children: Re
   const setLang = (l: Lang) => setChoice(l);
   const choice: LangChoice = variant ?? lang;
 
+  // Clips Plus (same-origin iframe) changes the shared language through localStorage; follow it without a reload.
+  useEffect(() => {
+    if (!manageDocument) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== "gdna_lang" && e.key !== "gdna_lang_variant") return;
+      const v = localStorage.getItem("gdna_lang_variant");
+      const b = localStorage.getItem("gdna_lang") as Lang | null;
+      const next: LangChoice | null = v === "ary" || v === "zgh" ? v : b && LANGS.some(l => l.code === b) ? b : null;
+      if (next) setChoice(next, false);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // On load: a language saved on the account wins over this device's.
   useEffect(() => {
     if (!manageDocument) return;

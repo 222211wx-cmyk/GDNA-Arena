@@ -451,6 +451,8 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
     const j = r?.ok ? await r.json().catch(() => null) : null;
     setTranslated(m => ({ ...m, [id]: j?.text ?? `⚠ ${st.cr_translate_fail}` }));
   }
+  const [menuFor, setMenuFor] = useState<number | null>(null);
+  const [done, setDone] = useState<{ who: string; action: string }[]>([]);
   const [replyFor, setReplyFor] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
   async function respond(id: number, action: "accept" | "reject" | "spam" | "block" | "reply") {
@@ -458,6 +460,8 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
     const r = await fetch(api(`/api/contacts/invites/${id}/${action}`), { method: "POST", credentials: "include",
       ...(action === "reply" ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: replyText }) } : {}) }).catch(() => null);
     if (!r?.ok) { setErr(true); return; }
+    const who = invites.find(x => x.id === id)?.username ?? "";
+    setDone(d => [{ who, action }, ...d].slice(0, 3));
     setReplyFor(null); setReplyText("");
     await load();
     if (action === "accept") onChanged();
@@ -475,6 +479,7 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
         style={{ width: "100%", padding: "10px 12px", borderRadius: 12, border: 0, background: GOLD, color: "#000", fontWeight: 800, fontSize: 14, cursor: "pointer", marginBottom: 14 }}>
         {st.invite_browse}
       </button>
+      {done.length > 0 && <div role="status" data-testid="invite-status" style={{ margin: "0 0 10px", padding: "8px 12px", borderRadius: 10, background: "#14532d", color: "#bbf7d0", fontSize: 13, fontWeight: 700, display: "grid", gap: 2 }}>{done.map((d, k) => <div key={k}>{d.who}: {({ accept: st.cr_accepted, reject: st.cr_rejected, spam: st.cr_spam_done, block: st.cr_blocked, reply: st.cr_replied } as Record<string, string>)[d.action]}</div>)}</div>}
       {loading && <div className="skeleton" style={{ height: 56, borderRadius: 12 }} />}
       {err && <p role="status" style={{ color: "#f59e0b", fontSize: 12 }}>{st.action_failed ?? "Error"}</p>}
       {!loading && incoming.length > 0 && <p style={{ margin: "6px 0", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.cr_received}</p>}
@@ -498,12 +503,17 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
             </div>
           )}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-            {i.message && <button onClick={() => void translate(i.id)} data-testid={`invite-translate-${i.id}`} style={btn("transparent", "#60a5fa")}>{st.cr_translate}</button>}
             <button onClick={() => { setReplyFor(replyFor === i.id ? null : i.id); setReplyText(""); }} data-testid={`invite-reply-${i.id}`} style={btn("transparent", GOLD)}>{st.cr_reply}</button>
             <button onClick={() => void respond(i.id, "accept")} data-testid={`invite-accept-${i.id}`} style={btn("#22c55e", "#000")}>{st.cr_accept}</button>
-            <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-reject-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cr_reject}</button>
-            <button onClick={() => void respond(i.id, "spam")} data-testid={`invite-spam-${i.id}`} style={btn("transparent", "#f59e0b")}>{st.cr_spam}</button>
-            <button onClick={() => { if (window.confirm(st.cr_block_confirm)) void respond(i.id, "block"); }} data-testid={`invite-block-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cr_block}</button>
+            <button onClick={() => setMenuFor(menuFor === i.id ? null : i.id)} aria-label="⋮" aria-expanded={menuFor === i.id} data-testid={`invite-more-${i.id}`} style={btn("transparent", "#aaa")}><MoreVertical size={16} /></button>
+            {menuFor === i.id && (
+              <div role="menu" data-testid={`invite-menu-${i.id}`} style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 6 }}>
+                {i.message && <button role="menuitem" onClick={() => { setMenuFor(null); void translate(i.id); }} data-testid={`invite-translate-${i.id}`} style={btn("transparent", "#60a5fa")}>{st.cr_translate}</button>}
+                <button role="menuitem" onClick={() => { setMenuFor(null); void respond(i.id, "reject"); }} data-testid={`invite-reject-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cr_reject}</button>
+                <button role="menuitem" onClick={() => { setMenuFor(null); void respond(i.id, "spam"); }} data-testid={`invite-spam-${i.id}`} style={btn("transparent", "#f59e0b")}>{st.cr_spam}</button>
+                <button role="menuitem" onClick={() => { setMenuFor(null); if (window.confirm(st.cr_block_confirm)) void respond(i.id, "block"); }} data-testid={`invite-block-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cr_block}</button>
+              </div>
+            )}
           </div>
         </div>
       ))}

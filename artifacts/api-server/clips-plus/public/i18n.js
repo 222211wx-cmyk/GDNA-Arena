@@ -60,6 +60,26 @@
   };
   var cur = 'fr', subs = [];
   try { var s = localStorage.getItem('lang'); if (s && LANGS.some(function (l) { return l[0] === s; })) cur = s; } catch (e) { /* private mode */ }
+  // The site and Clips Plus share one language (same origin, same localStorage). A newer site choice wins; Amazigh has no Clips text yet, so it shows French.
+  var SITE = { ar: 1, ary: 1, en: 1, fr: 1, es: 1, de: 1, zgh: 1 };
+  var siteChoice = function () { try { var v = localStorage.getItem('gdna_lang_variant'), b = localStorage.getItem('gdna_lang'); return v === 'ary' || v === 'zgh' ? v : (SITE[b] ? b : null); } catch (e) { return null; } };
+  try {
+    var sc = siteChoice();
+    if (sc && sc !== localStorage.getItem('lang_site_seen')) {
+      localStorage.setItem('lang_site_seen', sc);
+      var mapped = sc === 'zgh' ? 'fr' : sc;
+      if (LANGS.some(function (l) { return l[0] === mapped; })) { cur = mapped; localStorage.setItem('lang', mapped); }
+    }
+  } catch (e) { /* private mode */ }
+  function toSite(code) {
+    if (!SITE[code]) return;
+    try {
+      localStorage.setItem('gdna_lang', code === 'ary' ? 'ar' : code);
+      if (code === 'ary') localStorage.setItem('gdna_lang_variant', 'ary'); else localStorage.removeItem('gdna_lang_variant');
+      localStorage.setItem('lang_site_seen', code);
+    } catch (e) { /* ignore */ }
+    try { fetch('/api/contacts/lang', { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: code }) }).catch(function () {}); } catch (e) { /* ignore */ }
+  }
   var tr = function (fr) { if (cur === 'fr') return fr; var a = D[fr], i = C.indexOf(cur); return (a && a[i]) || fr; };
   var known = function (fr, t) { return t === fr || (D[fr] || []).indexOf(t) >= 0; };
   var norm = function (t) { return t.replace(/\s+/g, ' ').trim(); };
@@ -109,6 +129,7 @@
     if (!LANGS.some(function (l) { return l[0] === code; })) return;
     cur = code; hadOther = hadOther || code !== 'fr';
     try { localStorage.setItem('lang', code); } catch (e) { /* ignore */ }
+    toSite(code);
     pageDir(); apply([document.body]); subs.forEach(function (f) { f(code); });
   }
   window.I18N = { LANGS: LANGS, get: function () { return cur; }, set: set, t: tr, onChange: function (f) { subs.push(f); }, name: function (c) { var l = LANGS.filter(function (x) { return x[0] === c; })[0]; return l ? l[1] : c; } };
