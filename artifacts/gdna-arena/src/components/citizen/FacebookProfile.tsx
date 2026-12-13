@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import {
@@ -24,6 +24,8 @@ export function FacebookProfile({
   citizen, onMessage, tools,
 }: { citizen: CitizenProfile; onMessage: (c: CitizenProfile) => void; tools?: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // A profile always opens at its top (cover first), never at the scroll position of the previous list.
+  useEffect(() => { window.scrollTo(0, 0); }, [citizen.username]);
   const [ver, setVer] = useState(0);
   const postsData = useProfilePosts(citizen.username, ver);
   const posts = postsData ? postsData.posts : null;
