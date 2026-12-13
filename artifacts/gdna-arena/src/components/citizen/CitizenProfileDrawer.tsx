@@ -76,7 +76,7 @@ export function CitizenProfileDrawer({
   );
 
   if (fullscreen) {
-    return <div data-testid="citizen-profile-fullscreen" className="mx-auto w-full max-w-2xl">{body}</div>;
+    return <div data-testid="citizen-profile-fullscreen" className="w-full">{body}</div>;
   }
 
   return (

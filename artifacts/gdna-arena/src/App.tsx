@@ -81,6 +81,7 @@ import FortressPage from "@/pages/fortress";
 import SearchPage from "@/pages/search";
 import AmisPage from "@/pages/amis";
 import { Footer } from "@/components/layout/footer";
+import { ProfileMiniHeader } from "@/components/citizen/ProfileMiniHeader";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import CinemaPage   from "@/pages/cinema";
 import AdminRevenuePage from "@/pages/admin-revenue";
@@ -276,6 +277,20 @@ function Router() {
   const isChoiceEntry = location === "/login";
   const isMessagesEntry = isMessagesEntryPath(location) ||
     ((location === "/login" || location === "/register") && messagesReturnPath(search) !== null);
+  // Full-page profile: small light GD header only, no dark site chrome, no footer.
+  const isProfilePage = /^\/u\/[^/]+\/?$/.test(location);
+  if (isProfilePage) {
+    return (
+      <div className="min-h-screen flex flex-col bg-white text-neutral-900">
+        <ArenaDocumentTitle />
+        <ProfileMiniHeader />
+        <PageWrapper />
+        <CookieBanner />
+        <AgeGate />
+        <GeoBlock />
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground selection:bg-primary/30 selection:text-white">
       <ArenaDocumentTitle />

@@ -69,9 +69,9 @@ export default function CitizenProfilePage() {
 
   if (isLoading) {
     return (
-      <CitizenShell activeTab={isMeRoute ? "profile" : undefined}>
-        <Skeleton className="mb-3 h-40 w-full rounded-lg" />
-        <Skeleton className="h-64 w-full rounded-lg" />
+      <CitizenShell bare>
+        <Skeleton className="mb-3 h-56 w-full rounded-none" />
+        <Skeleton className="mx-3 h-64 w-[calc(100%-1.5rem)] rounded-lg" />
       </CitizenShell>
     );
   }
@@ -122,7 +122,7 @@ export default function CitizenProfilePage() {
   }
 
   return (
-    <CitizenShell activeTab={profile.isSelf ? "profile" : undefined}>
+    <CitizenShell bare activeTab={profile.isSelf ? "profile" : undefined}>
       {profile.isSelf ? (
         <OwnProfile profile={profile} />
       ) : (
@@ -299,7 +299,7 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 px-3 py-4">
       {/* Media */}
       <Card className="overflow-hidden border bg-card">
         <div className="relative h-32 w-full bg-muted md:h-40">
