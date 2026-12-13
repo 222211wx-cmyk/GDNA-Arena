@@ -229,6 +229,39 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
     return contacts.filter(c => c.name.toLowerCase().includes(s) || c.tel.some(t => digits(t).includes(digits(s) || "\u0000")));
   }, [contacts, q]);
 
+  async function sendInvite(username, kind) {
+    try {
+      const r = await fetch(apiPath("/api/contacts/invites"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, kind }) });
+      const j = await r.json().catch(() => ({}));
+      setMsg(r.status === 401 ? "سجّل الدخول أولاً" : r.ok ? (kind === "host" ? "تم إرسال دعوة الاستضافة" : "تم إرسال طلب الصداقة") : (j.error ?? "تعذّر الإرسال"));
+    } catch { setMsg("تعذّر الإرسال"); }
+  }
+  const deleteDialog = (
+    <>
+        {deleting && (() => { const typedOk = DEL_WORDS.includes(delText.trim().toLowerCase()); return (
+          <div role="dialog" aria-modal="true" data-testid="contact-delete-dialog" onClick={() => setDeleting(null)}
+            style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 360px)", padding: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <p style={{ margin: 0, color: "#ef4444", fontWeight: 800 }}>{st.delete_contact ?? "حذف جهة الاتصال"}</p>
+                <button type="button" onClick={() => setDeleting(null)} aria-label={st.close ?? "×"} data-testid="contact-delete-close"
+                  style={{ background: "none", border: 0, color: "#888", fontSize: 20, cursor: "pointer" }}>×</button>
+              </div>
+              <p style={{ margin: "10px 0 0", color: "#bbb", fontSize: 12 }}>{st.contact_only_note ?? "حذف جهة الاتصال فقط: المحادثة كتبقى."}</p>
+              <button type="button" onClick={() => removeContact(deleting, "contact")} data-testid="contact-delete-contact"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: "#ef4444", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{st.delete_contact_only ?? "حذف جهة الاتصال فقط (المحادثة كتبقى)"}</button>
+              <p style={{ margin: "14px 0 4px", color: "#ef4444", fontSize: 12, fontWeight: 700 }}>{st.contact_and_chat_note ?? "حذف جهة الاتصال + المحادثة 1-1 (اكتب «حذف»)"}</p>
+              <input value={delText} onChange={e => setDelText(e.target.value)} dir="auto" data-testid="contact-delete-input"
+                style={{ ...input, padding: "8px 10px" }} />
+              <button type="button" disabled={!typedOk} onClick={() => removeContact(deleting, "chat-me")} data-testid="contact-delete-chat-me"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: typedOk ? "#ef4444" : "#ef444422", color: typedOk ? "#fff" : "#ef444488", fontWeight: 800, cursor: typedOk ? "pointer" : "not-allowed" }}>{st.delete_contact_chat_me ?? "جهة الاتصال + المحادثة، ليا فقط"}</button>
+              <button type="button" disabled={!typedOk} onClick={() => removeContact(deleting, "chat-all")} data-testid="contact-delete-chat-all"
+                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: typedOk ? "#ef4444" : "#ef444422", color: typedOk ? "#fff" : "#ef444488", fontWeight: 800, cursor: typedOk ? "pointer" : "not-allowed" }}>{st.delete_contact_chat_all ?? "جهة الاتصال + المحادثة، للجميع (عند الطرفين)"}</button>
+            </div>
+          </div>
+        ); })()}
+    </>
+  );
   const card = { padding: 12, borderRadius: 12, background: "#161616", border: "1px solid #ffffff10" };
   const h4 = { margin: "0 0 6px", color: GOLD, fontSize: 14, fontWeight: 800 };
   const note = { margin: "0 0 6px", color: "#888", fontSize: 12, lineHeight: 1.5 };
@@ -255,9 +288,18 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
           {id && <p dir="ltr" style={{ margin: 0, color: GOLD, fontSize: 12 }}>ID: {id}</p>}
         </div>
         <div style={{ display: "flex", justifyContent: "center", gap: 14, paddingBottom: 12 }}>
-          {!callOnly && <button onClick={() => go(() => onDm?.(id))} aria-label={st.message ?? "Message"} data-testid="profile-dm" style={roundBtn("#d4af37")}>💬</button>}
-          <button onClick={() => go(() => onCall?.(id, false))} aria-label={st.voice_call ?? "Call"} data-testid="profile-call" style={roundBtn("#22c55e")}>📞</button>
-          <button onClick={() => go(() => onCall?.(id, true))} aria-label={st.video_call ?? "Video"} data-testid="profile-video" style={roundBtn("#3b82f6")}>🎥</button>
+          {!callOnly && <button onClick={() => go(() => onDm?.(id))} aria-label={st.message ?? "رسالة"} data-testid="profile-dm" style={roundBtn("#d4af37")}>💬</button>}
+          <button onClick={() => go(() => onCall?.(id, false))} aria-label={st.voice_call ?? "اتصال"} data-testid="profile-call" style={roundBtn("#22c55e")}>📞</button>
+          <button onClick={() => go(() => onCall?.(id, true))} aria-label={st.video_call ?? "مكالمة فيديو"} data-testid="profile-video" style={roundBtn("#3b82f6")}>🎥</button>
+        </div>
+        <div style={{ display: "flex", justifyContent: "center", gap: 10, paddingBottom: 12 }}>
+          {["host", "invite"].map(kind => (
+            <button key={kind} type="button" data-testid={kind === "host" ? "profile-host" : "profile-add-friend"}
+              onClick={() => go(() => sendInvite(id, kind))}
+              style={{ padding: "8px 14px", borderRadius: 999, border: `1px solid ${GOLD}55`, background: `${GOLD}18`, color: GOLD, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              {kind === "host" ? "استضافة" : "إضافة صديق"}
+            </button>
+          ))}
         </div>
         {msg && <p role="status" style={{ margin: "0 0 8px", fontSize: 12, color: "#f59e0b", textAlign: "center" }}>{msg}</p>}
         {row(st.name ?? "الاسم", open.name)}
@@ -268,38 +310,13 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
         <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>ID {st.account ?? "الحساب"}</label>
         <input defaultValue={open.accountId ?? ""} onBlur={e => update(open, { accountId: e.target.value.trim() })} dir="ltr" data-testid="input-contact-id" style={input} />
         <p style={{ margin: "6px 0 0", color: "#666", fontSize: 11 }}>{st.contact_local_note ?? "جهة الاتصال خاصة بحسابك فقط، ما كيشوفها حد."}</p>
-        <button type="button" onClick={() => { setDelText(""); setDeleting(open); }} data-testid="button-contact-delete"
-          style={{ marginTop: 14, padding: "10px 12px", borderRadius: 12, border: "1px solid #ef444466", background: "transparent", color: "#ef4444", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
-          🗑 {st.delete_contact ?? "حذف جهة الاتصال"}
-        </button>
-        {deleting && (() => { const typedOk = DEL_WORDS.includes(delText.trim().toLowerCase()); return (
-          <div role="dialog" aria-modal="true" data-testid="contact-delete-dialog" onClick={() => setDeleting(null)}
-            style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 360px)", padding: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <p style={{ margin: 0, color: "#ef4444", fontWeight: 800 }}>{st.delete_contact ?? "حذف جهة الاتصال"}</p>
-                <button type="button" onClick={() => setDeleting(null)} aria-label={st.close ?? "×"} data-testid="contact-delete-close"
-                  style={{ background: "none", border: 0, color: "#888", fontSize: 20, cursor: "pointer" }}>×</button>
-              </div>
-              <p style={{ margin: "10px 0 0", color: "#bbb", fontSize: 12 }}>{st.contact_only_note ?? "حذف جهة الاتصال فقط: المحادثة كتبقى."}</p>
-              <button type="button" onClick={() => removeContact(deleting, "contact")} data-testid="contact-delete-contact"
-                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: "#ef4444", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{st.delete_contact_only ?? "حذف جهة الاتصال فقط (المحادثة كتبقى)"}</button>
-              <p style={{ margin: "14px 0 4px", color: "#ef4444", fontSize: 12, fontWeight: 700 }}>{st.contact_and_chat_note ?? "حذف جهة الاتصال + المحادثة 1-1 (اكتب «حذف»)"}</p>
-              <input value={delText} onChange={e => setDelText(e.target.value)} dir="auto" data-testid="contact-delete-input"
-                style={{ ...input, padding: "8px 10px" }} />
-              <button type="button" disabled={!typedOk} onClick={() => removeContact(deleting, "chat-me")} data-testid="contact-delete-chat-me"
-                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: typedOk ? "#ef4444" : "#ef444422", color: typedOk ? "#fff" : "#ef444488", fontWeight: 800, cursor: typedOk ? "pointer" : "not-allowed" }}>{st.delete_contact_chat_me ?? "جهة الاتصال + المحادثة، ليا فقط"}</button>
-              <button type="button" disabled={!typedOk} onClick={() => removeContact(deleting, "chat-all")} data-testid="contact-delete-chat-all"
-                style={{ width: "100%", marginTop: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid #ef444466", background: typedOk ? "#ef4444" : "#ef444422", color: typedOk ? "#fff" : "#ef444488", fontWeight: 800, cursor: typedOk ? "pointer" : "not-allowed" }}>{st.delete_contact_chat_all ?? "جهة الاتصال + المحادثة، للجميع (عند الطرفين)"}</button>
-            </div>
-          </div>
-        ); })()}
       </div>
     );
   }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, ...style }}>
+      {deleteDialog}
 
       {!callOnly && <div style={{ margin: "0 14px 8px" }}>
         <button onClick={() => setShowPrivacy(v => !v)} aria-expanded={showPrivacy} data-testid="button-privacy-toggle"
@@ -330,6 +347,18 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
                 <h4 style={h4}>3 · {st.sec_community ?? "الكومينوتي"}</h4>
               </section>
             ) : null}
+
+            <section data-testid="section-manage-contacts" style={card}>
+              <h4 style={h4}>{st.manage_contacts ?? "إدارة جهات الاتصال"}</h4>
+              {contacts.length === 0 && <p style={note}>{st.no_contacts_yet ?? "لا توجد جهات اتصال بعد."}</p>}
+              {contacts.map(c => (
+                <div key={ckey(c)} style={{ ...rowStyle, borderTop: "1px solid #ffffff08", cursor: "default" }}>
+                  <span>{c.name || c.tel[0]}</span>
+                  <button type="button" onClick={() => { setDelText(""); setDeleting(c); }} data-testid="button-contact-delete"
+                    style={{ background: "none", border: 0, color: "#ef4444", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>🗑 {st.delete_contact ?? "حذف جهة الاتصال"}</button>
+                </div>
+              ))}
+            </section>
 
             <section data-testid="section-family" style={card}>
               <h4 style={h4}>4 · {st.sec_family ?? "الجماعية العائلية"}</h4>
@@ -436,9 +465,9 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
                   <p dir="ltr" style={{ margin: "2px 0 0", color: "#999", fontSize: 12, textAlign: "start" }}>{tel}</p>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
-                  {!callOnly && iconBtn(st.message ?? "Message", GOLD, e => act(e, u => onDm?.(u)), MessageCircle, "button-dm")}
-                  {iconBtn(st.voice_call ?? "Call", GOLD, e => act(e, u => onCall?.(u, false)), Phone, "button-call")}
-                  {iconBtn(st.video_call ?? "Video", GOLD, e => act(e, u => onCall?.(u, true)), Video, "button-video")}
+                  {!callOnly && iconBtn(st.message ?? "رسالة", GOLD, e => act(e, u => onDm?.(u)), MessageCircle, "button-dm")}
+                  {iconBtn(st.voice_call ?? "اتصال", GOLD, e => act(e, u => onCall?.(u, false)), Phone, "button-call")}
+                  {iconBtn(st.video_call ?? "مكالمة فيديو", GOLD, e => act(e, u => onCall?.(u, true)), Video, "button-video")}
                   {!callOnly && iconBtn(st.voice_message ?? "Voice message", GOLD, e => act(e, u => onDm?.(u)), Mic, "button-voice")}
                 </div>
               </div>

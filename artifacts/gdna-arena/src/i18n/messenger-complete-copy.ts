@@ -222,7 +222,7 @@ export const MESSENGER_AR: MessengerCopy = {
   notif_hint: "تلقي إشعارات الرسائل والمكالمات الجديدة.", push_title: "إشعارات الخلفية",
   push_enabled: "إشعارات الخلفية مفعّلة للرسائل والمكالمات.",
   push_denied: "الإشعارات محظورة في إعدادات المتصفح.",
-  push_unavailable: "إشعارات الخلفية اختيارية وغير مُهيّأة. يظل الاتصال داخل التطبيق متاحاً.",
+  push_unavailable: "فعّل الإشعارات لتصلك المكالمات والرسائل حتى والموقع مغلق.",
   push_loading: "جارٍ التحقق من إعداد إشعارات الخلفية…",
   push_hint: "فعّل إشعارات المتصفح لتلقي الرسائل والمكالمات عند إغلاق هذه النافذة.",
   enable_push: "تفعيل الإشعارات", read_receipts: "إيصالات القراءة",
@@ -363,8 +363,8 @@ export const MESSENGER_COMPLETE_COPY: Record<MessengerLocale, MessengerCopy> = {
 };
 
 export function getMessengerCopy(lang: string): Record<string, string> {
-  const locale: MessengerLocale =
-    lang === "fr" || lang === "ar" || lang === "es" || lang === "de" ? lang : "en";
+  void lang; // Arabic only, by product decision
+  const locale: MessengerLocale = "ar";
   return MESSENGER_COMPLETE_COPY[locale];
 }
 
