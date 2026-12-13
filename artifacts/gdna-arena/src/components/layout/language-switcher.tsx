@@ -4,12 +4,12 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuTrigger,
 } from "@workspace/gdna-ds/components/ui/dropdown-menu";
-import { useLang, LANGS, type Lang } from "@/contexts/LangContext";
+import { useLang, LANG_CHOICES, type LangChoice } from "@/contexts/LangContext";
 import { authCopy } from "@/i18n/auth-v2-copy";
 
 /** Globe language menu, used centred in the header and in the standalone messenger. Changing language only re-renders; it never touches the session. */
 export function LanguageSwitcher() {
-  const { lang, setLang } = useLang();
+  const { lang, choice, setChoice } = useLang();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -19,8 +19,8 @@ export function LanguageSwitcher() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center">
-        <DropdownMenuRadioGroup value={lang} onValueChange={value => setLang(value as Lang)}>
-          {LANGS.map(language => (
+        <DropdownMenuRadioGroup value={choice} onValueChange={value => setChoice(value as LangChoice)}>
+          {LANG_CHOICES.map(language => (
             <DropdownMenuRadioItem key={language.code} value={language.code} data-testid={`lang-${language.code}`}>
               <span aria-hidden="true" className="me-2">{language.flag}</span>{language.label}
             </DropdownMenuRadioItem>

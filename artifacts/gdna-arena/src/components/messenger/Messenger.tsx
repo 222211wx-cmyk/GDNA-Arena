@@ -442,6 +442,15 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
     } catch { setErr(true); } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  const { choice } = useLang();
+  const [translated, setTranslated] = useState<Record<number, string>>({});
+  async function translate(id: number) {
+    if (!isOnline) return onOffline();
+    const r = await fetch(api(`/api/contacts/invites/${id}/translate`), { method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target: choice }) }).catch(() => null);
+    const j = r?.ok ? await r.json().catch(() => null) : null;
+    setTranslated(m => ({ ...m, [id]: j?.text ?? `⚠ ${st.cr_translate_fail}` }));
+  }
   const [replyFor, setReplyFor] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
   async function respond(id: number, action: "accept" | "reject" | "spam" | "block" | "reply") {
@@ -479,6 +488,7 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
             </div>
           </div>
           {i.message && <p data-testid={`invite-msg-${i.id}`} style={{ margin: "8px 0 0", padding: "8px 10px", background: "#ffffff08", borderRadius: 10, color: "#ddd", fontSize: 13, lineHeight: 1.5 }}>{i.message}</p>}
+          {translated[i.id] && <p data-testid={`invite-translated-${i.id}`} style={{ margin: "6px 0 0", padding: "6px 10px", borderInlineStart: `2px solid ${GOLD}`, color: "#ccc", fontSize: 13 }}>{translated[i.id]}</p>}
           {i.reply && <p style={{ margin: "6px 0 0", color: "#888", fontSize: 12 }}>{st.cr_you_replied}: {i.reply}</p>}
           {replyFor === i.id && (
             <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
@@ -488,6 +498,7 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
             </div>
           )}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+            {i.message && <button onClick={() => void translate(i.id)} data-testid={`invite-translate-${i.id}`} style={btn("transparent", "#60a5fa")}>{st.cr_translate}</button>}
             <button onClick={() => { setReplyFor(replyFor === i.id ? null : i.id); setReplyText(""); }} data-testid={`invite-reply-${i.id}`} style={btn("transparent", GOLD)}>{st.cr_reply}</button>
             <button onClick={() => void respond(i.id, "accept")} data-testid={`invite-accept-${i.id}`} style={btn("#22c55e", "#000")}>{st.cr_accept}</button>
             <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-reject-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cr_reject}</button>
@@ -524,8 +535,8 @@ function ContactsPanel({ st: stBase, user, title, view, onClose, onDm, onCall, i
   onOffline: () => void;
 }) {
   const { user: authUser } = useAuth();
-  const { lang: crLang } = useLang();
-  const st = { ...contactRequestCopy(crLang), ...stBase, ...crOnly(crLang) };
+  const { choice: crChoice } = useLang();
+  const st = { ...contactRequestCopy(crChoice), ...stBase, ...crOnly(crChoice) };
   const { data: myProfile } = useMyCitizenProfile();
   const [, navigate] = useLocation();
   const [sub, setSub] = useState<"list" | "add" | "invite">(view === "invite" ? "invite" : view === "add" ? "add" : "list");
@@ -1363,8 +1374,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   onActiveRoomChange?: (roomId: number | null) => void;
 }) {
   const { loading: authLoading } = useAuth();
-  const { lang } = useLang();
-  const st = { ...contactRequestCopy(lang), ...(SOCIAL_T[lang] ?? SOCIAL_T.en), ...getMessengerCopy(lang) };
+  const { lang, choice } = useLang();
+  const st = { ...contactRequestCopy(choice), ...(SOCIAL_T[lang] ?? SOCIAL_T.en), ...getMessengerCopy(lang) };
   const dir = lang === "ar" ? "rtl" : "ltr";
   const call = useCallContext();
   const groupCall = useGroupCallContext();

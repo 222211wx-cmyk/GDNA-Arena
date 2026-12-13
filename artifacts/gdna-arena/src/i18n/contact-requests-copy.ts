@@ -1,4 +1,4 @@
-import type { Lang } from "@/contexts/LangContext";
+import type { LangChoice } from "@/contexts/LangContext";
 
 // Message Request / Invite a Friend copy. Keys are prefixed cr_ so they never override existing messenger copy.
 type Copy = Record<string, string>;
@@ -60,6 +60,8 @@ const de: Copy = {
 
 // Contacts screens: [ar, en, fr, es, de]. Existing messenger copy wins over these (see Messenger.tsx merge order).
 const X: Record<string, [string, string, string, string, string]> = {
+  cr_translate: ["ترجمة", "Translate", "Traduire", "Traducir", "Übersetzen"],
+  cr_translate_fail: ["تعذرت الترجمة", "Translation unavailable", "Traduction indisponible", "Traducción no disponible", "Übersetzung nicht verfügbar"],
   my_contacts_tab: ["جهات اتصالي", "My contacts", "Mes contacts", "Mis contactos", "Meine Kontakte"],
   add_friend_tab: ["إضافة صديق", "Add friend", "Ajouter un ami", "Añadir amigo", "Freund hinzufügen"],
   invite_friend_tab: ["دعوة صديق", "Invite a Friend", "Inviter un ami", "Invitar a un amigo", "Freund einladen"],
@@ -104,13 +106,45 @@ const X: Record<string, [string, string, string, string, string]> = {
   p_status: ["الحالة الاجتماعية", "Status", "Statut", "Estado", "Status"],
   search_contacts: ["بحث…", "Search…", "Rechercher…", "Buscar…", "Suchen…"],
 };
-const IDX: Record<Lang, number> = { ar: 0, en: 1, fr: 2, es: 3, de: 4 };
-const ALL: Record<Lang, Copy> = { ar, en, fr, es, de };
-export const contactRequestCopy = (lang: Lang): Copy => {
+const ary: Copy = {
+  cr_invite: "عيّط لصاحبك", cr_kind_invite: "دعوة صديق", cr_kind_message: "طلب مراسلة", cr_kind_call: "طلب مكالمة",
+  cr_hint: "ما غاديش تتحل محادثة مباشرة. كيوصلو الطلب وهو يختار: جاوب، قبل، رفض، سبام ولا بلوكي.",
+  cr_placeholder: "رسالة قصيرة (اختياري)", cr_send_request: "صيفط الطلب", cr_cancel: "إلغاء", cr_close: "سدّ",
+  cr_sent: "تصيفط الطلب", cr_accepted: "تزاد كجهة اتصال", cr_already: "راه جهة اتصال", cr_blocked: "راك بلوكيتي هاد المواطن",
+  cr_error: "ما تصيفطش، عاود جرب",
+  cr_reply: "جاوب", cr_accept: "قبل", cr_reject: "رفض", cr_spam: "سبام", cr_block: "بلوكي", cr_send: "صيفط",
+  cr_block_confirm: "تبلوكي هاد الحساب؟ غادي يتحيد من جهات الاتصال وما يبقاش يوصلك.",
+  cr_replied: "تجاوب", cr_you_replied: "جاوبتي", cr_they_replied: "جاوبك", cr_reply_placeholder: "كتب جوابك",
+  cr_pending: "كيتسنى", cr_received: "الطلبات اللي جاتني", cr_sent_list: "الطلبات اللي صيفطت",
+  cr_translate: "ترجم", cr_translate_fail: "ما تترجمتش",
+  my_contacts_tab: "جهات اتصالي", add_friend_tab: "زيد صاحب", invite_friend_tab: "عيّط لصاحبك",
+  invite_howto: "حل بروفايل المواطن وكليكي على «عيّط لصاحبك». إلا قبل، كتولو جهات اتصال بجوج.",
+  invite_browse: "شوف المواطنين", no_invites: "ما كاين حتى طلب.", action_failed: "ما نجحاتش العملية", cancel: "إلغاء",
+};
+const zgh: Copy = {
+  cr_invite: "Ṭṭef-d amdakkel", cr_kind_invite: "Tuccḍa n umdakkel", cr_kind_message: "Asuter n tizlatin", cr_kind_call: "Asuter n usiwel",
+  cr_hint: "Ur ittwaldi ara usnulfu. Ad yawi asuter-ik, ad ixtar: Err, Qbel, Agi, Spam neɣ Sewḥel.",
+  cr_placeholder: "Izen amecṭuḥ (tinaẓur)", cr_send_request: "Azen asuter", cr_cancel: "Sefsex", cr_close: "Mdel",
+  cr_sent: "Yettwazen usuter", cr_accepted: "Yettwarna d anermas", cr_already: "Yella d anermas", cr_blocked: "Tesweḥleḍ aselmad-agi",
+  cr_error: "Ulac azen, ɛreḍ tikkelt-nniḍen",
+  cr_reply: "Err", cr_accept: "Qbel", cr_reject: "Agi", cr_spam: "Spam", cr_block: "Sewḥel", cr_send: "Azen",
+  cr_block_confirm: "Ad tesweḥleḍ amiḍan-agi? Ad yettwakkes seg inermasen-ik.",
+  cr_replied: "Yettwaru", cr_you_replied: "Terriḍ", cr_they_replied: "Yerra", cr_reply_placeholder: "Aru tiririt-ik",
+  cr_pending: "Yettṛaju", cr_received: "Isuturen i d-yusan", cr_sent_list: "Isuturen i d-uzneɣ",
+  cr_translate: "Suqqel", cr_translate_fail: "Ur tezmir ara tsuqqelt",
+  my_contacts_tab: "Inermasen-iw", add_friend_tab: "Rnu amdakkel", invite_friend_tab: "Ṭṭef-d amdakkel",
+  invite_howto: "Ldi amaɣnu n unaẓur sakin sit ɣef «Ṭṭef-d amdakkel». Ma yeqbel, ad tilim d inermasen.",
+  invite_browse: "Wali inaẓuren", no_invites: "Ulac asuter.", action_failed: "Ur teddi ara tigawt", cancel: "Sefsex",
+};
+const IDX: Record<string, number> = { ar: 0, en: 1, fr: 2, es: 3, de: 4, ary: 0, zgh: 2 };
+const ALL: Record<string, Copy> = { ar, en, fr, es, de, ary, zgh };
+export const contactRequestCopy = (lang: LangChoice): Copy => {
   const i = IDX[lang] ?? 1;
   const extra = Object.fromEntries(Object.entries(X).map(([k, v]) => [k, v[i]]));
-  return { ...en, ...extra, ...(ALL[lang] ?? {}) };
+  // Darija layers over Arabic, Amazigh over French, so unfinished keys never show another script.
+  const base = lang === "ary" ? ar : lang === "zgh" ? fr : {};
+  return { ...en, ...extra, ...base, ...(ALL[lang] ?? {}) };
 };
 
 /** cr_* keys must always come from this file, never from the older messenger copy. */
-export const crOnly = (lang: Lang): Copy => Object.fromEntries(Object.entries(contactRequestCopy(lang)).filter(([k]) => k.startsWith("cr_")));
+export const crOnly = (lang: LangChoice): Copy => Object.fromEntries(Object.entries(contactRequestCopy(lang)).filter(([k]) => k.startsWith("cr_")));

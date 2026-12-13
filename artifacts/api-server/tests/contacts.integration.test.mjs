@@ -125,4 +125,20 @@ test("Block: removes the contact link, blocks both directions, new requests reac
   assert.deepEqual((await (await call(ids.bob, "GET", "/contacts/blocks")).json()).blocks, [{ username: "alice" }]);
 });
 
+test("Language is saved on the account and follows the user", async () => {
+  assert.equal((await call(null, "GET", "/contacts/lang")).status, 401);
+  assert.equal((await call(ids.alice, "PUT", "/contacts/lang", { lang: "klingon" })).status, 400);
+  assert.equal((await call(ids.alice, "PUT", "/contacts/lang", { lang: "ary" })).status, 200);
+  assert.equal((await (await call(ids.alice, "GET", "/contacts/lang")).json()).lang, "ary");
+  assert.equal((await (await call(ids.bob, "GET", "/contacts/lang")).json()).lang, null);
+});
+
+test("Translate: only the two sides, a supported language, and never leaks when the provider is off", async () => {
+  assert.equal((await call(ids.carol, "POST", "/contacts/invites", { username: "bob", kind: "message", message: "hola" })).status, 201);
+  const inv = (await (await call(ids.bob, "GET", "/contacts/invites")).json()).invites.find(i => i.message === "hola");
+  assert.equal((await call(ids.dave, "POST", `/contacts/invites/${inv.id}/translate`, { target: "fr" })).status, 404, "third party");
+  assert.equal((await call(ids.bob, "POST", `/contacts/invites/${inv.id}/translate`, { target: "xx" })).status, 400);
+  assert.equal((await call(ids.bob, "POST", `/contacts/invites/${inv.id}/translate`, { target: "fr" })).status, 503, "provider off");
+});
+
 test("teardown", async () => { server.close(); await pool.end(); });

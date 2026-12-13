@@ -2,6 +2,20 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from "
 
 export type Lang = "ar" | "en" | "fr" | "es" | "de";
 
+/** Darija and Amazigh are display choices on top of a base language: unfinished screens fall back to Arabic (Darija) or French (Amazigh). */
+export type LangVariant = "ary" | "zgh";
+export type LangChoice = Lang | LangVariant;
+export const VARIANT_BASE: Record<LangVariant, Lang> = { ary: "ar", zgh: "fr" };
+export const LANG_CHOICES: { code: LangChoice; label: string; flag: string }[] = [
+  { code: "ar", label: "العربية", flag: "🇸🇦" },
+  { code: "ary", label: "الدارجة", flag: "🇲🇦" },
+  { code: "zgh", label: "ⵜⴰⵎⴰⵣⵉⵖⵜ", flag: "ⵣ" },
+  { code: "en", label: "English", flag: "🇬🇧" },
+  { code: "fr", label: "Français", flag: "🇫🇷" },
+  { code: "es", label: "Español", flag: "🇪🇸" },
+  { code: "de", label: "Deutsch", flag: "🇩🇪" },
+];
+
 export const LANGS: { code: Lang; label: string; flag: string }[] = [
   { code: "ar", label: "العربية", flag: "🇸🇦" },
   { code: "en", label: "English",  flag: "🇬🇧" },
@@ -2526,12 +2540,17 @@ const growthAssessmentCopy: Record<"en" | "fr" | "ar" | "es", Record<string, str
 interface LangContextType {
   lang: Lang;
   setLang: (l: Lang) => void;
+  /** Exact choice including Darija / Amazigh. */
+  choice: LangChoice;
+  setChoice: (c: LangChoice) => void;
   t: (key: string) => string;
 }
 
 const LangContext = createContext<LangContextType>({
   lang: "ar",
   setLang: () => {},
+  choice: "ar",
+  setChoice: () => {},
   t: (k) => k,
 });
 
@@ -2548,26 +2567,50 @@ function detectInitialLang(): Lang {
 
 export function LangProvider({ children, manageDocument = true }: { children: ReactNode; manageDocument?: boolean }) {
   const [lang, setLangState] = useState<Lang>(detectInitialLang);
+  const [variant, setVariant] = useState<LangVariant | null>(() => {
+    const v = localStorage.getItem("gdna_lang_variant");
+    return v === "ary" || v === "zgh" ? v : null;
+  });
 
-  const setLang = (l: Lang) => {
-    localStorage.setItem("gdna_lang", l);
-    setLangState(l);
+  const setChoice = (c: LangChoice, sync = true) => {
+    const v: LangVariant | null = c === "ary" || c === "zgh" ? c : null;
+    const base: Lang = v ? VARIANT_BASE[v] : (c as Lang);
+    localStorage.setItem("gdna_lang", base);
+    if (v) localStorage.setItem("gdna_lang_variant", v); else localStorage.removeItem("gdna_lang_variant");
+    setLangState(base); setVariant(v);
+    // Saved on the account when signed in (401 for guests is ignored), so it follows the user to another device.
+    if (sync) fetch("/api/contacts/lang", { method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: c }) }).catch(() => {});
   };
+  const setLang = (l: Lang) => setChoice(l);
+  const choice: LangChoice = variant ?? lang;
+
+  // On load: a language saved on the account wins over this device's.
+  useEffect(() => {
+    if (!manageDocument) return;
+    let live = true;
+    fetch("/api/contacts/lang", { credentials: "include" }).then(r => r.ok ? r.json() : null).then(j => {
+      const c = j?.lang as LangChoice | null | undefined;
+      if (live && c && c !== choice && LANG_CHOICES.some(x => x.code === c)) setChoice(c, false);
+    }).catch(() => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Apply RTL/LTR to <html> whenever language changes
   useEffect(() => {
     // Supplementary React islands must not change a vanilla shell's language.
     if (!manageDocument) return;
     document.documentElement.dir  = lang === "ar" ? "rtl" : "ltr";
+    if (variant) document.documentElement.setAttribute("data-lang-variant", variant); else document.documentElement.removeAttribute("data-lang-variant");
     document.documentElement.lang = lang;
-  }, [lang, manageDocument]);
+  }, [lang, variant, manageDocument]);
 
   const t = (key: string): string => {
     return T[lang]?.[key] ?? key;
   };
 
   return (
-    <LangContext.Provider value={{ lang, setLang, t }}>
+    <LangContext.Provider value={{ lang, setLang, choice, setChoice, t }}>
       {children}
     </LangContext.Provider>
   );

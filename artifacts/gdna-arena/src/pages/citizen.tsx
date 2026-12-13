@@ -617,7 +617,7 @@ function HonorBar({ honorCount, honorInfo }: { honorCount: number; honorInfo: Ho
 export default function CitizenPage() {
   const { username } = useParams<{ username: string }>();
   const { user: currentUser } = useAuth();
-  const { lang } = useLang();
+  const { lang, choice } = useLang();
   const ct = COMMUNITY_T[lang] ?? COMMUNITY_T.en;
   const call = useCallContext();
   const [, navigate] = useLocation();
@@ -703,7 +703,7 @@ export default function CitizenPage() {
 
   // Message Request: to someone who is not a contact, Invite / Message / Call send a short request instead of opening a chat.
   // The other side answers Reply / Accept / Reject / Spam / Block. Only an accepted request makes a contact.
-  const cr = contactRequestCopy(lang);
+  const cr = contactRequestCopy(choice);
   const [reqKind, setReqKind] = useState<null | "invite" | "message" | "call">(null);
   const [reqText, setReqText] = useState("");
   const [reqState, setReqState] = useState<"idle" | "sending" | "sent" | "accepted" | "already" | "blocked" | "error">("idle");
