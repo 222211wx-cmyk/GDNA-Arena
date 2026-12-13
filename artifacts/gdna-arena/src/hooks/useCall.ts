@@ -154,6 +154,18 @@ function friendlyCallError(msg: string): string {
   return `${CALL_UNAVAILABLE_MESSAGE} [${msg.replace(/\s+/g, " ").slice(0, 90)}]`;
 }
 
+/** The call stays open; only a light note is shown (WhatsApp-style): media trouble never ends or rejects a call. */
+function softMediaNote(err: unknown): string {
+  const name = (err as { name?: string })?.name ?? "";
+  const code = (err as { code?: string })?.code ?? "";
+  const camera = /camera|video/i.test(`${name} ${code} ${(err as Error)?.message ?? ""}`);
+  return `${camera ? "الكاميرا" : "الميكروفون"} ما خدامش — المكالمة مكملة`;
+}
+function isCancelled(err: unknown): boolean {
+  const m = err instanceof Error ? err.message : "";
+  return m === "CALL_SETUP_CANCELLED" || m === "CALL_SETUP_REJECTED" || m === "CALL_INVITATION_EXPIRED";
+}
+
 function mediaFailureMessage(err: unknown, device: "microphone" | "camera" = "microphone"): string {
   const name = (err as { name?: string })?.name ?? "";
   const code = (err as { code?: string })?.code ?? "";
@@ -2533,26 +2545,36 @@ export function useCall(user: { id: number; username: string } | null) {
       for (const candidate of pendingCallIceRef.current.splice(0)) {
         sendWS({ type: "ice-candidate", to: targetUsername, callId, candidate });
       }
-      if (agoraConfig) {
-        await createAgoraCall(
-          callId,
-          withVideo,
-          agoraCallSecret,
-          signalingDeviceIdFor(user.id),
-          undefined,
-          undefined,
-          () => currentCallIdRef.current === callId && callGenerationRef.current === callGeneration,
-        );
-      } else if (selectedConfig.provider === "hybrid") {
-        // A signed standby token is acquired only after durable invitation
-        // creation. It is never logged or used to join until the server
-        // authorizes an actual provider switch.
-        const standby = await fetchAgoraToken(callId, signalingDeviceIdFor(user.id));
-        if (currentCallIdRef.current !== callId || callGenerationRef.current !== callGeneration) {
-          throw new Error("CALL_SETUP_CANCELLED");
+      // The invitation is already durable on the server. From here on a media
+      // problem (mic, camera, token) must NOT end the ringing call: show a light
+      // note and keep the call open until the other side answers, rejects or the
+      // server's ring timeout ends it.
+      try {
+        if (agoraConfig) {
+          await createAgoraCall(
+            callId,
+            withVideo,
+            agoraCallSecret,
+            signalingDeviceIdFor(user.id),
+            undefined,
+            undefined,
+            () => currentCallIdRef.current === callId && callGenerationRef.current === callGeneration,
+          );
+        } else if (selectedConfig.provider === "hybrid") {
+          // A signed standby token is acquired only after durable invitation
+          // creation. It is never logged or used to join until the server
+          // authorizes an actual provider switch.
+          const standby = await fetchAgoraToken(callId, signalingDeviceIdFor(user.id));
+          if (currentCallIdRef.current !== callId || callGenerationRef.current !== callGeneration) {
+            throw new Error("CALL_SETUP_CANCELLED");
+          }
+          agoraStandbyTokenRef.current = { callId, ...standby };
+          console.info("[HETZNER] Trying P2P...", { hasToken: true });
         }
-        agoraStandbyTokenRef.current = { callId, ...standby };
-        console.info("[HETZNER] Trying P2P...", { hasToken: true });
+      } catch (mediaErr) {
+        if (isCancelled(mediaErr) || currentCallIdRef.current !== callId || callGenerationRef.current !== callGeneration) throw mediaErr;
+        console.warn("[CALL] media setup failed, call kept open:", mediaErr);
+        showCallError(softMediaNote(mediaErr), 8_000);
       }
     } catch (err: unknown) {
       console.error("[CALL] Failed to start:", err);
@@ -2689,16 +2711,23 @@ export function useCall(user: { id: number; username: string } | null) {
         const secret = envelope ? await decryptCallSecret(user.id, envelope) : "";
         assertCanAnswer();
         callSecretRef.current = secret;
-        await createAgoraCall(
-          invitation.callId,
-          withVideo && invitation.video,
-          secret,
-          signalingDeviceIdFor(user.id),
-          undefined,
-          undefined,
-          () => currentCallIdRef.current === invitation.callId &&
-            callGenerationRef.current === generation,
-        );
+        try {
+          await createAgoraCall(
+            invitation.callId,
+            withVideo && invitation.video,
+            secret,
+            signalingDeviceIdFor(user.id),
+            undefined,
+            undefined,
+            () => currentCallIdRef.current === invitation.callId &&
+              callGenerationRef.current === generation,
+          );
+        } catch (mediaErr) {
+          // Answered already: keep the call open, show a light note only.
+          if (isCancelled(mediaErr) || currentCallIdRef.current !== invitation.callId || callGenerationRef.current !== generation) throw mediaErr;
+          console.warn("[CALL] media setup failed, call kept open:", mediaErr);
+          showCallError(softMediaNote(mediaErr), 8_000);
+        }
         return;
       }
 
