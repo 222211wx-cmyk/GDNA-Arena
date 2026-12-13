@@ -533,6 +533,45 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
 
 // Contacts panel: reads ONLY the account's own contacts (server, private). Registered citizens are not listed here;
 // they become contacts through Add Friend (phone) or an accepted Invite a Friend.
+const SPAM_COPY: Record<string, { title: string; empty: string; by: string; close: string; kinds: Record<string, string> }> = {
+  ar: { title: "بلاغات السبام", empty: "لا توجد بلاغات", by: "بلّغ", close: "إغلاق", kinds: { invite: "دعوة", message: "رسالة", call: "مكالمة" } },
+  en: { title: "Spam reports", empty: "No reports", by: "reported by", close: "Close", kinds: { invite: "Invite", message: "Message", call: "Call" } },
+  fr: { title: "Signalements de spam", empty: "Aucun signalement", by: "signalé par", close: "Fermer", kinds: { invite: "Invitation", message: "Message", call: "Appel" } },
+  es: { title: "Denuncias de spam", empty: "Sin denuncias", by: "denunciado por", close: "Cerrar", kinds: { invite: "Invitación", message: "Mensaje", call: "Llamada" } },
+  de: { title: "Spam-Meldungen", empty: "Keine Meldungen", by: "gemeldet von", close: "Schließen", kinds: { invite: "Einladung", message: "Nachricht", call: "Anruf" } },
+};
+
+/** Admin-only list of spam reports (reports are never deleted). The server answers 403 to anyone else. */
+function SpamReportsPanel({ onClose }: { onClose: () => void }) {
+  const { lang } = useLang();
+  const c = SPAM_COPY[lang] ?? SPAM_COPY.en;
+  const [rows, setRows] = useState<{ id: number; kind: string; message: string | null; createdAt: string; reporter: string; reported: string }[] | null>(null);
+  useEffect(() => {
+    fetch(api("/api/contacts/spam-reports"), { credentials: "include", cache: "no-store" })
+      .then(r => { if (r.status === 403 || r.status === 401) { onClose(); return null; } return r.json(); })
+      .then(j => { if (j) setRows(j.reports ?? []); })
+      .catch(() => setRows([]));
+  }, [onClose]);
+  return (
+    <div className="absolute inset-0 z-[60] flex flex-col bg-background" data-testid="spam-reports-panel" dir="auto">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        <span className="text-[15px] font-bold">🛡️ {c.title}</span>
+        <button type="button" onClick={onClose} aria-label={c.close} data-testid="spam-reports-close" className="px-2 text-lg">×</button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        {rows && rows.length === 0 && <p className="text-center text-sm text-muted-foreground">{c.empty}</p>}
+        {(rows ?? []).map(r => (
+          <div key={r.id} className="rounded-lg border border-border p-3 text-[13px]" data-testid={`spam-report-${r.id}`}>
+            <div className="font-semibold">{r.reported} <span className="font-normal text-muted-foreground">· {c.kinds[r.kind] ?? r.kind}</span></div>
+            <div className="text-[11px] text-muted-foreground">{c.by} {r.reporter} · {new Date(r.createdAt).toLocaleString()}</div>
+            {r.message && <p className="mt-1 mb-0 whitespace-pre-wrap break-words">{r.message}</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ContactsPanel({ st: stBase, user, title, view, onClose, onDm, onCall, isOnline, onOffline }: {
   st: Record<string, string>;
   user: { id: number; username: string };
@@ -1475,6 +1514,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("requests") === "1") setShowContacts("invite");
   }, []);
+  const [showSpamReports, setShowSpamReports] = useState(() => new URLSearchParams(window.location.search).get("spamReports") === "1");
+  const closeSpamReports = useCallback(() => setShowSpamReports(false), []);
   useBackLayer(!!showContacts, () => setShowContacts(false), 30, () => setShowContacts(showContacts));
   const [toast,       setToast]       = useState("");
   const [uploading,   setUploading]   = useState(false);
@@ -4050,6 +4091,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         </div>
 
         {/* ── Overlays over list view ── */}
+        {showSpamReports && <SpamReportsPanel onClose={closeSpamReports} />}
         <AnimatePresence>
           {showContacts && (
             <ContactsPanel st={st} user={user}

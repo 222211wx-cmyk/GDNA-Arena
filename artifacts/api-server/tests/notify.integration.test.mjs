@@ -1,6 +1,6 @@
 /**
  * notifyUser: language, self/blocked skip, dm_user_settings.notifications, admin fan-out.
- * The three transports are replaced by recorders (no FCM/VAPID/Expo credentials exist here); the DB is real.
+ * In-app only: no push transport is imported by notify.ts. The DB is real.
  * Requires DATABASE_URL with users(id, username, is_admin), plus tables created below.
  */
 import assert from "node:assert/strict";
@@ -44,15 +44,14 @@ test("setup", async () => {
 
 const base = () => ({ userId: ids.bob, fromId: ids.alice, fromName: "alice", kind: "request_message", url: "/messages?requests=1", eventKey: "t:" + Math.random() });
 
-test("sends in-app and to every transport, in the recipient's language", async () => {
+test("sends in-app only, in the recipient's language", async () => {
   reset();
   await pool.query("INSERT INTO user_lang_pref (user_id, lang) VALUES ($1,'fr')", [ids.bob]);
   const r = await notifyUser(base());
   assert.equal(r.inApp, true);
-  assert.deepEqual(globalThis.__sent.map(s => s.t).sort(), ["expo", "fcm", "web"]);
+  assert.equal((globalThis.__sent ?? []).length, 0, "user-to-user events never push outside the app");
   assert.equal(globalThis.__inapp[0].title, "Demande de message");
-  const web = globalThis.__sent.find(s => s.t === "web").d;
-  assert.equal(web.type, "GDNA_EVENT"); assert.equal(web.url, "/messages?requests=1"); assert.match(web.body, /alice/);
+  assert.equal(globalThis.__inapp[0].linkPath, "/messages?requests=1"); assert.match(globalThis.__inapp[0].body, /alice/);
   await pool.query("UPDATE user_lang_pref SET lang='ary' WHERE user_id=$1", [ids.bob]); reset();
   await notifyUser(base());
   assert.equal(globalThis.__inapp[0].title, "طلب مراسلة");
@@ -69,7 +68,7 @@ test("skips self, blocked pairs and users who turned notifications off", async (
   await pool.query("DELETE FROM citizen_blocks");
   await pool.query("INSERT INTO dm_user_settings (user_id, notifications) VALUES ($1,false)", [ids.bob]);
   assert.equal((await notifyUser(base())).skipped, "notifications-off");
-  assert.equal(globalThis.__sent.length, 0);
+  assert.equal(globalThis.__inapp.length, 0);
   assert.equal((await notifyUser({ ...base(), bypassPrefs: true })).inApp, true, "admin reports bypass");
 });
 
@@ -78,7 +77,7 @@ test("notifyAdmins reaches every admin and only admins", async () => {
   await pool.query("DELETE FROM dm_user_settings");
   await pool.query("UPDATE users SET is_admin = (username IN ('carol','dave'))");
   await notifyAdmins({ fromId: ids.alice, fromName: "alice", kind: "spam_report", url: "/messages?spamReports=1", eventKey: "adm:1" });
-  assert.deepEqual([...new Set(globalThis.__sent.map(s => s.u))].sort(), [ids.carol, ids.dave].sort());
+  assert.deepEqual(globalThis.__inapp.map(p => p.userId).sort(), [ids.carol, ids.dave].sort());
 });
 
 test("teardown", async () => { await pool.end(); });

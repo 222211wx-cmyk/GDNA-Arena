@@ -135,14 +135,6 @@ self.addEventListener("pushsubscriptionchange", event => {
   }));
 });
 
-// Same-origin app paths only (invite, post, comment, follow, report); anything else opens the inbox.
-function gdnaEventUrl(raw) {
-  const value = gdnaText(raw);
-  const path = /^\/(?!\/)[^\s\\]{0,300}$/.test(value) ? value.replace(/^\/+/, "") : "messages";
-  try { return new URL(path, self.registration.scope).toString(); }
-  catch { return new URL("messages", self.registration.scope).toString(); }
-}
-
 self.addEventListener("push", event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { return; }
@@ -154,17 +146,6 @@ self.addEventListener("push", event => {
     data.data && typeof data.data === "object" ? data.data : {},
   );
   const kind = gdnaKind(data);
-  if (kind === "GDNA_EVENT") {
-    event.waitUntil(self.registration.showNotification(gdnaText(data.title) || "Amis", {
-      body: gdnaText(data.body),
-      icon: new URL("icon.png", self.registration.scope).toString(),
-      tag: "gdna-event-" + (gdnaText(data.tag) || gdnaText(data.kind) || "x").slice(0, 80),
-      renotify: true,
-      vibrate: [200, 100, 200],
-      data: { kind: "event", url: gdnaEventUrl(data.url) },
-    }));
-    return;
-  }
   if (kind === "NEW_MESSAGE") {
     const rawRoom = gdnaText(String(data.roomId || data.room_id || ""));
     const roomId = /^[1-9]\d{0,15}$/.test(rawRoom) ? rawRoom : "";
@@ -233,11 +214,6 @@ self.addEventListener("push", event => {
 
 self.addEventListener("notificationclick", event => {
   const data = event.notification && event.notification.data || {};
-  if (data.kind === "event") {
-    event.notification.close();
-    event.waitUntil(gdnaFocusOrOpen(gdnaEventUrl(data.url)));
-    return;
-  }
   if (data.kind === "message") {
     event.notification.close();
     const target = new URL(gdnaText(data.url) || "messages", self.registration.scope);

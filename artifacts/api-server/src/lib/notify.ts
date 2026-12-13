@@ -1,8 +1,5 @@
 import { pool } from "@workspace/db";
 import { logger } from "./logger";
-import { sendBrowserEventPush } from "./browser-push";
-import { sendFcmEventPush } from "./firebase-call-push";
-import { sendExpoPush } from "./expo-push";
 import { pushText, type PushKind } from "./push-texts";
 
 export interface NotifyInput {
@@ -23,12 +20,11 @@ async function recipientLang(userId: number): Promise<string> {
 }
 
 /**
- * The one entry point for event notifications: in-app row + live socket, then push to every device of the user
- * (browser Web Push, Firebase, Expo), in the recipient's own language. Never throws.
- * Returns what was attempted so callers and tests can see that push really went out.
+ * The one entry point for user-to-user notifications (invite, request, reply, post, comment, like, follow, reports).
+ * In-app only (list row + live socket), in the recipient's language. Out-of-app push is reserved for messages and calls. Never throws.
  */
-export async function notifyUser(input: NotifyInput): Promise<{ inApp: boolean; browser: number; fcm: number; skipped?: string }> {
-  const none = { inApp: false, browser: 0, fcm: 0 };
+export async function notifyUser(input: NotifyInput): Promise<{ inApp: boolean; skipped?: string }> {
+  const none = { inApp: false };
   try {
     if (input.fromId && input.fromId === input.userId) return { ...none, skipped: "self" };
     if (input.fromId) {
@@ -51,13 +47,7 @@ export async function notifyUser(input: NotifyInput): Promise<{ inApp: boolean; 
       inApp = true;
     } catch { /* in-app is best effort */ }
 
-    const data: Record<string, string> = { type: "GDNA_EVENT", kind: input.kind, title, body, url: input.url, tag: input.eventKey };
-    const [browser, fcm] = await Promise.all([
-      sendBrowserEventPush(input.userId, input.eventKey, data).catch(() => 0),
-      sendFcmEventPush(input.userId, input.eventKey, data),
-      sendExpoPush(input.userId, input.eventKey, { title, body, data: { type: "event", kind: input.kind, url: input.url }, ttl: 86_400 }).catch(() => {}),
-    ]);
-    return { inApp, browser, fcm };
+    return { inApp };
   } catch (error) {
     logger.warn({ errorType: error instanceof Error ? error.name : "unknown" }, "[notify] failed");
     return none;

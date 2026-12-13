@@ -1909,16 +1909,3 @@ function firebaseEpochAllowed(data: FirebaseFirestore.DocumentData | undefined, 
   const minimum = data?.minimumCredentialEpoch;
   return minimum === undefined || (Number.isSafeInteger(minimum) && minimum >= 0 && epoch >= minimum);
 }
-
-/** Data-only FCM push for a non-call event; the service worker builds the card from `data`. Never throws. */
-export async function sendFcmEventPush(userId: number, eventKey: string, data: Record<string, string>): Promise<number> {
-  try {
-    const services = await loadServices();
-    const result = await sendPush(services, userId, data, undefined, false, MESSAGE_PUSH_TTL_SECONDS,
-      { dedupeKey: `event:${eventKey}:${userId}` });
-    return result.delivered;
-  } catch {
-    console.warn("[Firebase] Event notification unavailable");
-    return 0;
-  }
-}

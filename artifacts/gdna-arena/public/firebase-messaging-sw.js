@@ -126,33 +126,6 @@ function callType(value) {
   return text(value).toUpperCase().replace(/[-\s]/g, "_");
 }
 
-function isEvent(data) {
-  return callType(data.type || data.event) === "GDNA_EVENT";
-}
-
-// Invite, request, post, comment, like, follow and report notifications.
-// The url must be a same-origin app path; anything else opens the inbox.
-function eventUrl(data) {
-  const raw = text(data.url);
-  const path = /^\/(?!\/)[^\s\\]{0,300}$/.test(raw) ? raw.replace(/^\/+/, "") : "messages";
-  try {
-    return new URL(path, appUrl("")).toString();
-  } catch {
-    return appUrl("messages");
-  }
-}
-
-function eventOptions(data) {
-  return {
-    body: text(data.body),
-    icon: assetUrl(ICON_FILE),
-    tag: "gdna-event-" + (text(data.tag) || text(data.kind) || "x").slice(0, 80),
-    renotify: true,
-    vibrate: [200, 100, 200],
-    data: { kind: "event", type: "GDNA_EVENT", eventKind: text(data.kind), url: eventUrl(data) },
-  };
-}
-
 function isNewMessage(data) {
   return callType(data.type || data.event) === "NEW_MESSAGE";
 }
@@ -389,9 +362,6 @@ function handleBackgroundMessage(payload) {
   // Messages have a deliberately separate path from call invitations. In
   // particular, a roomId must never be interpreted as a callId and a message
   // notification must never receive Answer/Decline actions.
-  if (isEvent(data)) {
-    return self.registration.showNotification(text(data.title) || "Amis", eventOptions(data));
-  }
   if (isNewMessage(data)) {
     return self.registration.showNotification(
       text(data.title) || "رسالة جديدة",
@@ -550,10 +520,6 @@ function declineCall(callId) {
 function handleNotificationClick(event) {
   const notification = event.notification || {};
   const data = asObject(notification.data);
-  if (data.kind === "event" || isEvent(data)) {
-    if (typeof notification.close === "function") notification.close();
-    return focusOrOpen(eventUrl(data));
-  }
   if (data.kind === "message" || isNewMessage(data)) {
     if (typeof notification.close === "function") notification.close();
     return focusOrOpen(messageUrl(data));
