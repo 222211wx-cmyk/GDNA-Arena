@@ -2,6 +2,7 @@ import { Router, type IRouter, type RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 import { pool } from "@workspace/db";
 import { createOptionalOpenAI } from "../lib/openai-client";
+import { notifyUser, notifyAdmins } from "../lib/notify";
 
 // Contacts are NOT users. A contact is a private relation owned by ONE account:
 //  - Add Friend: a phone contact the owner picked (phone_label, optional link to an account).
@@ -68,6 +69,12 @@ const phoneKey = (v: string) => v.replace(/\D/g, "");
 const SELECT = `SELECT c.id, c.name, c.phone_label AS "phoneLabel", c.city, c.source, c.status,
   c.contact_user_id AS "contactUserId", u.username AS "contactUsername"
   FROM contacts c LEFT JOIN users u ON u.id = c.contact_user_id`;
+
+async function nameOfUser(id: number): Promise<string> {
+  const r = await pool.query("SELECT username FROM users WHERE id=$1", [id]);
+  return (r.rows[0]?.username as string | undefined) ?? "";
+}
+const REQUESTS_URL = "/messages?requests=1";
 
 async function userIdByUsername(username: string): Promise<number | null> {
   if (!username) return null;
@@ -204,8 +211,13 @@ router.post("/contacts/invites", auth, inviteLimited, async (req, res): Promise<
     if (reverse.rows[0]) { await acceptInvite(reverse.rows[0].id, me); res.json({ ok: true, accepted: true }); return; }
     const open = await pool.query("SELECT 1 FROM contact_invites WHERE from_user_id=$1 AND to_user_id=$2 AND status IN ('pending','replied')", [me, target]);
     if (open.rows[0]) { res.status(200).json({ ok: true, pending: true }); return; }
-    await pool.query("INSERT INTO contact_invites (from_user_id, to_user_id, kind, message) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING", [me, target, kind, message]);
+    const created = await pool.query("INSERT INTO contact_invites (from_user_id, to_user_id, kind, message) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id", [me, target, kind, message]);
     res.status(201).json({ ok: true });
+    if (created.rows[0]) {
+      void nameOfUser(me).then(name => notifyUser({ userId: target, fromId: me, fromName: name,
+        kind: kind === "message" ? "request_message" : kind === "call" ? "request_call" : "request_invite",
+        url: REQUESTS_URL, eventKey: `contact-invite:${created.rows[0].id}` }));
+    }
   } catch { fail(res); }
 });
 
@@ -237,6 +249,10 @@ router.post("/contacts/invites/:id/accept", auth, inviteLimited, async (req, res
     await ensureTables();
     if (!(await acceptInvite(id, uid(req)))) { res.status(404).json({ error: "Invite not found" }); return; }
     res.json({ ok: true });
+    void pool.query("SELECT from_user_id FROM contact_invites WHERE id=$1", [id]).then(async r => {
+      const from = r.rows[0]?.from_user_id as number | undefined;
+      if (from) await notifyUser({ userId: from, fromId: uid(req), fromName: await nameOfUser(uid(req)), kind: "request_accepted", url: REQUESTS_URL, eventKey: `contact-accepted:${id}` });
+    });
   } catch { fail(res); }
 });
 
@@ -264,9 +280,11 @@ router.post("/contacts/invites/:id/reply", auth, inviteLimited, async (req, res)
   try {
     await ensureTables();
     const r = await pool.query(`UPDATE contact_invites SET status='replied', reply=$3, responded_at=now()
-      WHERE id=$1 AND to_user_id=$2 AND status IN ('pending','replied') RETURNING id`, [id, uid(req), text]);
+      WHERE id=$1 AND to_user_id=$2 AND status IN ('pending','replied') RETURNING id, from_user_id`, [id, uid(req), text]);
     if (!r.rows[0]) { res.status(404).json({ error: "Invite not found" }); return; }
     res.json({ ok: true });
+    void nameOfUser(uid(req)).then(name => notifyUser({ userId: r.rows[0].from_user_id, fromId: uid(req), fromName: name,
+      kind: "request_reply", url: REQUESTS_URL, eventKey: `contact-reply:${id}:${Date.now()}` }));
   } catch { fail(res); }
 });
 
@@ -283,6 +301,8 @@ router.post("/contacts/invites/:id/spam", auth, inviteLimited, async (req, res):
     await pool.query("INSERT INTO contact_spam_reports (reporter_id, reported_id, invite_id, kind, message) VALUES ($1,$2,$3,$4,$5)",
       [x.to_user_id, x.from_user_id, id, x.kind, x.message]);
     res.json({ ok: true });
+    void nameOfUser(x.to_user_id).then(name => notifyAdmins({ fromId: x.to_user_id, fromName: name, kind: "spam_report",
+      url: "/messages?spamReports=1", eventKey: `contact-spam:${id}` }));
   } catch { fail(res); }
 });
 
@@ -304,6 +324,8 @@ router.post("/contacts/invites/:id/block", auth, inviteLimited, async (req, res)
     await client.query("UPDATE contact_invites SET status='blocked', responded_at=now() WHERE status IN ('pending','replied') AND ((from_user_id=$1 AND to_user_id=$2) OR (from_user_id=$2 AND to_user_id=$1))", [me, other]);
     await client.query("COMMIT");
     res.json({ ok: true });
+    void nameOfUser(me).then(name => notifyAdmins({ fromId: me, fromName: name, kind: "block_report",
+      url: "/messages?spamReports=1", eventKey: `contact-block:${id}` }));
   } catch { await client.query("ROLLBACK").catch(() => {}); fail(res); }
   finally { client.release(); }
 });

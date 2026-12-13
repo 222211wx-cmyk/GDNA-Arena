@@ -14,6 +14,7 @@ import {
 import { DEFERRED_INVITATION_TTL_MS } from "./deferred-call-policy";
 import { sendBrowserCallTerminalPush, sendBrowserIncomingCallPush } from "./browser-push";
 import { sendExpoPush } from "./expo-push";
+import { pushText } from "./push-texts";
 import { sendNativeIncomingCallPush } from "./native-call-push";
 import { logger } from "./logger";
 import { withLiveSession, SessionRevokedError } from "./session-security";
@@ -916,14 +917,16 @@ export function newMessagePushPayload(input: {
   roomId: number;
   messageId: number;
   fromName: string;
+  lang?: string;
 }): Record<string, string> {
+  const text = pushText("message", input.lang, input.fromName);
   return {
     type: "NEW_MESSAGE",
     roomId: String(input.roomId),
     messageId: String(input.messageId),
     fromName: input.fromName,
-    title: "رسالة جديدة",
-    body: "لديك رسالة جديدة",
+    title: text.title,
+    body: text.body,
     url: `/messages?roomId=${input.roomId}`,
   };
 }
@@ -938,8 +941,11 @@ export async function sendNewMessagePush(
   userId: number,
   input: { roomId: number; messageId: number; fromName: string },
 ): Promise<void> {
+  const lang = await pgPool.query("SELECT lang FROM user_lang_pref WHERE user_id=$1", [userId])
+    .then(r => r.rows[0]?.lang as string | undefined).catch(() => undefined);
+  const text = pushText("message", lang, input.fromName);
   void sendExpoPush(userId, `new-message:${input.messageId}`, {
-    title: "رسالة جديدة", body: "افتح Amis لقراءة رسالتك",
+    title: text.title, body: text.body,
     data: { type: "message", roomId: String(input.roomId), messageId: String(input.messageId), recipientId: String(userId) },
     ttl: MESSAGE_PUSH_TTL_SECONDS,
   }).catch(() => {});
@@ -948,7 +954,7 @@ export async function sendNewMessagePush(
     await sendPush(
       services,
       userId,
-      newMessagePushPayload(input),
+      newMessagePushPayload({ ...input, lang }),
       undefined,
       false,
       MESSAGE_PUSH_TTL_SECONDS,
@@ -1902,4 +1908,17 @@ export function startFirebaseCallExpirationSweep(): void {
 function firebaseEpochAllowed(data: FirebaseFirestore.DocumentData | undefined, epoch: number): boolean {
   const minimum = data?.minimumCredentialEpoch;
   return minimum === undefined || (Number.isSafeInteger(minimum) && minimum >= 0 && epoch >= minimum);
+}
+
+/** Data-only FCM push for a non-call event; the service worker builds the card from `data`. Never throws. */
+export async function sendFcmEventPush(userId: number, eventKey: string, data: Record<string, string>): Promise<number> {
+  try {
+    const services = await loadServices();
+    const result = await sendPush(services, userId, data, undefined, false, MESSAGE_PUSH_TTL_SECONDS,
+      { dedupeKey: `event:${eventKey}:${userId}` });
+    return result.delivered;
+  } catch {
+    console.warn("[Firebase] Event notification unavailable");
+    return 0;
+  }
 }

@@ -12,7 +12,17 @@ import {
 import { pool as _pool } from "@workspace/db";
 import { validateContent } from "../lib/moderate";
 import { isValidAttachmentUrl } from "./messages";
-import { pushNotification } from "./notifications";
+import { notifyUser } from "../lib/notify";
+
+// Event-time notification to the author of a post (in-app + push). Never throws, never blocks the response.
+async function notifyPostOwner(postId: number, actorId: number | null, actorName: string, kind: "comment" | "like", eventKey: string): Promise<void> {
+  try {
+    const r = await pool.query("SELECT user_id FROM pulse_posts WHERE id=$1", [postId]);
+    const owner = r.rows[0]?.user_id as number | null | undefined;
+    if (!owner) return;
+    await notifyUser({ userId: owner, fromId: actorId, fromName: actorName, kind, url: `/social?post=${postId}`, eventKey });
+  } catch { /* best effort */ }
+}
 import { deletePulsePostForOwner } from "../lib/delete-pulse-post";
 
 const pool = _pool!;
@@ -157,6 +167,12 @@ router.post("/social/v2/post", async (req, res): Promise<void> => {
   }).returning();
 
   res.status(201).json({ post: { ...post, commentCount: 0 } });
+  void pool.query("SELECT follower_id FROM user_follows WHERE following_id=$1 LIMIT 500", [userId]).then(async f => {
+    for (const row of f.rows) {
+      await notifyUser({ userId: row.follower_id, fromId: userId, fromName: me.username, kind: "post",
+        url: `/social?post=${post.id}`, eventKey: `social-post:${post.id}` });
+    }
+  }).catch(() => {});
 });
 
 // DELETE /api/social/v2/post/:id — shared canonical Pulse/Social post deletion
@@ -227,6 +243,7 @@ router.post("/social/v2/post/:id/comment", async (req, res): Promise<void> => {
   }).returning();
 
   res.status(201).json({ comment });
+  void notifyPostOwner(postId, userId, me.username, "comment", `social-comment:${comment.id}`);
 });
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -257,13 +274,10 @@ router.post("/social/v2/follow/:username", async (req, res): Promise<void> => {
     const [follower] = await db.select({ username: usersTable.username })
       .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
     if (follower) {
-      await pushNotification({
-        userId: target.id,
-        type: "follow",
-        title: "New follower",
-        body: `${follower.username} started following you`,
-        icon: "👤",
-        linkPath: `/citizen/${encodeURIComponent(follower.username)}`,
+      // Same key as the lazy row in /social/v2/notifications, so the list never shows it twice.
+      await notifyUser({
+        userId: target.id, fromId: userId, fromName: follower.username, kind: "follow",
+        url: `/citizen/${encodeURIComponent(follower.username)}`, eventKey: `social-follow:${userId}`,
       });
     }
     res.json({ following: true });
@@ -349,9 +363,10 @@ router.post("/social/v2/post/:id/react", async (req, res): Promise<void> => {
   await pool.query(
     `INSERT INTO post_reactions (post_id, user_id, username, voter_ip, reaction)
      VALUES ($1,$2,$3,$4,$5)
-     ON CONFLICT (post_id, voter_ip) DO UPDATE SET reaction = $5, created_at = now()`,
+     ON CONFLICT (post_id, voter_ip) DO UPDATE SET reaction = $5, created_at = now()
+     RETURNING id`,
     [postId, userId ?? null, username, voterIp, reaction]
-  );
+  ).then(r => { if (userId && r.rows[0]) void notifyPostOwner(postId, userId, username, "like", `social-reaction:${r.rows[0].id}`); });
 
   const { rows } = await pool.query(
     `SELECT reaction, COUNT(*)::int as cnt FROM post_reactions WHERE post_id = $1 GROUP BY reaction`,

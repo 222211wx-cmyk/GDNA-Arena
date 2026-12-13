@@ -11,8 +11,16 @@ import { rmSync } from "node:fs";
 const requireFromApi = createRequire(import.meta.url);
 const express = requireFromApi("express");
 const out = new URL("./.contacts-router.tmp.cjs", import.meta.url).pathname;
+// The push fan-out is replaced by a recorder: this file proves the router calls it, notify.integration.test.mjs proves what it does.
+const notifyStub = { name: "notify-stub", setup(b) {
+  b.onResolve({ filter: /lib\/notify$/ }, () => ({ path: "notify-stub", namespace: "stub" }));
+  b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents:
+    "globalThis.__notified = globalThis.__notified || [];" +
+    "exports.notifyUser = async (i) => { globalThis.__notified.push(i); return {}; };" +
+    "exports.notifyAdmins = async (i) => { globalThis.__notified.push({ ...i, admins: true }); };" }));
+} };
 await build({ entryPoints: [new URL("../src/routes/contacts.ts", import.meta.url).pathname], bundle: true, platform: "node", format: "cjs",
-  outfile: out, external: ["pg", "express", "express-rate-limit"], logLevel: "silent" });
+  outfile: out, external: ["pg", "express", "express-rate-limit"], plugins: [notifyStub], logLevel: "silent" });
 const router = requireFromApi(out).default;
 rmSync(out, { force: true });
 const requireFromDb = createRequire(new URL("../../../lib/db/package.json", import.meta.url));
@@ -139,6 +147,38 @@ test("Translate: only the two sides, a supported language, and never leaks when 
   assert.equal((await call(ids.dave, "POST", `/contacts/invites/${inv.id}/translate`, { target: "fr" })).status, 404, "third party");
   assert.equal((await call(ids.bob, "POST", `/contacts/invites/${inv.id}/translate`, { target: "xx" })).status, 400);
   assert.equal((await call(ids.bob, "POST", `/contacts/invites/${inv.id}/translate`, { target: "fr" })).status, 503, "provider off");
+});
+
+test("Requests, replies, accepts, spam and block notify the right person (in-app + push path)", async () => {
+  const log = () => globalThis.__notified;
+  await pool.query("DELETE FROM contacts; DELETE FROM contact_invites; DELETE FROM citizen_blocks");
+  const wait = () => new Promise(r => setTimeout(r, 150));
+  log().length = 0;
+  await call(ids.alice, "POST", "/contacts/invites", { username: "bob", kind: "call" }); await wait();
+  assert.deepEqual(log().map(n => [n.userId, n.kind, n.url]), [[ids.bob, "request_call", "/messages?requests=1"]]);
+  const inv = (await (await call(ids.bob, "GET", "/contacts/invites")).json()).invites[0];
+  log().length = 0;
+  await call(ids.bob, "POST", `/contacts/invites/${inv.id}/reply`, { text: "hi" }); await wait();
+  assert.deepEqual(log().map(n => [n.userId, n.kind]), [[ids.alice, "request_reply"]]);
+  log().length = 0;
+  await call(ids.bob, "POST", `/contacts/invites/${inv.id}/accept`); await wait();
+  assert.deepEqual(log().map(n => [n.userId, n.kind]), [[ids.alice, "request_accepted"]]);
+  await pool.query("DELETE FROM contacts; DELETE FROM contact_invites");
+  await call(ids.carol, "POST", "/contacts/invites", { username: "bob" });
+  const i2 = (await (await call(ids.bob, "GET", "/contacts/invites")).json()).invites[0];
+  log().length = 0;
+  await call(ids.bob, "POST", `/contacts/invites/${i2.id}/spam`); await wait();
+  assert.deepEqual(log().map(n => [!!n.admins, n.kind]), [[true, "spam_report"]]);
+  await pool.query("DELETE FROM contact_invites");
+  await call(ids.carol, "POST", "/contacts/invites", { username: "bob" });
+  const i3 = (await (await call(ids.bob, "GET", "/contacts/invites")).json()).invites[0];
+  log().length = 0;
+  await call(ids.bob, "POST", `/contacts/invites/${i3.id}/block`); await wait();
+  assert.deepEqual(log().map(n => [!!n.admins, n.kind]), [[true, "block_report"]]);
+  // A request that reaches nobody (blocked) must not notify.
+  log().length = 0;
+  await call(ids.carol, "POST", "/contacts/invites", { username: "bob" }); await wait();
+  assert.equal(log().length, 0);
 });
 
 test("teardown", async () => { server.close(); await pool.end(); });
