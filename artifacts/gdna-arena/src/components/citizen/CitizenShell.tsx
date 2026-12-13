@@ -6,6 +6,8 @@ import { CITIZEN_LIGHT_CLASS } from "@/lib/citizen";
 interface CitizenShellProps {
   children: ReactNode;
   className?: string;
+  /** Full-page profile: no tab bar, no padding, edge-to-edge. */
+  bare?: boolean;
   activeTab?: "discover" | "market" | "services" | "map" | "profile";
 }
 
@@ -21,10 +23,10 @@ const TABS: { key: NonNullable<CitizenShellProps["activeTab"]>; label: string; h
  * Outer wrapper that scopes citizen social surfaces into the clean light theme
  * (social-style white cards), separate from the imperial dark main theme.
  */
-export function CitizenShell({ children, className, activeTab }: CitizenShellProps) {
+export function CitizenShell({ children, className, activeTab, bare }: CitizenShellProps) {
   return (
     <div className={cn(CITIZEN_LIGHT_CLASS, "min-h-[100dvh] bg-background text-foreground")}>
-      <div className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur">
+      {!bare && <div className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur">
         <nav className="mx-auto flex max-w-3xl items-center gap-1 overflow-x-auto px-3 py-2 scrollbar-hide">
           {TABS.map((tab) => (
             <Link
@@ -42,8 +44,8 @@ export function CitizenShell({ children, className, activeTab }: CitizenShellPro
             </Link>
           ))}
         </nav>
-      </div>
-      <div className={cn("mx-auto max-w-3xl px-3 py-4 md:py-6", className)}>{children}</div>
+      </div>}
+      <div className={cn("mx-auto", !bare && "max-w-3xl", bare ? "" : "px-3 py-4 md:py-6", className)}>{children}</div>
     </div>
   );
 }

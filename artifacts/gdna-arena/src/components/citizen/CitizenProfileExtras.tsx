@@ -112,6 +112,9 @@ export function ProfileToolbar({ citizen, onMessage, showMenus = true }: { citiz
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <Button variant="outline" className="gap-1.5" onClick={() => onMessage(citizen)} data-testid="button-message">
+        <MessageCircle className="size-4" /> رسالة
+      </Button>
       <Button variant="outline" className="gap-1.5" onClick={() => navigate("/messages?contacts=add")} data-testid="button-add-friend">
         <UserPlus className="size-4" /> إضافة صديق
       </Button>

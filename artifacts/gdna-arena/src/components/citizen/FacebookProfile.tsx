@@ -35,9 +35,9 @@ export function FacebookProfile({
   const tagline = citizen.bio?.split("\n")[0]?.slice(0, 80);
 
   return (
-    <div className="pb-20" data-testid="fb-profile">
+    <div className="min-h-[100dvh] bg-white pb-20" data-testid="fb-profile">
       {/* Top bar */}
-      <div className="mb-2 flex items-center justify-between">
+      <div className="flex items-center justify-between px-2 py-1">
         <Button variant="ghost" size="icon" aria-label="رجوع" onClick={() => window.history.back()} data-testid="fb-back"><ArrowRight className="size-5" /></Button>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" aria-label="المزيد" onClick={() => setMenuOpen(true)} data-testid="fb-dots"><MoreHorizontal className="size-5" /></Button>
@@ -47,18 +47,18 @@ export function FacebookProfile({
 
       {/* Cover + photo */}
       <div className="relative">
-        <div className="h-40 w-full overflow-hidden rounded-lg bg-gradient-to-br from-primary/30 to-muted">
+        <div className="h-56 w-full overflow-hidden bg-gradient-to-br from-primary/30 to-muted sm:h-64">
           {citizen.coverUrl && <img src={citizenMediaSrc(citizen.coverUrl)} alt="" className="h-full w-full object-cover" />}
         </div>
-        <Avatar className="absolute -bottom-12 start-4 size-28 border-4 border-background">
+        <Avatar className="absolute -bottom-16 start-4 size-36 border-4 border-background">
           {citizen.avatarUrl && <AvatarImage src={citizenMediaSrc(citizen.avatarUrl)} alt={citizen.displayName} />}
           <AvatarFallback className="bg-secondary text-2xl text-secondary-foreground">{initials}</AvatarFallback>
         </Avatar>
         <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" aria-hidden
-          className="absolute -bottom-12 start-[5.5rem] size-8 rounded-full border-2 border-background bg-background object-cover" />
+          className="absolute -bottom-16 start-[7.5rem] size-8 rounded-full border-2 border-background bg-background object-cover" />
       </div>
 
-      <div className="mt-14 space-y-1 px-1">
+      <div className="mt-20 space-y-1 px-4">
         <h2 className="text-xl font-bold leading-tight" data-testid="text-citizen-name">{citizen.displayName}</h2>
         <p className="text-sm text-muted-foreground">@{citizen.username}</p>
         {tagline && <p className="text-sm" data-testid="fb-tagline">{tagline}</p>}
@@ -70,7 +70,7 @@ export function FacebookProfile({
 
       {/* Follow + Host side by side; Host is visible to everyone except on your own profile. */}
       {!citizen.isSelf && (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mx-3 mt-3 flex flex-wrap gap-2">
           <Button variant={citizen.isFollowing ? "outline" : "default"} className="gap-1.5" disabled={follow.isPending}
             onClick={() => follow.mutate({ username: citizen.username, follow: !citizen.isFollowing })} data-testid="button-follow">
             {follow.isPending ? <Loader2 className="size-4 animate-spin" /> : citizen.isFollowing ? <UserCheck className="size-4" /> : <UserPlus className="size-4" />}
@@ -80,10 +80,10 @@ export function FacebookProfile({
       )}
 
       {/* Calls / add / host are visible to everyone; the owner sees no relationship actions on their own profile. */}
-      {!citizen.isSelf && <div className="mt-3"><ProfileToolbar citizen={citizen} onMessage={onMessage} showMenus={false} /></div>}
-      {tools && <div className="mt-3" data-testid="citizen-profile-tools">{tools}</div>}
+      {!citizen.isSelf && <div className="mx-3 mt-3"><ProfileToolbar citizen={citizen} onMessage={onMessage} showMenus={false} /></div>}
+      {tools && <div className="mx-3 mt-3" data-testid="citizen-profile-tools">{tools}</div>}
 
-      <Tabs defaultValue="all" className="mt-4">
+      <Tabs defaultValue="all" className="mx-3 mt-4">
         <TabsList className="grid w-full grid-cols-3" data-testid="fb-tabs">
           <TabsTrigger value="all" data-testid="fb-tab-all">الكل</TabsTrigger>
           <TabsTrigger value="clips" data-testid="fb-tab-clips">Clips</TabsTrigger>
@@ -214,7 +214,7 @@ function BottomNav() {
   ];
   // Portaled to <body>: an ancestor transform in the site shell would otherwise anchor "fixed" to the page, not the screen.
   return createPortal(
-    <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background/95 backdrop-blur" data-testid="fb-bottom-nav">
+    <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-white/95 text-neutral-700 backdrop-blur" data-testid="fb-bottom-nav">
       {tabs.map(({ href, label, Icon }) => (
         <Link key={href} href={href} className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground hover:text-foreground">
           <Icon className="size-5" />{label}
