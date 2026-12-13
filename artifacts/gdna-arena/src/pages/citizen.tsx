@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useParams, Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { CitizenSkeleton } from "@/components/Skeleton";
@@ -698,20 +699,34 @@ export default function CitizenPage() {
     }
   };
 
-  // Invite a Friend: the profile owner becomes a contact on both sides only if they accept.
-  const [inviteState, setInviteState] = useState<"idle" | "sending" | "sent" | "accepted" | "already" | "error">("idle");
-  const inviteFriend = async () => {
-    if (!currentUser || !username || inviteState === "sending") return;
-    setInviteState("sending");
+  // Message Request: to someone who is not a contact, Invite / Message / Call send a short request instead of opening a chat.
+  // The other side answers Reply / Accept / Reject / Spam / Block. Only an accepted request makes a contact.
+  const [reqKind, setReqKind] = useState<null | "invite" | "message" | "call">(null);
+  const [reqText, setReqText] = useState("");
+  const [reqState, setReqState] = useState<"idle" | "sending" | "sent" | "accepted" | "already" | "blocked" | "error">("idle");
+  const [isContact, setIsContact] = useState(false);
+  useEffect(() => {
+    if (!currentUser || !username) return;
+    let live = true;
+    fetch("/api/contacts", { credentials: "include" }).then(r => r.ok ? r.json() : null).then(j => {
+      if (live && j) setIsContact((j.contacts ?? []).some((c: { contactUsername?: string }) => c.contactUsername?.toLowerCase() === username.toLowerCase()));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [currentUser, username, reqState]);
+  const openRequest = (k: "invite" | "message" | "call") => { setReqKind(k); setReqText(""); setReqState("idle"); };
+  const sendRequest = async () => {
+    if (!reqKind || !username || reqState === "sending") return;
+    setReqState("sending");
     try {
       const r = await fetch("/api/contacts/invites", {
         method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username }),
+        body: JSON.stringify({ username, kind: reqKind, message: reqText }),
       });
-      if (r.status === 409) { setInviteState("already"); return; }
-      if (!r.ok) { setInviteState("error"); return; }
-      setInviteState((await r.json()).accepted ? "accepted" : "sent");
-    } catch { setInviteState("error"); }
+      if (r.status === 409) { setReqState("already"); return; }
+      if (r.status === 403) { setReqState("blocked"); return; }
+      if (!r.ok) { setReqState("error"); return; }
+      setReqState((await r.json()).accepted ? "accepted" : "sent");
+    } catch { setReqState("error"); }
   };
 
   const toggleFollow = async () => {
@@ -935,14 +950,14 @@ export default function CitizenPage() {
                 }
               </button>
 
-              {/* Invite a Friend (contact only after they accept) */}
-              <button onClick={inviteFriend} disabled={inviteState === "sending" || inviteState === "sent" || inviteState === "accepted" || inviteState === "already"}
-                data-testid="button-invite-friend"
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all hover:scale-105 active:scale-95 disabled:opacity-60"
-                style={{ background: "#1a1a1a", border: "1px solid #C9A84C50", color: "#C9A84C" }}>
-                <UserPlus className="w-4 h-4" />
-                {inviteState === "sent" ? "تم إرسال الدعوة" : inviteState === "accepted" ? "تمت الإضافة كجهة اتصال" : inviteState === "already" ? "جهة اتصال بالفعل" : inviteState === "error" ? "تعذر الإرسال، حاول مرة أخرى" : "دعوة صديق"}
-              </button>
+              {/* Invite a Friend: sends a request, contact only after they accept */}
+              {!isContact && (
+                <button onClick={() => openRequest("invite")} data-testid="button-invite-friend"
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all hover:scale-105 active:scale-95"
+                  style={{ background: "#1a1a1a", border: "1px solid #C9A84C50", color: "#C9A84C" }}>
+                  <UserPlus className="w-4 h-4" /> دعوة صديق
+                </button>
+              )}
 
               {/* Compare Archon */}
               <Button
@@ -952,21 +967,55 @@ export default function CitizenPage() {
                 <Swords className="w-4 h-4" /> {ct.compare}
               </Button>
 
+              {reqKind && createPortal(
+                <div role="dialog" aria-modal="true" data-testid="request-dialog" dir="rtl"
+                  onClick={e => { if (e.target === e.currentTarget) setReqKind(null); }}
+                  style={{ position: "fixed", inset: 0, zIndex: 2000, background: "#000a", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+                  <div style={{ width: "100%", maxWidth: 380, background: "#111", border: "1px solid #C9A84C50", borderRadius: 16, padding: 18 }}>
+                    <p style={{ margin: "0 0 4px", fontWeight: 800, color: "#C9A84C" }}>
+                      {reqKind === "invite" ? "دعوة صديق" : reqKind === "message" ? "طلب مراسلة" : "طلب مكالمة"} — {citizen.username}
+                    </p>
+                    <p style={{ margin: "0 0 10px", color: "#999", fontSize: 12, lineHeight: 1.6 }}>
+                      ما كتفتحش محادثة مباشرة. كيوصلو الطلب، وهو يختار: رد، قبول، رفض، سبام أو حضر.
+                    </p>
+                    {reqState === "sent" || reqState === "accepted" || reqState === "already" || reqState === "blocked" ? (
+                      <>
+                        <p data-testid="request-result" style={{ color: reqState === "blocked" ? "#ef4444" : "#22c55e", fontWeight: 700 }}>
+                          {reqState === "sent" ? "تم إرسال الطلب" : reqState === "accepted" ? "تمت الإضافة كجهة اتصال" : reqState === "already" ? "جهة اتصال بالفعل" : "أنت حاظر هاد المواطن"}
+                        </p>
+                        <button onClick={() => setReqKind(null)} style={{ width: "100%", padding: 10, borderRadius: 10, border: 0, background: "#C9A84C", color: "#000", fontWeight: 800 }}>إغلاق</button>
+                      </>
+                    ) : (
+                      <>
+                        <textarea value={reqText} onChange={e => setReqText(e.target.value)} maxLength={300} rows={3} data-testid="request-text"
+                          placeholder="رسالة قصيرة (اختياري)"
+                          style={{ width: "100%", background: "#1a1a1a", color: "#fff", border: "1px solid #333", borderRadius: 10, padding: 10, resize: "none" }} />
+                        {reqState === "error" && <p style={{ color: "#f59e0b", fontSize: 12 }}>تعذر الإرسال، حاول مرة أخرى</p>}
+                        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                          <button onClick={sendRequest} disabled={reqState === "sending"} data-testid="request-send"
+                            style={{ flex: 1, padding: 10, borderRadius: 10, border: 0, background: "#C9A84C", color: "#000", fontWeight: 800 }}>{reqState === "sending" ? "…" : "إرسال الطلب"}</button>
+                          <button onClick={() => setReqKind(null)} style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #444", background: "transparent", color: "#aaa" }}>إلغاء</button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>, document.body)}
+
               {/* Divider */}
               <div style={{ width: 1, height: 28, background: "#ffffff15" }} />
 
               {/* Call / Message */}
-              <button onClick={() => openDM(citizen.username)}
+              <button data-testid="button-message-request" onClick={() => isContact ? openDM(citizen.username) : openRequest("message")}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all hover:scale-105 active:scale-95"
                 style={{ background: "#3b82f620", border: "1px solid #3b82f650", color: "#3b82f6" }}>
                 <MessageCircle className="w-4 h-4" /> {surfaceText(lang, "message")}
               </button>
-              <button onClick={() => call.startCall(citizen.username, false)}
+              <button data-testid="button-call-request" onClick={() => isContact ? call.startCall(citizen.username, false) : openRequest("call")}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all hover:scale-105 active:scale-95"
                 style={{ background: "#22c55e20", border: "1px solid #22c55e50", color: "#22c55e" }}>
                 <Phone className="w-4 h-4" /> {surfaceText(lang, "voice")}
               </button>
-              <button onClick={() => call.startCall(citizen.username, true)}
+              <button data-testid="button-video-request" onClick={() => isContact ? call.startCall(citizen.username, true) : openRequest("call")}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all hover:scale-105 active:scale-95"
                 style={{ background: "#a855f720", border: "1px solid #a855f750", color: "#a855f7" }}>
                 <Video className="w-4 h-4" /> {surfaceText(lang, "video")}

@@ -28,9 +28,9 @@ const call = (user, method, p, body) => fetch(base + p, { method, headers: { "co
 
 const ids = {};
 test("setup", async () => {
-  for (const n of ["alice", "bob", "carol"]) ids[n] = (await pool.query("SELECT id FROM users WHERE username=$1", [n])).rows[0].id;
+  for (const n of ["alice", "bob", "carol", "dave"]) ids[n] = (await pool.query("SELECT id FROM users WHERE username=$1", [n])).rows[0].id;
   await call(ids.alice, "GET", "/contacts"); // creates tables
-  await pool.query("DELETE FROM contacts; DELETE FROM contact_invites");
+  await pool.query("DELETE FROM contacts; DELETE FROM contact_invites; DELETE FROM contact_spam_reports; DELETE FROM citizen_blocks");
 });
 
 test("registered citizens are not contacts by default", async () => {
@@ -88,6 +88,41 @@ test("Deleting a contact removes only that contact, not the other side's", async
   const mine = (await (await call(ids.alice, "GET", "/contacts")).json()).contacts.find(c => c.contactUsername === "bob");
   assert.equal((await call(ids.alice, "DELETE", `/contacts/${mine.id}`)).status, 200);
   assert.equal((await (await call(ids.bob, "GET", "/contacts")).json()).contacts.length, 1);
+});
+
+test("Message Request: reply without accepting creates no contact; sender sees the reply", async () => {
+  assert.equal((await call(ids.alice, "POST", "/contacts/invites", { username: "dave", kind: "message", message: "salam" })).status, 201);
+  assert.equal((await (await call(ids.dave, "GET", "/contacts/invites/count")).json()).incoming, 1);
+  const inv = (await (await call(ids.dave, "GET", "/contacts/invites")).json()).invites[0];
+  assert.equal(inv.kind, "message"); assert.equal(inv.message, "salam");
+  assert.equal((await call(ids.alice, "POST", `/contacts/invites/${inv.id}/reply`, { text: "x" })).status, 404, "sender cannot reply");
+  assert.equal((await call(ids.dave, "POST", `/contacts/invites/${inv.id}/reply`, { text: "marhba" })).status, 200);
+  const out = (await (await call(ids.alice, "GET", "/contacts/invites")).json()).invites.find(i => i.id === inv.id);
+  assert.equal(out.reply, "marhba");
+  assert.equal((await (await call(ids.dave, "GET", "/contacts/invites/count")).json()).incoming, 0);
+  assert.equal((await (await call(ids.dave, "GET", "/contacts")).json()).contacts.filter(c => c.contactUsername === "alice").length, 0);
+});
+
+test("Spam: request closes, sender cannot resend, report is kept for the moderator only", async () => {
+  const inv = (await (await call(ids.dave, "GET", "/contacts/invites")).json()).invites[0];
+  assert.equal((await call(ids.dave, "POST", `/contacts/invites/${inv.id}/spam`)).status, 200);
+  assert.equal((await call(ids.alice, "POST", "/contacts/invites", { username: "dave" })).status, 201, "looks sent");
+  assert.deepEqual((await (await call(ids.dave, "GET", "/contacts/invites")).json()).invites, []);
+  const rep = (await (await call(ids.dave, "GET", "/contacts/spam-reports")).json()).reports;
+  assert.equal(rep.length, 1); assert.equal(rep[0].reported, "alice");
+  assert.equal((await call(ids.bob, "GET", "/contacts/spam-reports")).status, 403);
+});
+
+test("Block: removes the contact link, blocks both directions, new requests reach nobody", async () => {
+  await call(ids.alice, "POST", "/contacts/invites", { username: "bob" });
+  const inv = (await (await call(ids.bob, "GET", "/contacts/invites")).json()).invites[0];
+  assert.equal((await call(ids.bob, "POST", `/contacts/invites/${inv.id}/block`)).status, 200);
+  assert.equal((await (await call(ids.bob, "GET", "/contacts")).json()).contacts.filter(c => c.contactUsername === "alice").length, 0);
+  assert.equal((await pool.query("SELECT 1 FROM citizen_blocks WHERE blocker_id=$1 AND blocked_id=$2", [ids.bob, ids.alice])).rowCount, 1);
+  assert.equal((await call(ids.alice, "POST", "/contacts/invites", { username: "bob" })).status, 201);
+  assert.deepEqual((await (await call(ids.bob, "GET", "/contacts/invites")).json()).invites, []);
+  assert.equal((await call(ids.bob, "POST", "/contacts/invites", { username: "alice" })).status, 403);
+  assert.deepEqual((await (await call(ids.bob, "GET", "/contacts/blocks")).json()).blocks, [{ username: "alice" }]);
 });
 
 test("teardown", async () => { server.close(); await pool.end(); });

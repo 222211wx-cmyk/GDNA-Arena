@@ -422,7 +422,8 @@ function solidarityStatusLabel(status: string, st: Record<string, string>) {
   return st[`relay_status_${status}`] ?? status;
 }
 type ContactsView = "dm" | "call" | "add" | "invite";
-interface ContactInvite { id: number; status: string; incoming: boolean; username: string }
+interface ContactInvite { id: number; status: string; incoming: boolean; username: string; kind?: string; message?: string | null; reply?: string | null }
+const REQ_KIND_AR: Record<string, string> = { invite: "دعوة صديق", message: "طلب مراسلة", call: "طلب مكالمة" };
 
 // Pending invites: Accept adds the contact on both sides, Reject (or Cancel) adds nothing.
 function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
@@ -440,12 +441,17 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
     } catch { setErr(true); } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  async function respond(id: number, action: "accept" | "reject") {
+  const [replyFor, setReplyFor] = useState<number | null>(null);
+  const [replyText, setReplyText] = useState("");
+  async function respond(id: number, action: "accept" | "reject" | "spam" | "block" | "reply") {
     if (!isOnline) return onOffline();
-    const r = await fetch(api(`/api/contacts/invites/${id}/${action}`), { method: "POST", credentials: "include" }).catch(() => null);
+    const r = await fetch(api(`/api/contacts/invites/${id}/${action}`), { method: "POST", credentials: "include",
+      ...(action === "reply" ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: replyText }) } : {}) }).catch(() => null);
     if (!r?.ok) { setErr(true); return; }
+    setReplyFor(null); setReplyText("");
     await load();
     if (action === "accept") onChanged();
+    window.dispatchEvent(new CustomEvent("amis:invites-changed"));
   }
   const btn = (bg: string, fg: string): React.CSSProperties => ({ padding: "7px 12px", borderRadius: 10, border: `1px solid ${fg}66`, background: bg, color: fg, fontWeight: 800, fontSize: 12, cursor: "pointer" });
   const incoming = invites.filter(i => i.incoming);
@@ -463,11 +469,30 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
       {err && <p role="status" style={{ color: "#f59e0b", fontSize: 12 }}>{st.action_failed ?? "Error"}</p>}
       {!loading && incoming.length > 0 && <p style={{ margin: "6px 0", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.invites_received ?? "دعوات وصلتني"}</p>}
       {incoming.map(i => (
-        <div key={i.id} data-testid={`invite-in-${i.id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
-          <Avatar name={i.username} size={40} />
-          <span style={{ flex: 1, color: "#fff", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis" }}>{i.username}</span>
-          <button onClick={() => void respond(i.id, "accept")} data-testid={`invite-accept-${i.id}`} style={btn("#22c55e", "#000")}>{st.accept ?? "قبول"}</button>
-          <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-reject-${i.id}`} style={btn("transparent", "#ef4444")}>{st.reject ?? "رفض"}</button>
+        <div key={i.id} data-testid={`invite-in-${i.id}`} style={{ padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Avatar name={i.username} size={40} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#fff", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis" }}>{i.username}</div>
+              <div style={{ color: GOLD, fontSize: 11 }}>{REQ_KIND_AR[i.kind ?? "invite"] ?? REQ_KIND_AR.invite}{i.status === "replied" ? " · " + (st.replied ?? "تم الرد") : ""}</div>
+            </div>
+          </div>
+          {i.message && <p data-testid={`invite-msg-${i.id}`} style={{ margin: "8px 0 0", padding: "8px 10px", background: "#ffffff08", borderRadius: 10, color: "#ddd", fontSize: 13, lineHeight: 1.5 }}>{i.message}</p>}
+          {i.reply && <p style={{ margin: "6px 0 0", color: "#888", fontSize: 12 }}>{st.you_replied ?? "جاوبتو"}: {i.reply}</p>}
+          {replyFor === i.id && (
+            <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+              <input value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={300} data-testid={`invite-reply-input-${i.id}`}
+                placeholder={st.reply_placeholder ?? "اكتب جوابك"} style={{ flex: 1, minWidth: 0, background: "#1a1a1a", color: "#fff", border: "1px solid #333", borderRadius: 10, padding: "8px 10px" }} />
+              <button disabled={!replyText.trim()} onClick={() => void respond(i.id, "reply")} data-testid={`invite-reply-send-${i.id}`} style={btn(GOLD, "#000")}>{st.send ?? "إرسال"}</button>
+            </div>
+          )}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+            <button onClick={() => { setReplyFor(replyFor === i.id ? null : i.id); setReplyText(""); }} data-testid={`invite-reply-${i.id}`} style={btn("transparent", GOLD)}>{st.reply ?? "رد"}</button>
+            <button onClick={() => void respond(i.id, "accept")} data-testid={`invite-accept-${i.id}`} style={btn("#22c55e", "#000")}>{st.accept ?? "قبول"}</button>
+            <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-reject-${i.id}`} style={btn("transparent", "#ef4444")}>{st.reject ?? "رفض"}</button>
+            <button onClick={() => void respond(i.id, "spam")} data-testid={`invite-spam-${i.id}`} style={btn("transparent", "#f59e0b")}>{st.spam ?? "سبام"}</button>
+            <button onClick={() => { if (window.confirm(st.block_confirm ?? "حضر هاد الحساب؟ غادي يتحيد من جهات الاتصال وما يبقاش يوصلك.")) void respond(i.id, "block"); }} data-testid={`invite-block-${i.id}`} style={btn("transparent", "#ef4444")}>{st.block ?? "حضر"}</button>
+          </div>
         </div>
       ))}
       {!loading && outgoing.length > 0 && <p style={{ margin: "14px 0 6px", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.invites_sent ?? "دعوات صيفطتها"}</p>}
@@ -475,7 +500,7 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
         <div key={i.id} data-testid={`invite-out-${i.id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
           <Avatar name={i.username} size={40} />
           <span style={{ flex: 1, color: "#fff", fontWeight: 700 }}>{i.username}</span>
-          <span style={{ color: "#888", fontSize: 12 }}>{st.pending ?? "في الانتظار"}</span>
+          <span style={{ color: i.reply ? "#22c55e" : "#888", fontSize: 12, maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis" }}>{i.reply ? `${st.they_replied ?? "جاوبك"}: ${i.reply}` : (st.pending ?? "في الانتظار")}</span>
           <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-cancel-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cancel ?? "إلغاء"}</button>
         </div>
       ))}
@@ -529,10 +554,21 @@ function ContactsPanel({ st, user, title, view, onClose, onDm, onCall, isOnline,
     photo: myProfile?.avatarUrl ?? authUser?.avatarUrl ?? null,
   };
 
+  const [pendingIn, setPendingIn] = useState(0);
+  useEffect(() => {
+    const load = () => fetch(api("/api/contacts/invites/count"), { credentials: "include", cache: "no-store" })
+      .then(r => r.ok ? r.json() : null).then(j => { if (j) setPendingIn(j.incoming ?? 0); }).catch(() => {});
+    void load();
+    const t = window.setInterval(load, 30_000);
+    window.addEventListener("amis:invites-changed", load);
+    return () => { window.clearInterval(t); window.removeEventListener("amis:invites-changed", load); };
+  }, []);
   const tabBtn = (k: "list" | "add" | "invite", label: string) => (
     <button key={k} role="tab" aria-selected={sub === k} onClick={() => setSub(k)} data-testid={`tab-contacts-${k}`}
       style={{ flex: 1, padding: "9px 6px", borderRadius: 999, cursor: "pointer", fontWeight: 800, fontSize: 12,
-        border: `1px solid ${GOLD_A(0.25)}`, background: sub === k ? GOLD : "transparent", color: sub === k ? "#000" : GOLD }}>{label}</button>
+        border: `1px solid ${GOLD_A(0.25)}`, background: sub === k ? GOLD : "transparent", color: sub === k ? "#000" : GOLD, position: "relative" }}>
+      {label}{k === "invite" && pendingIn > 0 && <span data-testid="badge-invites" aria-label={`${pendingIn}`} style={{ position: "absolute", top: 3, insetInlineEnd: 8, width: 9, height: 9, borderRadius: 999, background: "#ef4444" }} />}
+    </button>
   );
 
   return (

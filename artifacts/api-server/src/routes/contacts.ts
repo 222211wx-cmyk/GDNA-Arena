@@ -40,6 +40,22 @@ function ensureTables() {
       created_at timestamptz NOT NULL DEFAULT now(),
       responded_at timestamptz)`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS contact_invites_pending_uq ON contact_invites(from_user_id, to_user_id) WHERE status = 'pending'`);
+    // Message Request: an invite may carry a short note and a kind (invite | message | call); the invitee may reply without accepting.
+    await pool.query(`ALTER TABLE contact_invites ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'invite'`);
+    await pool.query(`ALTER TABLE contact_invites ADD COLUMN IF NOT EXISTS message text`);
+    await pool.query(`ALTER TABLE contact_invites ADD COLUMN IF NOT EXISTS reply text`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS citizen_blocks (
+      id serial PRIMARY KEY, blocker_id integer NOT NULL, blocked_id integer NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now(), UNIQUE (blocker_id, blocked_id), CHECK (blocker_id <> blocked_id))`);
+    // Spam reports are retained for the moderator: no foreign keys, never deleted with the invite or the accounts.
+    await pool.query(`CREATE TABLE IF NOT EXISTS contact_spam_reports (
+      id serial PRIMARY KEY,
+      reporter_id integer NOT NULL,
+      reported_id integer NOT NULL,
+      invite_id integer,
+      kind text,
+      message text,
+      created_at timestamptz NOT NULL DEFAULT now())`);
   })().catch(err => { tableReady = null; throw err; });
   return tableReady;
 }
@@ -147,11 +163,20 @@ router.get("/contacts/invites", auth, limited, async (req, res): Promise<void> =
   try {
     await ensureTables();
     const me = uid(req);
-    const r = await pool.query(`SELECT i.id, i.status, i.created_at AS "createdAt",
+    const r = await pool.query(`SELECT i.id, i.status, i.kind, i.message, i.reply, i.created_at AS "createdAt",
         (i.to_user_id=$1) AS incoming, u.username AS username
       FROM contact_invites i JOIN users u ON u.id = CASE WHEN i.to_user_id=$1 THEN i.from_user_id ELSE i.to_user_id END
-      WHERE (i.to_user_id=$1 OR i.from_user_id=$1) AND i.status='pending' ORDER BY i.id DESC LIMIT 100`, [me]);
+      WHERE (i.to_user_id=$1 OR i.from_user_id=$1) AND i.status IN ('pending','replied') ORDER BY i.id DESC LIMIT 100`, [me]);
     res.json({ invites: r.rows });
+  } catch { fail(res); }
+});
+
+// Red-dot badge: requests waiting for my answer.
+router.get("/contacts/invites/count", auth, limited, async (req, res): Promise<void> => {
+  try {
+    await ensureTables();
+    const r = await pool.query("SELECT count(*)::int AS n FROM contact_invites WHERE to_user_id=$1 AND status='pending'", [uid(req)]);
+    res.json({ incoming: r.rows[0].n });
   } catch { fail(res); }
 });
 
@@ -162,12 +187,23 @@ router.post("/contacts/invites", auth, inviteLimited, async (req, res): Promise<
     const target = await userIdByUsername(str(req.body?.username, 80));
     if (!target) { res.status(404).json({ error: "Citizen not found" }); return; }
     if (target === me) { res.status(400).json({ error: "Cannot invite yourself" }); return; }
+    const kind = ["invite", "message", "call"].includes(req.body?.kind) ? (req.body.kind as string) : "invite";
+    const message = str(req.body?.message, 300) || null;
+    const iBlocked = await pool.query("SELECT 1 FROM citizen_blocks WHERE blocker_id=$1 AND blocked_id=$2", [me, target]);
+    if (iBlocked.rows[0]) { res.status(403).json({ error: "You blocked this citizen" }); return; }
+    // Blocked by them, or already marked spam/blocked by them: looks sent, reaches nobody.
+    const silenced = await pool.query(
+      `SELECT 1 FROM citizen_blocks WHERE blocker_id=$2 AND blocked_id=$1
+       UNION ALL SELECT 1 FROM contact_invites WHERE from_user_id=$1 AND to_user_id=$2 AND status IN ('spam','blocked') LIMIT 1`, [me, target]);
+    if (silenced.rows[0]) { res.status(201).json({ ok: true }); return; }
     const already = await pool.query("SELECT 1 FROM contacts WHERE owner_id=$1 AND contact_user_id=$2", [me, target]);
     if (already.rows[0]) { res.status(409).json({ error: "Already a contact" }); return; }
-    // The other side already invited me: inviting back is accepting.
-    const reverse = await pool.query("SELECT id FROM contact_invites WHERE from_user_id=$1 AND to_user_id=$2 AND status='pending'", [target, me]);
+    // The other side already asked me: answering back is accepting.
+    const reverse = await pool.query("SELECT id FROM contact_invites WHERE from_user_id=$1 AND to_user_id=$2 AND status IN ('pending','replied')", [target, me]);
     if (reverse.rows[0]) { await acceptInvite(reverse.rows[0].id, me); res.json({ ok: true, accepted: true }); return; }
-    await pool.query("INSERT INTO contact_invites (from_user_id, to_user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [me, target]);
+    const open = await pool.query("SELECT 1 FROM contact_invites WHERE from_user_id=$1 AND to_user_id=$2 AND status IN ('pending','replied')", [me, target]);
+    if (open.rows[0]) { res.status(200).json({ ok: true, pending: true }); return; }
+    await pool.query("INSERT INTO contact_invites (from_user_id, to_user_id, kind, message) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING", [me, target, kind, message]);
     res.status(201).json({ ok: true });
   } catch { fail(res); }
 });
@@ -178,7 +214,7 @@ async function acceptInvite(inviteId: number, me: number): Promise<boolean> {
     await client.query("BEGIN");
     const inv = await client.query(
       `UPDATE contact_invites SET status='accepted', responded_at=now()
-       WHERE id=$1 AND to_user_id=$2 AND status='pending' RETURNING from_user_id, to_user_id`, [inviteId, me]);
+       WHERE id=$1 AND to_user_id=$2 AND status IN ('pending','replied') RETURNING from_user_id, to_user_id`, [inviteId, me]);
     if (!inv.rows[0]) { await client.query("ROLLBACK"); return false; }
     const { from_user_id: a, to_user_id: b } = inv.rows[0] as { from_user_id: number; to_user_id: number };
     // Each side gets its own private row, named after the other's account.
@@ -210,9 +246,94 @@ router.post("/contacts/invites/:id/reject", auth, inviteLimited, async (req, res
   try {
     await ensureTables();
     const r = await pool.query(`UPDATE contact_invites SET status='rejected', responded_at=now()
-      WHERE id=$1 AND status='pending' AND (to_user_id=$2 OR from_user_id=$2) RETURNING id`, [id, uid(req)]);
+      WHERE id=$1 AND status IN ('pending','replied') AND (to_user_id=$2 OR from_user_id=$2) RETURNING id`, [id, uid(req)]);
     if (!r.rows[0]) { res.status(404).json({ error: "Invite not found" }); return; }
     res.json({ ok: true });
+  } catch { fail(res); }
+});
+
+
+
+const idParam = (req: { params: { id?: string } }) => { const n = Number(req.params.id); return Number.isInteger(n) ? n : null; };
+
+// Reply: answer the request without accepting. No contact is created; the sender sees the reply on their request.
+router.post("/contacts/invites/:id/reply", auth, inviteLimited, async (req, res): Promise<void> => {
+  const id = idParam(req); const text = str(req.body?.text, 300);
+  if (id === null || !text) { res.status(400).json({ error: "Reply text required" }); return; }
+  try {
+    await ensureTables();
+    const r = await pool.query(`UPDATE contact_invites SET status='replied', reply=$3, responded_at=now()
+      WHERE id=$1 AND to_user_id=$2 AND status IN ('pending','replied') RETURNING id`, [id, uid(req), text]);
+    if (!r.rows[0]) { res.status(404).json({ error: "Invite not found" }); return; }
+    res.json({ ok: true });
+  } catch { fail(res); }
+});
+
+// Spam: closes the request and files a report that stays with the moderator.
+router.post("/contacts/invites/:id/spam", auth, inviteLimited, async (req, res): Promise<void> => {
+  const id = idParam(req);
+  if (id === null) { res.status(400).json({ error: "Bad id" }); return; }
+  try {
+    await ensureTables();
+    const r = await pool.query(`UPDATE contact_invites SET status='spam', responded_at=now()
+      WHERE id=$1 AND to_user_id=$2 AND status IN ('pending','replied') RETURNING from_user_id, to_user_id, kind, message`, [id, uid(req)]);
+    if (!r.rows[0]) { res.status(404).json({ error: "Invite not found" }); return; }
+    const x = r.rows[0];
+    await pool.query("INSERT INTO contact_spam_reports (reporter_id, reported_id, invite_id, kind, message) VALUES ($1,$2,$3,$4,$5)",
+      [x.to_user_id, x.from_user_id, id, x.kind, x.message]);
+    res.json({ ok: true });
+  } catch { fail(res); }
+});
+
+// Block: closes the request, blocks the sender, removes any contact link and pending requests between the two.
+router.post("/contacts/invites/:id/block", auth, inviteLimited, async (req, res): Promise<void> => {
+  const id = idParam(req);
+  if (id === null) { res.status(400).json({ error: "Bad id" }); return; }
+  const client = await pool.connect();
+  try {
+    await ensureTables();
+    await client.query("BEGIN");
+    const me = uid(req);
+    const r = await client.query(`UPDATE contact_invites SET status='blocked', responded_at=now()
+      WHERE id=$1 AND to_user_id=$2 AND status IN ('pending','replied') RETURNING from_user_id`, [id, me]);
+    if (!r.rows[0]) { await client.query("ROLLBACK"); res.status(404).json({ error: "Invite not found" }); return; }
+    const other = r.rows[0].from_user_id as number;
+    await client.query("INSERT INTO citizen_blocks (blocker_id, blocked_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [me, other]);
+    await client.query("DELETE FROM contacts WHERE (owner_id=$1 AND contact_user_id=$2) OR (owner_id=$2 AND contact_user_id=$1)", [me, other]);
+    await client.query("UPDATE contact_invites SET status='blocked', responded_at=now() WHERE status IN ('pending','replied') AND ((from_user_id=$1 AND to_user_id=$2) OR (from_user_id=$2 AND to_user_id=$1))", [me, other]);
+    await client.query("COMMIT");
+    res.json({ ok: true });
+  } catch { await client.query("ROLLBACK").catch(() => {}); fail(res); }
+  finally { client.release(); }
+});
+
+router.get("/contacts/blocks", auth, limited, async (req, res): Promise<void> => {
+  try {
+    await ensureTables();
+    const r = await pool.query(`SELECT u.username FROM citizen_blocks b JOIN users u ON u.id=b.blocked_id WHERE b.blocker_id=$1 ORDER BY b.created_at DESC`, [uid(req)]);
+    res.json({ blocks: r.rows });
+  } catch { fail(res); }
+});
+
+router.delete("/contacts/blocks/:username", auth, limited, async (req, res): Promise<void> => {
+  try {
+    await ensureTables();
+    const other = await userIdByUsername(str(req.params.username, 80));
+    if (other) await pool.query("DELETE FROM citizen_blocks WHERE blocker_id=$1 AND blocked_id=$2", [uid(req), other]);
+    res.json({ ok: true });
+  } catch { fail(res); }
+});
+
+// Moderator only: spam reports from contact requests.
+router.get("/contacts/spam-reports", auth, limited, async (req, res): Promise<void> => {
+  try {
+    await ensureTables();
+    const me = await pool.query('SELECT is_admin FROM users WHERE id=$1', [uid(req)]);
+    if (!me.rows[0]?.is_admin) { res.status(403).json({ error: "Admin required" }); return; }
+    const r = await pool.query(`SELECT s.id, s.kind, s.message, s.created_at AS "createdAt", s.invite_id AS "inviteId",
+      (SELECT username FROM users WHERE id=s.reporter_id) AS reporter, (SELECT username FROM users WHERE id=s.reported_id) AS reported
+      FROM contact_spam_reports s ORDER BY s.id DESC LIMIT 200`);
+    res.json({ reports: r.rows });
   } catch { fail(res); }
 });
 
