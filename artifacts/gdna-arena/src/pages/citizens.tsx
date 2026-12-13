@@ -94,8 +94,9 @@ export default function CitizensPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ targetUsername: username, type: "direct" }),
     });
+    const data = res.ok ? await res.json().catch(() => null) as { room?: { id?: number } } | null : null;
     setDmId(null);
-    if (res.ok) navigate("/messages");
+    if (typeof data?.room?.id === "number") navigate(`/messages?room=${data.room.id}`);
   };
 
   const filtered = citizens.filter(c =>

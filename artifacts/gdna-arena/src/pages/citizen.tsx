@@ -643,13 +643,15 @@ export default function CitizenPage() {
 
   async function openDM(targetUsername: string) {
     try {
-      await fetch("/api/messages/rooms", {
+      const res = await fetch("/api/messages/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({ targetUsername, type: "direct" }),
       });
-    } catch { /* ignore — room may already exist */ }
+      const data = res.ok ? await res.json() as { room?: { id?: number } } : null;
+      if (typeof data?.room?.id === "number") { navigate(`/messages?room=${data.room.id}`); return; }
+    } catch { /* fall through to the inbox */ }
     navigate("/messages");
   }
 
