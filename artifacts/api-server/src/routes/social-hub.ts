@@ -71,6 +71,18 @@ router.get("/social/v2/feed", async (req, res): Promise<void> => {
   res.json({ posts: enriched });
 });
 
+// GET /api/social/v2/user/:username/posts
+// Read-only: the visible posts of ONE citizen (their profile's posts + gallery). Same data the public feed exposes.
+router.get("/social/v2/user/:username/posts", async (req, res): Promise<void> => {
+  const username = String(req.params.username ?? "").trim();
+  if (!username || username.length > 40) { res.status(400).json({ error: "Invalid username" }); return; }
+  const r = await pool.query(
+    `SELECT id, content, image_url AS "imageUrl", media_type AS "mediaType", likes, created_at AS "createdAt"
+       FROM pulse_posts WHERE is_visible = true AND lower(username) = lower($1)
+       ORDER BY created_at DESC LIMIT 60`, [username]);
+  res.json({ posts: r.rows });
+});
+
 // GET /api/social/v2/feed/following
 // Returns visible posts authored by citizens the current user follows.
 router.get("/social/v2/feed/following", async (req, res): Promise<void> => {

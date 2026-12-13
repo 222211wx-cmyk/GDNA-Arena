@@ -1512,7 +1512,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   useBackLayer(showSettings, () => setShowSettings(false), 30, () => setShowSettings(true));
   // Tapping an invite/request notification opens the Invite tab directly (/messages?requests=1).
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("requests") === "1") setShowContacts("invite");
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("requests") === "1") setShowContacts("invite");
+    else if (qs.get("contacts") === "add") setShowContacts("add");
   }, []);
   const [showSpamReports, setShowSpamReports] = useState(() => new URLSearchParams(window.location.search).get("spamReports") === "1");
   const closeSpamReports = useCallback(() => setShowSpamReports(false), []);
@@ -1873,15 +1875,23 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   useEffect(() => {
     let cancelled = false;
-    void loadRooms().then(list => {
-      if (cancelled || initialRoomId === null || !isOnline) return;
-      const requestedRoom = list.find(room => room.id === initialRoomId);
+    void (async () => {
+      if (initialRoomId === null || !isOnline) { void loadRooms(); return; }
+      // Other mount effects also call loadRooms; a superseded call resolves to [] even though the
+      // room exists. Retry before deciding the requested room is missing (that wrongly cleared ?room=).
+      let requestedRoom: DmRoom | undefined;
+      for (let attempt = 0; attempt < 3 && !requestedRoom; attempt++) {
+        const list = await loadRooms();
+        if (cancelled) return;
+        requestedRoom = list.find(room => room.id === initialRoomId);
+      }
+      if (cancelled) return;
       if (requestedRoom) {
         // Returning from a picker or reconnecting must not reopen the same
         // room: openRoom clears the pending attachment queue.
         if (activeRoomIdRef.current !== requestedRoom.id) void openRoom(requestedRoom);
       } else if (activeRoomIdRef.current === null) onActiveRoomChange?.(null);
-    });
+    })();
     return () => { cancelled = true; };
   }, [initialRoomId, isOnline, loadRooms, onActiveRoomChange]);
 

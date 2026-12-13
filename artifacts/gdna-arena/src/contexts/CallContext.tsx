@@ -67,3 +67,8 @@ export function useCallContext() {
   if (!ctx) throw new Error("useCallContext must be inside CallProvider");
   return ctx;
 }
+
+/** Like useCallContext, but null outside a CallProvider (isolated islands such as the clip surface). */
+export function useOptionalCallContext() {
+  return useContext(CallContext);
+}
