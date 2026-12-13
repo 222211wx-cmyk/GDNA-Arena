@@ -3,15 +3,15 @@ import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft, ArrowRight, Menu, MoreHorizontal, Home, Clapperboard, Users, Store, Bell, UserRound,
-  MapPin, Cake, Heart, Loader2, ChevronLeft, LayoutDashboard, Settings2, HelpCircle, Pin, Video as VideoIcon,
+  MapPin, Cake, Heart, Loader2, UserPlus, UserCheck, Lock, ChevronLeft, LayoutDashboard, Settings2, HelpCircle, Pin, Video as VideoIcon,
 } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@workspace/gdna-ds/components/ui/avatar";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@workspace/gdna-ds/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@workspace/gdna-ds/components/ui/sheet";
 import { citizenMediaSrc } from "@/lib/citizen";
-import type { CitizenProfile } from "@/hooks/use-citizen";
-import { ProfileToolbar, useProfilePosts, PostsList, MediaGrid } from "./CitizenProfileExtras";
+import { useFollowCitizen, type CitizenProfile } from "@/hooks/use-citizen";
+import { ProfileToolbar, useProfilePosts, PostsList, MediaGrid, HostButton, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
 
 const STATUS: Record<string, string> = { available: "متاح للتعارف", busy: "مشغول", private: "خاص" };
 
@@ -24,7 +24,12 @@ export function FacebookProfile({
   citizen, onMessage, tools,
 }: { citizen: CitizenProfile; onMessage: (c: CitizenProfile) => void; tools?: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const posts = useProfilePosts(citizen.username);
+  const [ver, setVer] = useState(0);
+  const postsData = useProfilePosts(citizen.username, ver);
+  const posts = postsData ? postsData.posts : null;
+  const hidden = postsData?.hidden;
+  const friends = useProfileFriends(citizen.username, ver);
+  const follow = useFollowCitizen();
   const initials = (citizen.displayName || citizen.username).slice(0, 2).toUpperCase();
   const media = (posts ?? []).filter(p => p.imageUrl);
   const tagline = citizen.bio?.split("\n")[0]?.slice(0, 80);
@@ -61,6 +66,18 @@ export function FacebookProfile({
         </p>
       </div>
 
+      {/* Follow + Host side by side; Host is visible to everyone except on your own profile. */}
+      {!citizen.isSelf && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant={citizen.isFollowing ? "outline" : "default"} className="gap-1.5" disabled={follow.isPending}
+            onClick={() => follow.mutate({ username: citizen.username, follow: !citizen.isFollowing })} data-testid="button-follow">
+            {follow.isPending ? <Loader2 className="size-4 animate-spin" /> : citizen.isFollowing ? <UserCheck className="size-4" /> : <UserPlus className="size-4" />}
+            {citizen.isFollowing ? "متابَع" : "أتابع"}
+          </Button>
+          <HostButton citizen={citizen} />
+        </div>
+      )}
+
       {/* Calls / add / host are visible to everyone; the owner sees no relationship actions on their own profile. */}
       {!citizen.isSelf && <div className="mt-3"><ProfileToolbar citizen={citizen} onMessage={onMessage} showMenus={false} /></div>}
       {tools && <div className="mt-3" data-testid="citizen-profile-tools">{tools}</div>}
@@ -86,12 +103,12 @@ export function FacebookProfile({
 
           <section data-testid="fb-featured">
             <h3 className="mb-2 flex items-center gap-1.5 font-semibold"><Pin className="size-4" /> المميّز</h3>
-            {posts === null ? <Loader2 className="size-4 animate-spin" /> : <MediaGrid posts={media.slice(0, 3)} emptyText="لا يوجد محتوى مثبّت." />}
+            {posts === null ? <Loader2 className="size-4 animate-spin" /> : <MediaGrid posts={media.slice(0, 3)} owner={citizen} hidden={hidden?.gallery} emptyText="لا يوجد محتوى مثبّت." />}
           </section>
 
           <section id="profile-posts" data-testid="fb-posts">
             <h3 className="mb-2 font-semibold">كل المنشورات</h3>
-            {posts === null ? <Loader2 className="size-4 animate-spin" /> : <PostsList posts={posts} />}
+            {posts === null ? <Loader2 className="size-4 animate-spin" /> : <PostsList posts={posts} owner={citizen} hidden={hidden?.posts} />}
           </section>
         </TabsContent>
 
@@ -115,12 +132,16 @@ export function FacebookProfile({
         <TabsContent value="more" className="space-y-5 pt-3">
           <section id="profile-gallery" data-testid="fb-gallery">
             <h3 className="mb-2 font-semibold">المعرض ({media.length})</h3>
-            {posts === null ? <Loader2 className="size-4 animate-spin" /> : <MediaGrid posts={posts} />}
+            {posts === null ? <Loader2 className="size-4 animate-spin" /> : <MediaGrid posts={posts} owner={citizen} hidden={hidden?.gallery} />}
           </section>
           <section data-testid="fb-friends">
-            <h3 className="mb-1 font-semibold">الأصدقاء</h3>
-            <p className="text-xs text-muted-foreground">لائحة الأصدقاء خاصة بصاحبها، وما كتبانش للآخرين.</p>
+            <h3 className="mb-2 font-semibold">الأصدقاء</h3>
+            {friends === null ? <Loader2 className="size-4 animate-spin" />
+              : friends.hidden ? <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="fb-friends-private"><Lock className="size-3.5" /> لائحة الأصدقاء خاصة.</p>
+              : friends.friends.length === 0 ? <p className="text-xs text-muted-foreground">لا يوجد أصدقاء بعد.</p>
+              : <ul className="flex flex-wrap gap-2">{friends.friends.map(f => <li key={f.id}><Link href={`/u/${f.username}`} className="rounded-full bg-secondary px-3 py-1 text-xs" data-testid={`fb-friend-${f.username}`}>@{f.username}</Link></li>)}</ul>}
           </section>
+          {citizen.isSelf && <OwnerPrivacyPanel onChanged={() => setVer(v => v + 1)} />}
         </TabsContent>
       </Tabs>
 

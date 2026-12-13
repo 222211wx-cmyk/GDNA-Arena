@@ -17,7 +17,7 @@ import { cn } from "@workspace/gdna-ds/lib/utils";
 import { citizenMediaSrc, citizenFetch } from "@/lib/citizen";
 import { useFollowCitizen, type CitizenProfile, type CitizenVisibility } from "@/hooks/use-citizen";
 import CitizenAssistant from "./CitizenAssistant";
-import { ProfileToolbar, ProfilePosts } from "./CitizenProfileExtras";
+import { ProfileToolbar, ProfilePosts, HostButton } from "./CitizenProfileExtras";
 import { FacebookProfile } from "./FacebookProfile";
 
 // The drawer is rendered against the dark arena theme (never the citizen-light
@@ -154,7 +154,7 @@ function CitizenProfileView({
         : <CitizenProfileActions citizen={citizen} onMessage={onMessage} />}
       {tools ? <div data-testid="citizen-profile-tools">{tools}</div> : null}
       <CitizenProfileDetails citizen={citizen} />
-      {!standalone && <ProfilePosts username={citizen.username} />}
+      {!standalone && <ProfilePosts citizen={citizen} />}
     </div>
   );
 }
@@ -315,6 +315,7 @@ function CitizenProfileActions({
           : citizen.isFollowing ? <UserCheck className="size-4" /> : <UserPlus className="size-4" />}
         {citizen.isFollowing ? "متابَع" : "متابعة"}
       </Button>
+      <HostButton citizen={citizen} />
 
       {/* Dating/تعارف is only surfaced when the citizen is available for it. */}
       {citizen.status === "available" && (

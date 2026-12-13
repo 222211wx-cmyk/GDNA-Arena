@@ -195,7 +195,7 @@ router.post("/contacts/invites", auth, inviteLimited, async (req, res): Promise<
     const target = await userIdByUsername(str(req.body?.username, 80));
     if (!target) { res.status(404).json({ error: "Citizen not found" }); return; }
     if (target === me) { res.status(400).json({ error: "Cannot invite yourself" }); return; }
-    const kind = ["invite", "message", "call"].includes(req.body?.kind) ? (req.body.kind as string) : "invite";
+    const kind = ["invite", "message", "call", "host"].includes(req.body?.kind) ? (req.body.kind as string) : "invite";
     const message = str(req.body?.message, 300) || null;
     const iBlocked = await pool.query("SELECT 1 FROM citizen_blocks WHERE blocker_id=$1 AND blocked_id=$2", [me, target]);
     if (iBlocked.rows[0]) { res.status(403).json({ error: "You blocked this citizen" }); return; }

@@ -71,16 +71,91 @@ router.get("/social/v2/feed", async (req, res): Promise<void> => {
   res.json({ posts: enriched });
 });
 
+// ── Profile privacy (own table; citizen_profiles is not touched) ─────────────
+// Per section the OWNER picks "public" or "private". Contacts are never exposed by any of these endpoints.
+type PrivacyKey = "posts" | "gallery" | "friends";
+const PRIVACY_KEYS: PrivacyKey[] = ["posts", "gallery", "friends"];
+const PRIVACY_DEFAULTS: Record<PrivacyKey, "public" | "private"> = { posts: "public", gallery: "public", friends: "private" };
+let privacyReady: Promise<unknown> | null = null;
+function ensureProfilePrivacy() {
+  privacyReady ??= pool.query(`CREATE TABLE IF NOT EXISTS profile_privacy (
+    user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    posts text NOT NULL DEFAULT 'public' CHECK (posts IN ('public','private')),
+    gallery text NOT NULL DEFAULT 'public' CHECK (gallery IN ('public','private')),
+    friends text NOT NULL DEFAULT 'private' CHECK (friends IN ('public','private')),
+    updated_at timestamptz NOT NULL DEFAULT now())`).catch((e) => { privacyReady = null; throw e; });
+  return privacyReady;
+}
+async function readPrivacy(userId: number): Promise<Record<PrivacyKey, "public" | "private">> {
+  await ensureProfilePrivacy();
+  const r = await pool.query("SELECT posts, gallery, friends FROM profile_privacy WHERE user_id=$1", [userId]);
+  return { ...PRIVACY_DEFAULTS, ...(r.rows[0] ?? {}) };
+}
+
+// GET /api/social/v2/profile-privacy/me   (owner)
+router.get("/social/v2/profile-privacy/me", async (req, res): Promise<void> => {
+  const me = req.session?.userId;
+  if (!me) { res.status(401).json({ error: "Login required" }); return; }
+  res.json({ privacy: await readPrivacy(me) });
+});
+
+// PUT /api/social/v2/profile-privacy/me   body: { posts?, gallery?, friends? } each "public" | "private"
+router.put("/social/v2/profile-privacy/me", async (req, res): Promise<void> => {
+  const me = req.session?.userId;
+  if (!me) { res.status(401).json({ error: "Login required" }); return; }
+  const next = await readPrivacy(me);
+  for (const k of PRIVACY_KEYS) {
+    const v = req.body?.[k];
+    if (v === undefined) continue;
+    if (v !== "public" && v !== "private") { res.status(400).json({ error: `Invalid value for ${k}` }); return; }
+    next[k] = v;
+  }
+  await pool.query(
+    `INSERT INTO profile_privacy (user_id, posts, gallery, friends) VALUES ($1,$2,$3,$4)
+     ON CONFLICT (user_id) DO UPDATE SET posts=$2, gallery=$3, friends=$4, updated_at=now()`,
+    [me, next.posts, next.gallery, next.friends]);
+  res.json({ privacy: next });
+});
+
+async function userByName(username: string): Promise<{ id: number; username: string } | null> {
+  const r = await pool.query("SELECT id, username FROM users WHERE lower(username)=lower($1) AND password_hash <> 'DELETED'", [username]);
+  return r.rows[0] ?? null;
+}
+
 // GET /api/social/v2/user/:username/posts
-// Read-only: the visible posts of ONE citizen (their profile's posts + gallery). Same data the public feed exposes.
+// Read-only: the visible posts of ONE citizen (their profile's posts + gallery), minus what the owner made private.
 router.get("/social/v2/user/:username/posts", async (req, res): Promise<void> => {
   const username = String(req.params.username ?? "").trim();
   if (!username || username.length > 40) { res.status(400).json({ error: "Invalid username" }); return; }
+  const owner = await userByName(username);
+  if (!owner) { res.json({ posts: [], hidden: { posts: false, gallery: false } }); return; }
+  const self = req.session?.userId === owner.id;
+  const priv = await readPrivacy(owner.id);
+  const hidden = { posts: !self && priv.posts === "private", gallery: !self && priv.gallery === "private" };
   const r = await pool.query(
     `SELECT id, content, image_url AS "imageUrl", media_type AS "mediaType", likes, created_at AS "createdAt"
        FROM pulse_posts WHERE is_visible = true AND lower(username) = lower($1)
-       ORDER BY created_at DESC LIMIT 60`, [username]);
-  res.json({ posts: r.rows });
+       ORDER BY created_at DESC LIMIT 60`, [owner.username]);
+  let posts = r.rows as { imageUrl: string | null }[];
+  if (hidden.gallery) posts = posts.map(p => ({ ...p, imageUrl: null, mediaType: null }));
+  if (hidden.posts) posts = [];
+  res.json({ posts, hidden });
+});
+
+// GET /api/social/v2/user/:username/friends
+// Friends = citizens who follow each other. NOT the private contacts list. Shown only if the owner made it public.
+router.get("/social/v2/user/:username/friends", async (req, res): Promise<void> => {
+  const owner = await userByName(String(req.params.username ?? "").trim());
+  if (!owner) { res.json({ friends: [], hidden: false }); return; }
+  const self = req.session?.userId === owner.id;
+  const priv = await readPrivacy(owner.id);
+  if (!self && priv.friends === "private") { res.json({ friends: [], hidden: true }); return; }
+  const r = await pool.query(
+    `SELECT u.id, u.username FROM user_follows a
+       JOIN user_follows b ON b.follower_id = a.following_id AND b.following_id = a.follower_id
+       JOIN users u ON u.id = a.following_id AND u.password_hash <> 'DELETED'
+      WHERE a.follower_id = $1 ORDER BY u.username LIMIT 100`, [owner.id]);
+  res.json({ friends: r.rows, hidden: false });
 });
 
 // GET /api/social/v2/feed/following

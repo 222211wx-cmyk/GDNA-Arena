@@ -3,7 +3,7 @@ import type { LangChoice } from "@/contexts/LangContext";
 // Message Request / Invite a Friend copy. Keys are prefixed cr_ so they never override existing messenger copy.
 type Copy = Record<string, string>;
 const ar: Copy = {
-  cr_invite: "دعوة صديق", cr_kind_invite: "دعوة صديق", cr_kind_message: "طلب مراسلة", cr_kind_call: "طلب مكالمة",
+  cr_invite: "دعوة صديق", cr_kind_invite: "دعوة صديق", cr_kind_message: "طلب مراسلة", cr_kind_call: "طلب مكالمة", cr_kind_host: "دعوة استضافة",
   cr_hint: "لا تفتح محادثة مباشرة. يصله الطلب ويختار: رد، قبول، رفض، سبام أو حظر.",
   cr_placeholder: "رسالة قصيرة (اختياري)", cr_send_request: "إرسال الطلب", cr_cancel: "إلغاء", cr_close: "إغلاق",
   cr_sent: "تم إرسال الطلب", cr_accepted: "تمت الإضافة كجهة اتصال", cr_already: "جهة اتصال بالفعل", cr_blocked: "أنت حاظر هذا المواطن",
@@ -14,7 +14,7 @@ const ar: Copy = {
   cr_pending: "في الانتظار", cr_received: "دعوات وصلتني", cr_sent_list: "دعوات أرسلتها",
 };
 const en: Copy = {
-  cr_invite: "Invite a Friend", cr_kind_invite: "Friend invite", cr_kind_message: "Message request", cr_kind_call: "Call request",
+  cr_invite: "Invite a Friend", cr_kind_invite: "Friend invite", cr_kind_message: "Message request", cr_kind_call: "Call request", cr_kind_host: "Hosting invite",
   cr_hint: "No chat opens yet. They get your request and choose: Reply, Accept, Reject, Spam or Block.",
   cr_placeholder: "Short message (optional)", cr_send_request: "Send request", cr_cancel: "Cancel", cr_close: "Close",
   cr_sent: "Request sent", cr_accepted: "Added as a contact", cr_already: "Already a contact", cr_blocked: "You blocked this citizen",
@@ -25,7 +25,7 @@ const en: Copy = {
   cr_pending: "Pending", cr_received: "Received requests", cr_sent_list: "Sent requests",
 };
 const fr: Copy = {
-  cr_invite: "Inviter un ami", cr_kind_invite: "Invitation d'ami", cr_kind_message: "Demande de message", cr_kind_call: "Demande d'appel",
+  cr_invite: "Inviter un ami", cr_kind_invite: "Invitation d'ami", cr_kind_message: "Demande de message", cr_kind_call: "Demande d'appel", cr_kind_host: "Invitation d'hébergement",
   cr_hint: "Aucune discussion ne s'ouvre. La personne reçoit la demande et choisit : Répondre, Accepter, Refuser, Spam ou Bloquer.",
   cr_placeholder: "Message court (facultatif)", cr_send_request: "Envoyer la demande", cr_cancel: "Annuler", cr_close: "Fermer",
   cr_sent: "Demande envoyée", cr_accepted: "Ajouté aux contacts", cr_already: "Déjà dans vos contacts", cr_blocked: "Vous avez bloqué ce citoyen",
@@ -36,7 +36,7 @@ const fr: Copy = {
   cr_pending: "En attente", cr_received: "Demandes reçues", cr_sent_list: "Demandes envoyées",
 };
 const es: Copy = {
-  cr_invite: "Invitar a un amigo", cr_kind_invite: "Invitación de amistad", cr_kind_message: "Solicitud de mensaje", cr_kind_call: "Solicitud de llamada",
+  cr_invite: "Invitar a un amigo", cr_kind_invite: "Invitación de amistad", cr_kind_message: "Solicitud de mensaje", cr_kind_call: "Solicitud de llamada", cr_kind_host: "Invitación de alojamiento",
   cr_hint: "No se abre ningún chat. Recibe tu solicitud y elige: Responder, Aceptar, Rechazar, Spam o Bloquear.",
   cr_placeholder: "Mensaje corto (opcional)", cr_send_request: "Enviar solicitud", cr_cancel: "Cancelar", cr_close: "Cerrar",
   cr_sent: "Solicitud enviada", cr_accepted: "Añadido a contactos", cr_already: "Ya es un contacto", cr_blocked: "Has bloqueado a este ciudadano",
@@ -47,7 +47,7 @@ const es: Copy = {
   cr_pending: "Pendiente", cr_received: "Solicitudes recibidas", cr_sent_list: "Solicitudes enviadas",
 };
 const de: Copy = {
-  cr_invite: "Freund einladen", cr_kind_invite: "Freundschaftseinladung", cr_kind_message: "Nachrichtenanfrage", cr_kind_call: "Anrufanfrage",
+  cr_invite: "Freund einladen", cr_kind_invite: "Freundschaftseinladung", cr_kind_message: "Nachrichtenanfrage", cr_kind_call: "Anrufanfrage", cr_kind_host: "Gastgeber-Einladung",
   cr_hint: "Es öffnet sich kein Chat. Die Person erhält die Anfrage und wählt: Antworten, Annehmen, Ablehnen, Spam oder Blockieren.",
   cr_placeholder: "Kurze Nachricht (optional)", cr_send_request: "Anfrage senden", cr_cancel: "Abbrechen", cr_close: "Schließen",
   cr_sent: "Anfrage gesendet", cr_accepted: "Als Kontakt hinzugefügt", cr_already: "Bereits ein Kontakt", cr_blocked: "Du hast diese Person blockiert",
@@ -109,7 +109,7 @@ const X: Record<string, [string, string, string, string, string]> = {
   search_contacts: ["بحث…", "Search…", "Rechercher…", "Buscar…", "Suchen…"],
 };
 const ary: Copy = {
-  cr_invite: "عيّط لصاحبك", cr_kind_invite: "دعوة صديق", cr_kind_message: "طلب مراسلة", cr_kind_call: "طلب مكالمة",
+  cr_invite: "عيّط لصاحبك", cr_kind_invite: "دعوة صديق", cr_kind_message: "طلب مراسلة", cr_kind_call: "طلب مكالمة", cr_kind_host: "دعوة استضافة",
   cr_hint: "ما غاديش تتحل محادثة مباشرة. كيوصلو الطلب وهو يختار: جاوب، قبل، رفض، سبام ولا بلوكي.",
   cr_placeholder: "رسالة قصيرة (اختياري)", cr_send_request: "صيفط الطلب", cr_cancel: "إلغاء", cr_close: "سدّ",
   cr_sent: "تصيفط الطلب", cr_accepted: "تزاد كجهة اتصال", cr_already: "راه جهة اتصال", cr_blocked: "راك بلوكيتي هاد المواطن",
