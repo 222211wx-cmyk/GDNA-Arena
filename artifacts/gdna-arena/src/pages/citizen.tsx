@@ -698,6 +698,22 @@ export default function CitizenPage() {
     }
   };
 
+  // Invite a Friend: the profile owner becomes a contact on both sides only if they accept.
+  const [inviteState, setInviteState] = useState<"idle" | "sending" | "sent" | "accepted" | "already" | "error">("idle");
+  const inviteFriend = async () => {
+    if (!currentUser || !username || inviteState === "sending") return;
+    setInviteState("sending");
+    try {
+      const r = await fetch("/api/contacts/invites", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username }),
+      });
+      if (r.status === 409) { setInviteState("already"); return; }
+      if (!r.ok) { setInviteState("error"); return; }
+      setInviteState((await r.json()).accepted ? "accepted" : "sent");
+    } catch { setInviteState("error"); }
+  };
+
   const toggleFollow = async () => {
     if (!currentUser || !username) return;
     setFollowLoading(true);
@@ -917,6 +933,15 @@ export default function CitizenPage() {
                   ? <><UserCheck className="w-4 h-4" />{followLoading ? "…" : surfaceText(lang, "following")}</>
                   : <><UserPlus  className="w-4 h-4" />{followLoading ? "…" : surfaceText(lang, "follow")}</>
                 }
+              </button>
+
+              {/* Invite a Friend (contact only after they accept) */}
+              <button onClick={inviteFriend} disabled={inviteState === "sending" || inviteState === "sent" || inviteState === "accepted" || inviteState === "already"}
+                data-testid="button-invite-friend"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all hover:scale-105 active:scale-95 disabled:opacity-60"
+                style={{ background: "#1a1a1a", border: "1px solid #C9A84C50", color: "#C9A84C" }}>
+                <UserPlus className="w-4 h-4" />
+                {inviteState === "sent" ? "تم إرسال الدعوة" : inviteState === "accepted" ? "تمت الإضافة كجهة اتصال" : inviteState === "already" ? "جهة اتصال بالفعل" : inviteState === "error" ? "تعذر الإرسال، حاول مرة أخرى" : "دعوة صديق"}
               </button>
 
               {/* Compare Archon */}

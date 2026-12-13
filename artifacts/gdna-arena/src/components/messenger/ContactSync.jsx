@@ -1,9 +1,11 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { MessageCircle, Phone, Video, Mic, Link2 } from "lucide-react";
 import { apiPath } from "@/lib/network";
 
-// Contacts never leave the device. They are private to ONE account: stored per user id
-// ("gdna.contacts.<id>"), so another account on the same browser never sees them.
+// Contacts are NOT citizens. They are a private list owned by ONE account and stored on the server
+// (/api/contacts, every query scoped to the session user) so they survive a device change. Registered
+// citizens only appear here after "Add Friend" (picked from the phone) or an accepted "Invite a Friend".
+// The old per-device list ("gdna.contacts.<id>") is only read once, to move it to the account.
 const byName = (list) => [...list].sort((a, b) => (a.name || "\uffff").localeCompare(b.name || "\uffff", "ar", { sensitivity: "base" }));
 export const CONTACTS_PREFIX = "gdna.contacts";
 export const contactsKey = (userId) => `${CONTACTS_PREFIX}.${userId}`;
@@ -64,7 +66,7 @@ export function sharePayload(p, profile = {}, contacts = []) {
   if (Object.keys(personal).length) out.personal = personal;
   if (p.family.enabled) {
     // Only account IDs the owner typed leave the device, never phone numbers or names.
-    const ids = contacts.filter(c => p.family.members.includes(digits(c.tel[0])) && c.accountId).map(c => c.accountId);
+    const ids = contacts.filter(c => p.family.members.includes(ckey(c)) && c.accountId).map(c => c.accountId);
     out.family = { memberIds: ids };
   }
   return out;
@@ -82,21 +84,20 @@ const letterOf = (n) => {
 const GOLD = "#d4af37";
 const initials = (n) => (n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 const digits = (s) => String(s || "").replace(/\D/g, "");
+const ckey = (c) => digits(c.tel?.[0]) || c.accountId || "";
+const fromServer = (r) => ({ id: r.id, name: r.name || r.contactUsername || "", tel: r.phoneLabel ? [r.phoneLabel] : [], accountId: r.contactUsername || "", city: r.city || "" });
+const json = { "Content-Type": "application/json" };
 
-async function toDataUrl(blob) {
-  if (!blob || blob.size > 40000) return "";
-  return new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(""); r.readAsDataURL(blob); });
-}
 
 const roundBtn = (color) => ({ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
   background: color + "22", color, border: 0, cursor: "pointer", fontSize: 16, flexShrink: 0 });
 
-// "My contacts" tab: the browser's native Contact Picker asks the OS for permission. Once allowed,
-// the list is shown sorted by name, with search. No server calls, no account linking, no SMS, tel: or WhatsApp links.
-// Browsers without a picker get a plain name + number form. Nothing is sent to the server.
+// "My contacts": the browser's native Contact Picker asks the OS for permission (Add Friend). Picked contacts
+// are saved on the account (name + phone label only) and listed sorted by name, with search.
+// Browsers without a picker get a plain name + number form. mode="call" shows call buttons only.
 export default function ContactSync({ currentUserId = /** @type {any} */ (undefined), userId = currentUserId, st = {}, style = /** @type {any} */ ({}),
   onDm = /** @type {any} */ (undefined), onCall = /** @type {any} */ (undefined),
-  profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined), onWipeWith = /** @type {any} */ (undefined) }) {
+  profile = /** @type {any} */ ({}), onShare = /** @type {any} */ (undefined), onWipeWith = /** @type {any} */ (undefined), mode = "dm", addMode = false }) {
   const [open, setOpen] = useState(/** @type {any} */ (null));
   const [privacy, setPrivacy] = useState(() => loadPrivacy(userId));
   const [showPrivacy, setShowPrivacy] = useState(false);
@@ -104,18 +105,52 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
   const [deleting, setDeleting] = useState(/** @type {any} */ (null));
   const [addQ, setAddQ] = useState("");
 
-  const [contacts, setContacts] = useState(() => loadContacts(userId));
+  const [contacts, setContacts] = useState(/** @type {any[]} */ ([]));
+  const [loaded, setLoaded] = useState(false);
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const supported = typeof navigator !== "undefined" && !!navigator.contacts?.select;
 
-  const save = (next) => {
-    const sorted = byName(next);
-    try { if (userId != null) localStorage.setItem(contactsKey(userId), JSON.stringify(sorted)); } catch {}
-    setContacts(sorted);
-  };
+  const callOnly = mode === "call";
+  const loadServer = useCallback(async () => {
+    try {
+      const r = await fetch(apiPath("/api/contacts"), { credentials: "include", cache: "no-store" });
+      if (!r.ok) throw new Error("load");
+      const list = (await r.json()).contacts.map(fromServer);
+      setContacts(byName(list));
+      return list;
+    } catch { setMsg(st.action_failed ?? "Error"); return null; }
+    finally { setLoaded(true); }
+  }, [st.action_failed]);
+
+  // Load from the account; move a pre-existing device-only list there once (then drop the local copy).
+  useEffect(() => {
+    if (userId == null) return;
+    let alive = true;
+    (async () => {
+      const list = await loadServer();
+      if (!alive || list == null) return;
+      const local = loadContacts(userId);
+      if (!local.length) return;
+      const have = new Set(list.map(ckey));
+      const missing = local.filter(c => !have.has(ckey(c)) && digits(c.tel?.[0]).length >= 5)
+        .map(c => ({ name: c.name, phoneLabel: c.tel[0], accountUsername: c.accountId || "", city: c.city || "" }));
+      const ok = !missing.length || (await fetch(apiPath("/api/contacts/bulk"), { method: "POST", credentials: "include", headers: json,
+        body: JSON.stringify({ contacts: missing }) }).then(r => r.ok).catch(() => false));
+      if (!ok) return;
+      try { localStorage.removeItem(contactsKey(userId)); } catch {}
+      if (missing.length && alive) await loadServer();
+    })();
+    return () => { alive = false; };
+  }, [userId, loadServer]);
+
+  async function addContact(nm, tel, accountUsername = "") {
+    const r = await fetch(apiPath("/api/contacts"), { method: "POST", credentials: "include", headers: json,
+      body: JSON.stringify({ name: nm, phoneLabel: tel, accountUsername }) });
+    return r.ok;
+  }
 
   // Sections 1 and 4 only: ask first, save on the device, then send the enabled items.
   function changePrivacy(next) {
@@ -131,9 +166,16 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
   const setPersonal = (k, v) => changePrivacy({ ...privacy, personal: { ...privacy.personal, [k]: v } });
   const setFamily = (patch) => changePrivacy({ ...privacy, family: { ...privacy.family, ...patch } });
 
-  function update(c, patch) {
-    const next = { ...c, ...patch };
-    save(contacts.map(x => x === c ? next : x));
+  async function update(c, patch) {
+    const body = {};
+    if ("city" in patch) body.city = patch.city;
+    if ("accountId" in patch) body.accountUsername = patch.accountId;
+    if ("name" in patch) body.name = patch.name;
+    const r = await fetch(apiPath(`/api/contacts/${c.id}`), { method: "PATCH", credentials: "include", headers: json, body: JSON.stringify(body) }).catch(() => null);
+    if (!r?.ok) { setMsg(r?.status === 404 ? (st.account_not_found ?? "Account not found") : r?.status === 409 ? (st.account_already_linked ?? "Account already linked to another contact") : (st.action_failed ?? "Error")); return; }
+    const next = fromServer((await r.json()).contact);
+    setMsg("");
+    setContacts(prev => byName(prev.map(x => x.id === c.id ? next : x)));
     setOpen(next);
   }
 
@@ -144,13 +186,11 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
       let picked;
       try { picked = await navigator.contacts.select(props, { multiple: true }); }
       catch (e) { if (e?.name === "AbortError") throw e; picked = await navigator.contacts.select(["name", "tel"], { multiple: true }); }
-      const add = [];
       for (const c of picked) {
         if (!c.tel?.length) continue;
-        add.push({ name: c.name?.[0] ?? "", tel: c.tel.slice(0, 5), email: c.email?.[0] ?? "", photo: await toDataUrl(c.icon?.[0]) });
+        await addContact(c.name?.[0] ?? "", c.tel[0]);
       }
-      const seen = new Set(contacts.map(c => digits(c.tel[0])));
-      save([...contacts, ...add.filter(c => !seen.has(digits(c.tel[0])))]);
+      await loadServer();
     } catch (e) {
       if (e?.name !== "AbortError") setMsg(st.contact_share_failed ?? "تعذر جلب جهات الاتصال.");
     }
@@ -169,15 +209,18 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
       const ok = await onWipeWith?.(c.accountId.trim(), scope === "chat-all" ? "all" : "me");
       if (!ok) { setMsg(st.action_failed ?? "Error"); return; }
     }
-    save(contacts.filter(x => x !== c));
+    const del = await fetch(apiPath(`/api/contacts/${c.id}`), { method: "DELETE", credentials: "include" }).catch(() => null);
+    if (!del?.ok) { setMsg(st.action_failed ?? "Error"); return; }
+    setContacts(prev => prev.filter(x => x.id !== c.id));
     setDeleting(null); setDelText(""); setOpen(null); setMsg("");
   }
 
-  function addManual(e) {
+  async function addManual(e) {
     e.preventDefault();
     if (digits(phone).length < 5) return;
-    save([...contacts, { name: name.trim(), tel: [phone.trim()] }]);
-    setName(""); setPhone("");
+    if (!(await addContact(name.trim(), phone.trim()))) { setMsg(st.action_failed ?? "Error"); return; }
+    setName(""); setPhone(""); setMsg("");
+    await loadServer();
   }
 
   const shown = useMemo(() => {
@@ -212,7 +255,7 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
           {id && <p dir="ltr" style={{ margin: 0, color: GOLD, fontSize: 12 }}>ID: {id}</p>}
         </div>
         <div style={{ display: "flex", justifyContent: "center", gap: 14, paddingBottom: 12 }}>
-          <button onClick={() => go(() => onDm?.(id))} aria-label={st.message ?? "Message"} data-testid="profile-dm" style={roundBtn("#d4af37")}>💬</button>
+          {!callOnly && <button onClick={() => go(() => onDm?.(id))} aria-label={st.message ?? "Message"} data-testid="profile-dm" style={roundBtn("#d4af37")}>💬</button>}
           <button onClick={() => go(() => onCall?.(id, false))} aria-label={st.voice_call ?? "Call"} data-testid="profile-call" style={roundBtn("#22c55e")}>📞</button>
           <button onClick={() => go(() => onCall?.(id, true))} aria-label={st.video_call ?? "Video"} data-testid="profile-video" style={roundBtn("#3b82f6")}>🎥</button>
         </div>
@@ -224,7 +267,7 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
         <input defaultValue={open.city ?? ""} onBlur={e => update(open, { city: e.target.value.trim() })} dir="auto" data-testid="input-contact-city" style={input} />
         <label style={{ color: "#888", fontSize: 13, margin: "12px 0 4px" }}>ID {st.account ?? "الحساب"}</label>
         <input defaultValue={open.accountId ?? ""} onBlur={e => update(open, { accountId: e.target.value.trim() })} dir="ltr" data-testid="input-contact-id" style={input} />
-        <p style={{ margin: "6px 0 0", color: "#666", fontSize: 11 }}>{st.contact_local_note ?? "كلشي كيتحفظ فهاتفك فقط."}</p>
+        <p style={{ margin: "6px 0 0", color: "#666", fontSize: 11 }}>{st.contact_local_note ?? "جهة الاتصال خاصة بحسابك فقط، ما كيشوفها حد."}</p>
         <button type="button" onClick={() => { setDelText(""); setDeleting(open); }} data-testid="button-contact-delete"
           style={{ marginTop: 14, padding: "10px 12px", borderRadius: 12, border: "1px solid #ef444466", background: "transparent", color: "#ef4444", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
           🗑 {st.delete_contact ?? "حذف جهة الاتصال"}
@@ -258,7 +301,7 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, ...style }}>
 
-      <div style={{ margin: "0 14px 8px" }}>
+      {!callOnly && <div style={{ margin: "0 14px 8px" }}>
         <button onClick={() => setShowPrivacy(v => !v)} aria-expanded={showPrivacy} data-testid="button-privacy-toggle"
           style={{ width: "100%", textAlign: "start", padding: "10px 12px", borderRadius: 12, border: `1px solid ${GOLD}33`, background: "#161616", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
           🔒 {st.privacy_title ?? "الخصوصية والمشاركة"}
@@ -295,10 +338,10 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
                 <input type="checkbox" role="switch" checked={privacy.family.enabled} data-testid="toggle-family" onChange={e => setFamily({ enabled: e.target.checked })} />
               </label>
               {privacy.family.enabled && <>
-                {contacts.filter(c => privacy.family.members.includes(digits(c.tel[0]))).map(c => (
-                  <div key={digits(c.tel[0])} style={{ ...rowStyle, borderTop: "1px solid #ffffff08" }} data-testid="family-member">
+                {contacts.filter(c => privacy.family.members.includes(ckey(c))).map(c => (
+                  <div key={ckey(c)} style={{ ...rowStyle, borderTop: "1px solid #ffffff08" }} data-testid="family-member">
                     <span>{c.name || c.tel[0]}</span>
-                    <button onClick={() => setFamily({ members: privacy.family.members.filter(m => m !== digits(c.tel[0])) })} aria-label={st.remove ?? "Remove"}
+                    <button onClick={() => setFamily({ members: privacy.family.members.filter(m => m !== ckey(c)) })} aria-label={st.remove ?? "Remove"}
                       style={{ background: "none", border: 0, color: "#f87171", cursor: "pointer", fontSize: 16 }}>×</button>
                   </div>
                 ))}
@@ -308,9 +351,9 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
                   <div data-testid="family-picker" style={{ marginTop: 8 }}>
                     <input value={addQ} onChange={e => setAddQ(e.target.value)} dir="auto" placeholder={st.search_contacts ?? "Search…"} style={{ ...input, padding: "8px 10px", fontSize: 14 }} />
                     {contacts.length === 0 && <p style={note}>{st.no_contacts_yet ?? "حتى كونطاكت بعد. اختار جهات الاتصال من الهاتف."}</p>}
-                    {contacts.filter(c => !privacy.family.members.includes(digits(c.tel[0])) &&
-                      (!addQ.trim() || c.name.toLowerCase().includes(addQ.trim().toLowerCase()) || digits(c.tel[0]).includes(digits(addQ) || "\u0000"))).map(c => (
-                      <button key={digits(c.tel[0])} onClick={() => { if (setFamily({ members: [...privacy.family.members, digits(c.tel[0])] })) setAdding(false); }} data-testid="family-candidate"
+                    {contacts.filter(c => !privacy.family.members.includes(ckey(c)) &&
+                      (!addQ.trim() || c.name.toLowerCase().includes(addQ.trim().toLowerCase()) || ckey(c).includes(digits(addQ) || "\u0000"))).map(c => (
+                      <button key={ckey(c)} onClick={() => { if (setFamily({ members: [...privacy.family.members, ckey(c)] })) setAdding(false); }} data-testid="family-candidate"
                         style={{ display: "flex", justifyContent: "space-between", width: "100%", background: "none", border: 0, color: "#fff", padding: "8px 4px", cursor: "pointer", fontSize: 14 }}>
                         <span>{c.name || "—"}</span><span dir="ltr" style={{ color: "#888", fontSize: 12 }}>{c.tel[0]}</span>
                       </button>
@@ -321,12 +364,12 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
             </section>
           </div>
         )}
-      </div>
+      </div>}
 
-      {contacts.length === 0 && (
+      {((loaded && contacts.length === 0) || addMode) && (
         <div style={{ margin: "4px 14px 10px", padding: 14, borderRadius: 16, background: `linear-gradient(135deg, ${GOLD}22, #161616 70%)`, border: `1px solid ${GOLD}33` }}>
           <p style={{ margin: "0 0 10px", color: "#aaa", fontSize: 12, lineHeight: 1.5 }}>
-            {st.contacts_private_desc ?? "كتبقى فهاتفك فقط. ما كتصيفطش للسيرفر وما كيشوفها حد."}
+            {st.contacts_private_desc ?? "جهات الاتصال خاصة بحسابك فقط، محفوظة فحسابك وما كيشوفها حد."}
           </p>
           {supported ? (
             <button onClick={pick} data-testid="button-pick-contacts"
@@ -364,7 +407,7 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 18px 0", color: "#ddd", fontSize: 13 }}>
         <span style={{ flex: 1 }}>{st.contact_book ?? "دفتر الاتصالات — مرتب حسب الألفبائية أ-ي"}</span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: `${GOLD}22`, color: GOLD, borderRadius: 8, padding: "2px 8px", fontSize: 12, fontWeight: 700 }}>
-          <Link2 size={13} />{st.on_device ?? "على الجهاز"}</span>
+          <Link2 size={13} />{st.private_to_account ?? "خاص بحسابك"}</span>
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "0 8px 12px" }}>
         {contacts.length > 0 && shown.length === 0 && <p style={{ color: "#555", fontSize: 13, textAlign: "center", marginTop: 20 }}>{st.no_contacts ?? "—"}</p>}
@@ -393,10 +436,10 @@ export default function ContactSync({ currentUserId = /** @type {any} */ (undefi
                   <p dir="ltr" style={{ margin: "2px 0 0", color: "#999", fontSize: 12, textAlign: "start" }}>{tel}</p>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
-                  {iconBtn(st.message ?? "Message", GOLD, e => act(e, u => onDm?.(u)), MessageCircle, "button-dm")}
+                  {!callOnly && iconBtn(st.message ?? "Message", GOLD, e => act(e, u => onDm?.(u)), MessageCircle, "button-dm")}
                   {iconBtn(st.voice_call ?? "Call", GOLD, e => act(e, u => onCall?.(u, false)), Phone, "button-call")}
                   {iconBtn(st.video_call ?? "Video", GOLD, e => act(e, u => onCall?.(u, true)), Video, "button-video")}
-                  {iconBtn(st.voice_message ?? "Voice message", GOLD, e => act(e, u => onDm?.(u)), Mic, "button-voice")}
+                  {!callOnly && iconBtn(st.voice_message ?? "Voice message", GOLD, e => act(e, u => onDm?.(u)), Mic, "button-voice")}
                 </div>
               </div>
             </div>

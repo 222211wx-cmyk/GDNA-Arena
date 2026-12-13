@@ -1,4 +1,5 @@
 import { useBackLayer } from "@/lib/back-navigation";
+import { useLocation } from "wouter";
 /**
  * Messenger — AMIS unified messenger (single source of truth)
  * Variants:
@@ -420,30 +421,88 @@ const SOLIDARITY_STATUS_COLORS: Record<string, string> = {
 function solidarityStatusLabel(status: string, st: Record<string, string>) {
   return st[`relay_status_${status}`] ?? status;
 }
-interface Contact {
-  id: number;
-  username: string;
-  lastSeenAt?: string | null;
-  solidarityStatus?: string | null;
-  solidarityStatusVisible?: boolean;
+type ContactsView = "dm" | "call" | "add" | "invite";
+interface ContactInvite { id: number; status: string; incoming: boolean; username: string }
+
+// Pending invites: Accept adds the contact on both sides, Reject (or Cancel) adds nothing.
+function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
+  st: Record<string, string>; isOnline: boolean; onOffline: () => void; onGoCitizens: () => void; onChanged: () => void;
+}) {
+  const [invites, setInvites] = useState<ContactInvite[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch(api("/api/contacts/invites"), { credentials: "include", cache: "no-store" });
+      if (!r.ok) throw new Error("failed");
+      setInvites((await r.json()).invites ?? []);
+      setErr(false);
+    } catch { setErr(true); } finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  async function respond(id: number, action: "accept" | "reject") {
+    if (!isOnline) return onOffline();
+    const r = await fetch(api(`/api/contacts/invites/${id}/${action}`), { method: "POST", credentials: "include" }).catch(() => null);
+    if (!r?.ok) { setErr(true); return; }
+    await load();
+    if (action === "accept") onChanged();
+  }
+  const btn = (bg: string, fg: string): React.CSSProperties => ({ padding: "7px 12px", borderRadius: 10, border: `1px solid ${fg}66`, background: bg, color: fg, fontWeight: 800, fontSize: 12, cursor: "pointer" });
+  const incoming = invites.filter(i => i.incoming);
+  const outgoing = invites.filter(i => !i.incoming);
+  return (
+    <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }} data-testid="contact-invites">
+      <p style={{ margin: "0 0 10px", color: "#aaa", fontSize: 12, lineHeight: 1.6 }}>
+        {st.invite_howto ?? "افتح بروفايل المواطن واضغط «دعوة صديق». إلا قبل، كيتضاف كونطاكت عند الطرفين. وإلا ما قبلش، ما كيتضاف حتى حد."}
+      </p>
+      <button onClick={onGoCitizens} data-testid="button-invite-browse"
+        style={{ width: "100%", padding: "10px 12px", borderRadius: 12, border: 0, background: GOLD, color: "#000", fontWeight: 800, fontSize: 14, cursor: "pointer", marginBottom: 14 }}>
+        {st.invite_browse ?? "فتح المواطنين لاختيار بروفايل"}
+      </button>
+      {loading && <div className="skeleton" style={{ height: 56, borderRadius: 12 }} />}
+      {err && <p role="status" style={{ color: "#f59e0b", fontSize: 12 }}>{st.action_failed ?? "Error"}</p>}
+      {!loading && incoming.length > 0 && <p style={{ margin: "6px 0", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.invites_received ?? "دعوات وصلتني"}</p>}
+      {incoming.map(i => (
+        <div key={i.id} data-testid={`invite-in-${i.id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
+          <Avatar name={i.username} size={40} />
+          <span style={{ flex: 1, color: "#fff", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis" }}>{i.username}</span>
+          <button onClick={() => void respond(i.id, "accept")} data-testid={`invite-accept-${i.id}`} style={btn("#22c55e", "#000")}>{st.accept ?? "قبول"}</button>
+          <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-reject-${i.id}`} style={btn("transparent", "#ef4444")}>{st.reject ?? "رفض"}</button>
+        </div>
+      ))}
+      {!loading && outgoing.length > 0 && <p style={{ margin: "14px 0 6px", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.invites_sent ?? "دعوات صيفطتها"}</p>}
+      {outgoing.map(i => (
+        <div key={i.id} data-testid={`invite-out-${i.id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
+          <Avatar name={i.username} size={40} />
+          <span style={{ flex: 1, color: "#fff", fontWeight: 700 }}>{i.username}</span>
+          <span style={{ color: "#888", fontSize: 12 }}>{st.pending ?? "في الانتظار"}</span>
+          <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-cancel-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cancel ?? "إلغاء"}</button>
+        </div>
+      ))}
+      {!loading && !err && invites.length === 0 && <p style={{ color: "#555", fontSize: 13, textAlign: "center", marginTop: 20 }}>{st.no_invites ?? "ما كاينة حتى دعوة."}</p>}
+    </div>
+  );
 }
 
-const CONTACTS_PAGE = 30;
-
-function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnline, onOffline }: {
+// Contacts panel: reads ONLY the account's own contacts (server, private). Registered citizens are not listed here;
+// they become contacts through Add Friend (phone) or an accepted Invite a Friend.
+function ContactsPanel({ st, user, title, view, onClose, onDm, onCall, isOnline, onOffline }: {
   st: Record<string, string>;
   user: { id: number; username: string };
   title: string;
+  view: ContactsView;
   onClose: () => void;
   onDm: (username: string) => void;
   onCall: (username: string, video: boolean) => void;
-  callMode?: boolean;
   isOnline: boolean;
   onOffline: () => void;
 }) {
-  const call = useCallContext();
   const { user: authUser } = useAuth();
   const { data: myProfile } = useMyCitizenProfile();
+  const [, navigate] = useLocation();
+  const [sub, setSub] = useState<"list" | "add" | "invite">(view === "invite" ? "invite" : view === "add" ? "add" : "list");
+  const [reload, setReload] = useState(0);
+  const callMode = view === "call";
   // Contact + conversation only when the user explicitly chooses it: leave (me) or wipe (all) the 1-1 room.
   const onWipeWith = useCallback(async (username: string, scope: "me" | "all" = "all"): Promise<boolean> => {
     if (!isOnline) { onOffline(); return false; }
@@ -469,70 +528,12 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
     phone: authUser?.maskedPhone ?? null,
     photo: myProfile?.avatarUrl ?? authUser?.avatarUrl ?? null,
   };
-  const [contacts, setContacts] = useState<Contact[]>([]);
-  const [q, setQ] = useState("");
-  const [tab, setTab] = useState<"citizens" | "mine">(callMode ? "citizens" : "mine");
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
 
-  const fetchContacts = useCallback(async (search: string, offset: number, replace: boolean) => {
-    // Abort any previous in-flight search
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-
-    if (replace) setLoading(true);
-    else setLoadingMore(true);
-    setFailed(false);
-
-    try {
-      const params = new URLSearchParams({
-        limit: String(CONTACTS_PAGE),
-        offset: String(offset),
-      });
-      if (search.trim()) params.set("search", search.trim());
-
-      const r = await fetch(api(`/api/citizens?${params}`), {
-        credentials: "include",
-        signal: ctrl.signal,
-      });
-      if (!r.ok) throw new Error("failed");
-      const j = await r.json();
-      const rawList: Contact[] = j.citizens ?? [];
-      const list = rawList.filter((c: Contact) => c.id !== user.id);
-      setContacts(prev => replace ? list : [...prev, ...list]);
-      setHasMore(rawList.length === CONTACTS_PAGE);
-      setPage(offset / CONTACTS_PAGE);
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === "AbortError") return;
-      setFailed(true);
-    } finally {
-      if (abortRef.current === ctrl) {
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    }
-  }, [user.id]);
-
-  // Abort the current page/search request when the contacts panel unmounts.
-  useEffect(() => {
-    return () => { abortRef.current?.abort(); };
-  }, []);
-
-  // Debounced search
-  useEffect(() => {
-    const t = setTimeout(() => fetchContacts(q, 0, true), 300);
-    return () => clearTimeout(t);
-  }, [q, fetchContacts]);
-
-  function loadMore() {
-    const nextOffset = (page + 1) * CONTACTS_PAGE;
-    fetchContacts(q, nextOffset, false);
-  }
+  const tabBtn = (k: "list" | "add" | "invite", label: string) => (
+    <button key={k} role="tab" aria-selected={sub === k} onClick={() => setSub(k)} data-testid={`tab-contacts-${k}`}
+      style={{ flex: 1, padding: "9px 6px", borderRadius: 999, cursor: "pointer", fontWeight: 800, fontSize: 12,
+        border: `1px solid ${GOLD_A(0.25)}`, background: sub === k ? GOLD : "transparent", color: sub === k ? "#000" : GOLD }}>{label}</button>
+  );
 
   return (
     <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }}
@@ -542,107 +543,19 @@ function ContactsPanel({ st, user, title, onClose, onDm, onCall, callMode, isOnl
         <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, flex: 1 }}>{title}</p>
         <button onClick={onClose} aria-label={st.close ?? st.back} style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
       </div>
-      {!callMode && (
-        <div role="tablist" style={{ display: "flex", gap: 6, padding: "10px 14px 0" }}>
-          {([["citizens", st.citizens_tab ?? "المواطنون"], ["mine", st.my_contacts_tab ?? "جهات اتصالي"]] as const).map(([k, label]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`tab-contacts-${k}`}
-              style={{ flex: 1, padding: "9px 10px", borderRadius: 999, cursor: "pointer", fontWeight: 800, fontSize: 13,
-                border: `1px solid ${GOLD_A(0.25)}`, background: tab === k ? GOLD : "transparent", color: tab === k ? "#000" : GOLD }}>{label}</button>
-          ))}
-        </div>
-      )}
-      {!callMode && tab === "mine" ? <ContactSync key={user?.id} currentUserId={user?.id} onWipeWith={onWipeWith} profile={contactProfile} st={st} style={{ paddingTop: 10 }} onDm={(username: string) => { if (!isOnline) return onOffline(); onClose(); onDm(username); }} onCall={(username: string, video: boolean) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} /> : <>
-      <div style={{ padding: "10px 14px" }}>
-        <div style={{ position: "relative" }}>
-          <Search size={15} style={{ position: "absolute", top: 12, insetInlineStart: 12, color: "#555" }} />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder={st.search_contacts ?? "Search…"} dir="auto"
-            data-testid="input-search-contacts"
-            style={{ width: "100%", boxSizing: "border-box", background: "#161616", border: `1px solid ${GOLD_A(0.082)}`, borderRadius: 12, padding: "10px 12px", paddingInlineStart: 36, color: "#fff", fontSize: 15, outline: "none" }} />
-        </div>
+      <div role="tablist" style={{ display: "flex", gap: 6, padding: "10px 14px 0" }}>
+        {tabBtn("list", st.my_contacts_tab ?? "جهات اتصالي")}
+        {tabBtn("add", st.add_friend_tab ?? "إضافة صديق")}
+        {tabBtn("invite", st.invite_friend_tab ?? "دعوة صديق")}
       </div>
-      <div style={{ flex: 1, overflowY: "auto", padding: "0 8px 12px" }}>
-        {loading && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "8px 8px" }}>
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="skeleton" style={{ height: 56, borderRadius: 12 }} />
-            ))}
-          </div>
-        )}
-        {!loading && failed && (
-          <div style={{ textAlign: "center", padding: 24 }}>
-            <p style={{ color: "#666", fontSize: 13, margin: "0 0 12px" }}>{st.no_contacts ?? "Could not load citizens"}</p>
-            <button onClick={() => fetchContacts(q, 0, true)}
-              style={{ background: GOLD_A(0.125), border: `1px solid ${GOLD_A(0.188)}`, color: GOLD, padding: "8px 20px", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 700 }}>
-              {st.retry}
-            </button>
-          </div>
-        )}
-        {!loading && !failed && contacts.length === 0 && (
-          <p style={{ color: "#444", fontSize: 13, textAlign: "center", marginTop: 24 }}>{st.no_contacts ?? "No citizens found"}</p>
-        )}
-        {contacts.map(c => {
-          const online = call.onlineUsers.includes(c.username);
-          const solStatus = c.solidarityStatusVisible !== false ? c.solidarityStatus : null;
-          const statusColor = solStatus ? (SOLIDARITY_STATUS_COLORS[solStatus] ?? "#6b7280") : (online ? "#22c55e" : "#ffffff35");
-          return (
-            <div
-              key={c.id}
-              role={!callMode ? "button" : undefined}
-              tabIndex={!callMode ? 0 : undefined}
-              data-testid={`contact-option-${c.id}`}
-              onClick={!callMode ? () => { if (!isOnline) return onOffline(); onClose(); onDm(c.username); } : undefined}
-              onKeyDown={!callMode ? event => {
-                if (event.key !== "Enter" && event.key !== " ") return;
-                event.preventDefault();
-                if (!isOnline) return onOffline();
-                onClose();
-                onDm(c.username);
-              } : undefined}
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 8px", borderBottom: "1px solid #ffffff08", cursor: !callMode && isOnline ? "pointer" : "default" }}
-            >
-              <div style={{ position: "relative", flexShrink: 0 }}>
-                <Avatar name={c.username} size={44} />
-                {(online || solStatus) && (
-                  <div style={{ position: "absolute", bottom: 0, right: 0, width: 11, height: 11, background: statusColor, borderRadius: "50%", border: "2px solid #000" }} />
-                )}
-              </div>
-              <div style={{ flex: 1, overflow: "hidden" }}>
-                <p style={{ margin: 0, fontWeight: 700, color: "#fff", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.username}</p>
-                <p style={{ margin: 0, fontSize: 12, color: statusColor }}>
-                  {solStatus ? solidarityStatusLabel(solStatus, st) : (online ? st.online : st.offline)}
-                </p>
-              </div>
-              {callMode ? (
-                <>
-                  <button onClick={() => { if (!isOnline) return onOffline(); onClose(); onCall(c.username, false); }} disabled={!isOnline} title={st.voice_call ?? "Call"}
-                    style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "#22c55e20", color: "#22c55e", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Phone size={17} />
-                  </button>
-                  <button onClick={() => { if (!isOnline) return onOffline(); onClose(); onCall(c.username, true); }} disabled={!isOnline} title={st.video_call ?? "Video"}
-                    style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "#3b82f620", color: "#3b82f6", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Video size={17} />
-                  </button>
-                </>
-              ) : (
-                <button onClick={event => { event.stopPropagation(); if (!isOnline) return onOffline(); onClose(); onDm(c.username); }} disabled={!isOnline} title={st.dm ?? "DM"}
-                  style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: GOLD_A(0.125), color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <MessageSquare size={17} />
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {!loading && hasMore && (
-          <div style={{ textAlign: "center", padding: "12px 0" }}>
-            <button onClick={loadMore} disabled={loadingMore}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, background: GOLD_A(0.082), border: `1px solid ${GOLD_A(0.145)}`, color: GOLD, padding: "8px 20px", borderRadius: 8, cursor: loadingMore ? "default" : "pointer", fontSize: 13, fontWeight: 700, opacity: loadingMore ? 0.7 : 1 }}>
-              {loadingMore ? <LoaderCircle size={14} className="animate-spin" /> : <ChevronRight size={14} />}
-              {loadingMore ? (st.loading ?? "Loading…") : (st.load_more ?? "Load more")}
-            </button>
-          </div>
-        )}
-      </div>
-      </>}
+      {sub === "invite"
+        ? <InvitesView st={st} isOnline={isOnline} onOffline={onOffline}
+            onGoCitizens={() => { onClose(); navigate("/citizens"); }}
+            onChanged={() => setReload(n => n + 1)} />
+        : <ContactSync key={`${user?.id}-${reload}-${sub}`} currentUserId={user?.id} mode={callMode ? "call" : "dm"} addMode={sub === "add"}
+            onWipeWith={onWipeWith} profile={contactProfile} st={st} style={{ paddingTop: 10 }}
+            onDm={(username: string) => { if (!isOnline) return onOffline(); onClose(); onDm(username); }}
+            onCall={(username: string, video: boolean) => { if (!isOnline) return onOffline(); onClose(); onCall(username, video); }} />}
     </motion.div>
   );
 }
@@ -1496,7 +1409,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const [groupName,   setGroupName]   = useState("");
   const [recording,   setRecording]   = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showContacts, setShowContacts] = useState<false | "dm" | "call">(false);
+  const [showContacts, setShowContacts] = useState<false | "dm" | "call" | "add" | "invite">(false);
   useBackLayer(showSettings, () => setShowSettings(false), 30, () => setShowSettings(true));
   useBackLayer(!!showContacts, () => setShowContacts(false), 30, () => setShowContacts(showContacts));
   const [toast,       setToast]       = useState("");
@@ -3772,6 +3685,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 ? [
                     ["search", "بحث", () => sendCalls("search")],
                     ["new-call", "مكالمة جديدة", () => isOnline ? setShowContacts("call") : blockOffline()],
+                    ["add-friend", st.add_friend_tab ?? "إضافة صديق", () => isOnline ? setShowContacts("add") : blockOffline()],
+                    ["invite-friend", st.invite_friend_tab ?? "دعوة صديق", () => isOnline ? setShowContacts("invite") : blockOffline()],
                     ["new-group", st.create_group ?? "إنشاء مجموعة", () => { setTab("communities"); setShowGroupNew(true); }],
                     ["settings", st.nav_settings ?? "الإعدادات", goSettings],
                   ]
@@ -3789,6 +3704,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
               : [
                   ["settings", st.nav_settings ?? "الإعدادات", () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); }],
                   ["contacts", st.choose_contact ?? "جهات الاتصال", () => isOnline ? setShowContacts("dm") : blockOffline()],
+                  ["add-friend", st.add_friend_tab ?? "إضافة صديق", () => isOnline ? setShowContacts("add") : blockOffline()],
+                  ["invite-friend", st.invite_friend_tab ?? "دعوة صديق", () => isOnline ? setShowContacts("invite") : blockOffline()],
                 ];
             return (
               <>
@@ -4072,8 +3989,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         <AnimatePresence>
           {showContacts && (
             <ContactsPanel st={st} user={user}
-              title={showContacts === "call" ? (st.voice_call ?? "New call") : (st.dm ?? "New chat")}
-              callMode={showContacts === "call"}
+              title={showContacts === "call" ? (st.voice_call ?? "New call") : showContacts === "add" ? (st.add_friend_tab ?? "Add friend") : showContacts === "invite" ? (st.invite_friend_tab ?? "Invite a friend") : (st.dm ?? "New chat")}
+              view={showContacts}
               onClose={() => setShowContacts(false)}
               onDm={openDmWith}
               onCall={startDirectCall}

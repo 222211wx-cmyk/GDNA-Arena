@@ -22,6 +22,7 @@ import citizensRouter from "./citizens";
 import citizenProfilesRouter from "./citizen-profiles";
 import socialMediaRouter from "./social-media";
 import contactsPrivacyRouter from "./contacts-privacy";
+import contactsRouter from "./contacts";
 import learnRouter from "./learn";
 import storiesRouter from "./stories";
 import messagesRouter from "./messages";
@@ -128,6 +129,7 @@ router.use(messagingSubscriptionsRouter);
 router.use(citizenProfilesRouter);
 router.use(socialMediaRouter);
 router.use(contactsPrivacyRouter);
+router.use(contactsRouter);
 router.use(clipsPlusRouter);
 
 export default router;
