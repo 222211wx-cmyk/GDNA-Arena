@@ -18,6 +18,7 @@ import { citizenMediaSrc, citizenFetch } from "@/lib/citizen";
 import { useFollowCitizen, type CitizenProfile, type CitizenVisibility } from "@/hooks/use-citizen";
 import CitizenAssistant from "./CitizenAssistant";
 import { ProfileToolbar, ProfilePosts } from "./CitizenProfileExtras";
+import { FacebookProfile } from "./FacebookProfile";
 
 // The drawer is rendered against the dark arena theme (never the citizen-light
 // skin). It composes design-system primitives + tokens only.
@@ -64,6 +65,7 @@ export function CitizenProfileDrawer({
   const body = (
     <CitizenProfileView
       citizen={citizen}
+      fullscreen={fullscreen}
       isLoading={isLoading}
       onMessage={onMessage}
       tools={tools}
@@ -98,8 +100,9 @@ export function CitizenProfileDrawer({
 
 // ── Shared body (drawer + fullscreen) ─────────────────────────────────────────
 function CitizenProfileView({
-  citizen, isLoading, onMessage, tools, standalone, onVisibilityChange, visibilityPending,
+  citizen, isLoading, onMessage, tools, standalone, onVisibilityChange, visibilityPending, fullscreen,
 }: {
+  fullscreen?: boolean;
   citizen: CitizenProfile | null | undefined;
   isLoading?: boolean;
   onMessage: (citizen: CitizenProfile) => void;
@@ -135,6 +138,9 @@ function CitizenProfileView({
       </div>
     );
   }
+
+  // The full page (/u/:username) is a Facebook-style profile; the compact drawer keeps the card layout.
+  if (fullscreen && !standalone) return <FacebookProfile citizen={citizen} onMessage={onMessage} tools={tools} />;
 
   return (
     <div className="space-y-4">
