@@ -1512,7 +1512,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   useBackLayer(showSettings, () => setShowSettings(false), 30, () => setShowSettings(true));
   // Tapping an invite/request notification opens the Invite tab directly (/messages?requests=1).
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("requests") === "1") setShowContacts("invite");
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("requests") === "1") setShowContacts("invite");
+    else if (qs.get("contacts") === "add") setShowContacts("add");
   }, []);
   const [showSpamReports, setShowSpamReports] = useState(() => new URLSearchParams(window.location.search).get("spamReports") === "1");
   const closeSpamReports = useCallback(() => setShowSpamReports(false), []);
