@@ -15,7 +15,7 @@ import { apiPath } from "@/lib/network";
 import type { CitizenProfile } from "@/hooks/use-citizen";
 
 /** Actions that belong to THIS profile only: call menu, add friend, invite, and the profile's own ⋮ / ☰ menus. */
-export function ProfileToolbar({ citizen, onMessage }: { citizen: CitizenProfile; onMessage: (c: CitizenProfile) => void }) {
+export function ProfileToolbar({ citizen, onMessage, showMenus = true }: { citizen: CitizenProfile; onMessage: (c: CitizenProfile) => void; showMenus?: boolean }) {
   const call = useOptionalCallContext();
   const { toast } = useToast();
   const [, navigate] = useLocation();
@@ -75,7 +75,7 @@ export function ProfileToolbar({ citizen, onMessage }: { citizen: CitizenProfile
         {inviting ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} دعوة
       </Button>
 
-      <DropdownMenu>
+      {showMenus && <><DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="المزيد" data-testid="button-profile-more"><MoreVertical className="size-4" /></Button>
         </DropdownMenuTrigger>
@@ -94,15 +94,15 @@ export function ProfileToolbar({ citizen, onMessage }: { citizen: CitizenProfile
           <DropdownMenuItem onSelect={() => jump("profile-gallery")}><Images className="size-4" /> المعرض</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => jump("profile-videos")}><Video className="size-4" /> المقاطع</DropdownMenuItem>
         </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenu></>}
     </div>
   );
 }
 
-interface ProfilePost { id: number; content: string; imageUrl: string | null; mediaType: string | null; likes: number; createdAt: string }
+export interface ProfilePost { id: number; content: string; imageUrl: string | null; mediaType: string | null; likes: number; createdAt: string }
 
-/** This citizen's own posts and gallery (images/videos they posted). Read-only; empty states are explicit. */
-export function ProfilePosts({ username }: { username: string }) {
+/** This citizen's visible posts (null while loading). Gallery = the posts that carry an image or video. */
+export function useProfilePosts(username: string): ProfilePost[] | null {
   const [posts, setPosts] = useState<ProfilePost[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -113,39 +113,57 @@ export function ProfilePosts({ username }: { username: string }) {
       .catch(() => { if (alive) setPosts([]); });
     return () => { alive = false; };
   }, [username]);
+  return posts;
+}
 
-  if (posts === null) return <div className="flex justify-center py-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>;
+export function PostsList({ posts }: { posts: ProfilePost[] }) {
+  if (posts.length === 0) return <p className="rounded-md border bg-card px-3 py-4 text-center text-xs text-muted-foreground" data-testid="profile-posts-empty">لا توجد منشورات.</p>;
+  return (
+    <ul className="space-y-2">
+      {posts.map(p => (
+        <li key={p.id} className="rounded-md border bg-card p-3 text-sm" data-testid={`profile-post-${p.id}`}>
+          <p className="whitespace-pre-wrap break-words">{p.content}</p>
+          {p.imageUrl && (p.mediaType === "video"
+            ? <video src={citizenMediaSrc(p.imageUrl)} className="mt-2 max-h-64 w-full rounded-md object-cover" controls preload="metadata" />
+            : <img src={citizenMediaSrc(p.imageUrl)} alt="" className="mt-2 max-h-64 w-full rounded-md object-cover" loading="lazy" />)}
+          <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+            <Heart className="size-3" /> {p.likes} · {new Date(p.createdAt).toLocaleDateString()}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function MediaGrid({ posts, emptyText = "لا توجد صور أو فيديوهات." }: { posts: ProfilePost[]; emptyText?: string }) {
   const media = posts.filter(p => p.imageUrl);
+  if (media.length === 0) return <p className="rounded-md border bg-card px-3 py-4 text-center text-xs text-muted-foreground" data-testid="profile-gallery-empty">{emptyText}</p>;
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {media.map(p => (
+        <div key={p.id} className="overflow-hidden rounded-md border bg-muted" data-testid={`profile-media-${p.id}`}>
+          {p.mediaType === "video"
+            ? <video src={citizenMediaSrc(p.imageUrl)} className="aspect-square w-full object-cover" controls preload="metadata" />
+            : <img src={citizenMediaSrc(p.imageUrl)} alt="" className="aspect-square w-full object-cover" loading="lazy" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Posts + gallery stacked (used by the compact drawer). */
+export function ProfilePosts({ username }: { username: string }) {
+  const posts = useProfilePosts(username);
+  if (posts === null) return <div className="flex justify-center py-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>;
   return (
     <div className="space-y-4" data-testid="profile-posts-section">
       <section id="profile-posts">
         <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium"><Newspaper className="size-4" /> المنشورات ({posts.length})</p>
-        {posts.length === 0
-          ? <p className="rounded-md border bg-card px-3 py-4 text-center text-xs text-muted-foreground" data-testid="profile-posts-empty">لا توجد منشورات.</p>
-          : <ul className="space-y-2">
-              {posts.map(p => (
-                <li key={p.id} className="rounded-md border bg-card p-3 text-sm" data-testid={`profile-post-${p.id}`}>
-                  <p className="whitespace-pre-wrap break-words">{p.content}</p>
-                  <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                    <Heart className="size-3" /> {p.likes} · {new Date(p.createdAt).toLocaleDateString()}
-                  </p>
-                </li>
-              ))}
-            </ul>}
+        <PostsList posts={posts} />
       </section>
       <section id="profile-gallery">
-        <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium"><Images className="size-4" /> المعرض ({media.length})</p>
-        {media.length === 0
-          ? <p className="rounded-md border bg-card px-3 py-4 text-center text-xs text-muted-foreground" data-testid="profile-gallery-empty">لا توجد صور أو فيديوهات.</p>
-          : <div className="grid grid-cols-3 gap-2">
-              {media.map(p => (
-                <div key={p.id} className="overflow-hidden rounded-md border bg-muted" data-testid={`profile-media-${p.id}`}>
-                  {p.mediaType === "video"
-                    ? <video src={citizenMediaSrc(p.imageUrl)} className="aspect-square w-full object-cover" controls preload="metadata" />
-                    : <img src={citizenMediaSrc(p.imageUrl)} alt="" className="aspect-square w-full object-cover" loading="lazy" />}
-                </div>
-              ))}
-            </div>}
+        <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium"><Images className="size-4" /> المعرض ({posts.filter(p => p.imageUrl).length})</p>
+        <MediaGrid posts={posts} />
       </section>
     </div>
   );
