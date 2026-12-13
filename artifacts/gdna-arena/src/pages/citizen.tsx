@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { contactRequestCopy } from "@/i18n/contact-requests-copy";
+import { useBackLayer } from "@/lib/back-navigation";
 import { useParams, Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { CitizenSkeleton } from "@/components/Skeleton";
@@ -701,6 +703,7 @@ export default function CitizenPage() {
 
   // Message Request: to someone who is not a contact, Invite / Message / Call send a short request instead of opening a chat.
   // The other side answers Reply / Accept / Reject / Spam / Block. Only an accepted request makes a contact.
+  const cr = contactRequestCopy(lang);
   const [reqKind, setReqKind] = useState<null | "invite" | "message" | "call">(null);
   const [reqText, setReqText] = useState("");
   const [reqState, setReqState] = useState<"idle" | "sending" | "sent" | "accepted" | "already" | "blocked" | "error">("idle");
@@ -713,7 +716,17 @@ export default function CitizenPage() {
     }).catch(() => {});
     return () => { live = false; };
   }, [currentUser, username, reqState]);
-  const openRequest = (k: "invite" | "message" | "call") => { setReqKind(k); setReqText(""); setReqState("idle"); };
+  // Back closes the dialog first (one step), and the note is kept as a draft per citizen + kind until sent.
+  useBackLayer(!!reqKind, () => setReqKind(null), 40, () => setReqKind(reqKind));
+  const draftKey = (k: string) => `gdna.reqdraft.${username}.${k}`;
+  const openRequest = (k: "invite" | "message" | "call") => {
+    setReqKind(k); setReqState("idle");
+    try { setReqText(sessionStorage.getItem(draftKey(k)) ?? ""); } catch { setReqText(""); }
+  };
+  useEffect(() => {
+    if (!reqKind) return;
+    try { reqText ? sessionStorage.setItem(draftKey(reqKind), reqText) : sessionStorage.removeItem(draftKey(reqKind)); } catch { /* storage off */ }
+  }, [reqKind, reqText]);
   const sendRequest = async () => {
     if (!reqKind || !username || reqState === "sending") return;
     setReqState("sending");
@@ -725,6 +738,7 @@ export default function CitizenPage() {
       if (r.status === 409) { setReqState("already"); return; }
       if (r.status === 403) { setReqState("blocked"); return; }
       if (!r.ok) { setReqState("error"); return; }
+      try { sessionStorage.removeItem(draftKey(reqKind)); } catch { /* storage off */ }
       setReqState((await r.json()).accepted ? "accepted" : "sent");
     } catch { setReqState("error"); }
   };
@@ -955,7 +969,7 @@ export default function CitizenPage() {
                 <button onClick={() => openRequest("invite")} data-testid="button-invite-friend"
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all hover:scale-105 active:scale-95"
                   style={{ background: "#1a1a1a", border: "1px solid #C9A84C50", color: "#C9A84C" }}>
-                  <UserPlus className="w-4 h-4" /> دعوة صديق
+                  <UserPlus className="w-4 h-4" /> {cr.cr_invite}
                 </button>
               )}
 
@@ -968,33 +982,33 @@ export default function CitizenPage() {
               </Button>
 
               {reqKind && createPortal(
-                <div role="dialog" aria-modal="true" data-testid="request-dialog" dir="rtl"
+                <div role="dialog" aria-modal="true" data-testid="request-dialog" dir={lang === "ar" ? "rtl" : "ltr"}
                   onClick={e => { if (e.target === e.currentTarget) setReqKind(null); }}
                   style={{ position: "fixed", inset: 0, zIndex: 2000, background: "#000a", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
                   <div style={{ width: "100%", maxWidth: 380, background: "#111", border: "1px solid #C9A84C50", borderRadius: 16, padding: 18 }}>
                     <p style={{ margin: "0 0 4px", fontWeight: 800, color: "#C9A84C" }}>
-                      {reqKind === "invite" ? "دعوة صديق" : reqKind === "message" ? "طلب مراسلة" : "طلب مكالمة"} — {citizen.username}
+                      {reqKind === "invite" ? cr.cr_kind_invite : reqKind === "message" ? cr.cr_kind_message : cr.cr_kind_call} — {citizen.username}
                     </p>
                     <p style={{ margin: "0 0 10px", color: "#999", fontSize: 12, lineHeight: 1.6 }}>
-                      ما كتفتحش محادثة مباشرة. كيوصلو الطلب، وهو يختار: رد، قبول، رفض، سبام أو حضر.
+                      {cr.cr_hint}
                     </p>
                     {reqState === "sent" || reqState === "accepted" || reqState === "already" || reqState === "blocked" ? (
                       <>
                         <p data-testid="request-result" style={{ color: reqState === "blocked" ? "#ef4444" : "#22c55e", fontWeight: 700 }}>
-                          {reqState === "sent" ? "تم إرسال الطلب" : reqState === "accepted" ? "تمت الإضافة كجهة اتصال" : reqState === "already" ? "جهة اتصال بالفعل" : "أنت حاظر هاد المواطن"}
+                          {reqState === "sent" ? cr.cr_sent : reqState === "accepted" ? cr.cr_accepted : reqState === "already" ? cr.cr_already : cr.cr_blocked}
                         </p>
-                        <button onClick={() => setReqKind(null)} style={{ width: "100%", padding: 10, borderRadius: 10, border: 0, background: "#C9A84C", color: "#000", fontWeight: 800 }}>إغلاق</button>
+                        <button onClick={() => setReqKind(null)} style={{ width: "100%", padding: 10, borderRadius: 10, border: 0, background: "#C9A84C", color: "#000", fontWeight: 800 }}>{cr.cr_close}</button>
                       </>
                     ) : (
                       <>
                         <textarea value={reqText} onChange={e => setReqText(e.target.value)} maxLength={300} rows={3} data-testid="request-text"
-                          placeholder="رسالة قصيرة (اختياري)"
+                          placeholder={cr.cr_placeholder}
                           style={{ width: "100%", background: "#1a1a1a", color: "#fff", border: "1px solid #333", borderRadius: 10, padding: 10, resize: "none" }} />
-                        {reqState === "error" && <p style={{ color: "#f59e0b", fontSize: 12 }}>تعذر الإرسال، حاول مرة أخرى</p>}
+                        {reqState === "error" && <p style={{ color: "#f59e0b", fontSize: 12 }}>{cr.cr_error}</p>}
                         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                           <button onClick={sendRequest} disabled={reqState === "sending"} data-testid="request-send"
-                            style={{ flex: 1, padding: 10, borderRadius: 10, border: 0, background: "#C9A84C", color: "#000", fontWeight: 800 }}>{reqState === "sending" ? "…" : "إرسال الطلب"}</button>
-                          <button onClick={() => setReqKind(null)} style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #444", background: "transparent", color: "#aaa" }}>إلغاء</button>
+                            style={{ flex: 1, padding: 10, borderRadius: 10, border: 0, background: "#C9A84C", color: "#000", fontWeight: 800 }}>{reqState === "sending" ? "…" : cr.cr_send_request}</button>
+                          <button onClick={() => setReqKind(null)} style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #444", background: "transparent", color: "#aaa" }}>{cr.cr_cancel}</button>
                         </div>
                       </>
                     )}

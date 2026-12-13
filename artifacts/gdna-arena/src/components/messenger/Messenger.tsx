@@ -45,6 +45,7 @@ import { useGroupCallContext } from "../../contexts/GroupCallContext";
 import { useAuth, type AuthUser } from "../../contexts/AuthContext";
 import { useLang } from "../../contexts/LangContext";
 import { useConnectivity } from "@/contexts/ConnectivityContext";
+import { contactRequestCopy, crOnly } from "@/i18n/contact-requests-copy";
 import { getMessengerCopy, getMessengerIntlLocale } from "@/i18n/messenger-complete-copy";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { friendlyError } from "@/lib/friendly-error";
@@ -423,7 +424,7 @@ function solidarityStatusLabel(status: string, st: Record<string, string>) {
 }
 type ContactsView = "dm" | "call" | "add" | "invite";
 interface ContactInvite { id: number; status: string; incoming: boolean; username: string; kind?: string; message?: string | null; reply?: string | null }
-const REQ_KIND_AR: Record<string, string> = { invite: "دعوة صديق", message: "طلب مراسلة", call: "طلب مكالمة" };
+
 
 // Pending invites: Accept adds the contact on both sides, Reject (or Cancel) adds nothing.
 function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
@@ -459,59 +460,59 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
   return (
     <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }} data-testid="contact-invites">
       <p style={{ margin: "0 0 10px", color: "#aaa", fontSize: 12, lineHeight: 1.6 }}>
-        {st.invite_howto ?? "افتح بروفايل المواطن واضغط «دعوة صديق». إلا قبل، كيتضاف كونطاكت عند الطرفين. وإلا ما قبلش، ما كيتضاف حتى حد."}
+        {st.invite_howto}
       </p>
       <button onClick={onGoCitizens} data-testid="button-invite-browse"
         style={{ width: "100%", padding: "10px 12px", borderRadius: 12, border: 0, background: GOLD, color: "#000", fontWeight: 800, fontSize: 14, cursor: "pointer", marginBottom: 14 }}>
-        {st.invite_browse ?? "فتح المواطنين لاختيار بروفايل"}
+        {st.invite_browse}
       </button>
       {loading && <div className="skeleton" style={{ height: 56, borderRadius: 12 }} />}
       {err && <p role="status" style={{ color: "#f59e0b", fontSize: 12 }}>{st.action_failed ?? "Error"}</p>}
-      {!loading && incoming.length > 0 && <p style={{ margin: "6px 0", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.invites_received ?? "دعوات وصلتني"}</p>}
+      {!loading && incoming.length > 0 && <p style={{ margin: "6px 0", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.cr_received}</p>}
       {incoming.map(i => (
         <div key={i.id} data-testid={`invite-in-${i.id}`} style={{ padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <Avatar name={i.username} size={40} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: "#fff", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis" }}>{i.username}</div>
-              <div style={{ color: GOLD, fontSize: 11 }}>{REQ_KIND_AR[i.kind ?? "invite"] ?? REQ_KIND_AR.invite}{i.status === "replied" ? " · " + (st.replied ?? "تم الرد") : ""}</div>
+              <div style={{ color: GOLD, fontSize: 11 }}>{st[`cr_kind_${i.kind ?? "invite"}`] ?? st.cr_kind_invite}{i.status === "replied" ? " · " + st.cr_replied : ""}</div>
             </div>
           </div>
           {i.message && <p data-testid={`invite-msg-${i.id}`} style={{ margin: "8px 0 0", padding: "8px 10px", background: "#ffffff08", borderRadius: 10, color: "#ddd", fontSize: 13, lineHeight: 1.5 }}>{i.message}</p>}
-          {i.reply && <p style={{ margin: "6px 0 0", color: "#888", fontSize: 12 }}>{st.you_replied ?? "جاوبتو"}: {i.reply}</p>}
+          {i.reply && <p style={{ margin: "6px 0 0", color: "#888", fontSize: 12 }}>{st.cr_you_replied}: {i.reply}</p>}
           {replyFor === i.id && (
             <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
               <input value={replyText} onChange={e => setReplyText(e.target.value)} maxLength={300} data-testid={`invite-reply-input-${i.id}`}
-                placeholder={st.reply_placeholder ?? "اكتب جوابك"} style={{ flex: 1, minWidth: 0, background: "#1a1a1a", color: "#fff", border: "1px solid #333", borderRadius: 10, padding: "8px 10px" }} />
-              <button disabled={!replyText.trim()} onClick={() => void respond(i.id, "reply")} data-testid={`invite-reply-send-${i.id}`} style={btn(GOLD, "#000")}>{st.send ?? "إرسال"}</button>
+                placeholder={st.cr_reply_placeholder} style={{ flex: 1, minWidth: 0, background: "#1a1a1a", color: "#fff", border: "1px solid #333", borderRadius: 10, padding: "8px 10px" }} />
+              <button disabled={!replyText.trim()} onClick={() => void respond(i.id, "reply")} data-testid={`invite-reply-send-${i.id}`} style={btn(GOLD, "#000")}>{st.cr_send}</button>
             </div>
           )}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-            <button onClick={() => { setReplyFor(replyFor === i.id ? null : i.id); setReplyText(""); }} data-testid={`invite-reply-${i.id}`} style={btn("transparent", GOLD)}>{st.reply ?? "رد"}</button>
-            <button onClick={() => void respond(i.id, "accept")} data-testid={`invite-accept-${i.id}`} style={btn("#22c55e", "#000")}>{st.accept ?? "قبول"}</button>
-            <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-reject-${i.id}`} style={btn("transparent", "#ef4444")}>{st.reject ?? "رفض"}</button>
-            <button onClick={() => void respond(i.id, "spam")} data-testid={`invite-spam-${i.id}`} style={btn("transparent", "#f59e0b")}>{st.spam ?? "سبام"}</button>
-            <button onClick={() => { if (window.confirm(st.block_confirm ?? "حضر هاد الحساب؟ غادي يتحيد من جهات الاتصال وما يبقاش يوصلك.")) void respond(i.id, "block"); }} data-testid={`invite-block-${i.id}`} style={btn("transparent", "#ef4444")}>{st.block ?? "حضر"}</button>
+            <button onClick={() => { setReplyFor(replyFor === i.id ? null : i.id); setReplyText(""); }} data-testid={`invite-reply-${i.id}`} style={btn("transparent", GOLD)}>{st.cr_reply}</button>
+            <button onClick={() => void respond(i.id, "accept")} data-testid={`invite-accept-${i.id}`} style={btn("#22c55e", "#000")}>{st.cr_accept}</button>
+            <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-reject-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cr_reject}</button>
+            <button onClick={() => void respond(i.id, "spam")} data-testid={`invite-spam-${i.id}`} style={btn("transparent", "#f59e0b")}>{st.cr_spam}</button>
+            <button onClick={() => { if (window.confirm(st.cr_block_confirm)) void respond(i.id, "block"); }} data-testid={`invite-block-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cr_block}</button>
           </div>
         </div>
       ))}
-      {!loading && outgoing.length > 0 && <p style={{ margin: "14px 0 6px", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.invites_sent ?? "دعوات صيفطتها"}</p>}
+      {!loading && outgoing.length > 0 && <p style={{ margin: "14px 0 6px", color: GOLD, fontWeight: 800, fontSize: 13 }}>{st.cr_sent_list}</p>}
       {outgoing.map(i => (
         <div key={i.id} data-testid={`invite-out-${i.id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid #ffffff08" }}>
           <Avatar name={i.username} size={40} />
           <span style={{ flex: 1, color: "#fff", fontWeight: 700 }}>{i.username}</span>
-          <span style={{ color: i.reply ? "#22c55e" : "#888", fontSize: 12, maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis" }}>{i.reply ? `${st.they_replied ?? "جاوبك"}: ${i.reply}` : (st.pending ?? "في الانتظار")}</span>
-          <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-cancel-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cancel ?? "إلغاء"}</button>
+          <span style={{ color: i.reply ? "#22c55e" : "#888", fontSize: 12, maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis" }}>{i.reply ? `${st.cr_they_replied}: ${i.reply}` : st.cr_pending}</span>
+          <button onClick={() => void respond(i.id, "reject")} data-testid={`invite-cancel-${i.id}`} style={btn("transparent", "#ef4444")}>{st.cancel}</button>
         </div>
       ))}
-      {!loading && !err && invites.length === 0 && <p style={{ color: "#555", fontSize: 13, textAlign: "center", marginTop: 20 }}>{st.no_invites ?? "ما كاينة حتى دعوة."}</p>}
+      {!loading && !err && invites.length === 0 && <p style={{ color: "#555", fontSize: 13, textAlign: "center", marginTop: 20 }}>{st.no_invites}</p>}
     </div>
   );
 }
 
 // Contacts panel: reads ONLY the account's own contacts (server, private). Registered citizens are not listed here;
 // they become contacts through Add Friend (phone) or an accepted Invite a Friend.
-function ContactsPanel({ st, user, title, view, onClose, onDm, onCall, isOnline, onOffline }: {
+function ContactsPanel({ st: stBase, user, title, view, onClose, onDm, onCall, isOnline, onOffline }: {
   st: Record<string, string>;
   user: { id: number; username: string };
   title: string;
@@ -523,6 +524,8 @@ function ContactsPanel({ st, user, title, view, onClose, onDm, onCall, isOnline,
   onOffline: () => void;
 }) {
   const { user: authUser } = useAuth();
+  const { lang: crLang } = useLang();
+  const st = { ...contactRequestCopy(crLang), ...stBase, ...crOnly(crLang) };
   const { data: myProfile } = useMyCitizenProfile();
   const [, navigate] = useLocation();
   const [sub, setSub] = useState<"list" | "add" | "invite">(view === "invite" ? "invite" : view === "add" ? "add" : "list");
@@ -1361,7 +1364,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 }) {
   const { loading: authLoading } = useAuth();
   const { lang } = useLang();
-  const st = { ...(SOCIAL_T[lang] ?? SOCIAL_T.en), ...getMessengerCopy(lang) };
+  const st = { ...contactRequestCopy(lang), ...(SOCIAL_T[lang] ?? SOCIAL_T.en), ...getMessengerCopy(lang) };
   const dir = lang === "ar" ? "rtl" : "ltr";
   const call = useCallContext();
   const groupCall = useGroupCallContext();
