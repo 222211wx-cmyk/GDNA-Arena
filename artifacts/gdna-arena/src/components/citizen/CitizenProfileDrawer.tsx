@@ -17,6 +17,7 @@ import { cn } from "@workspace/gdna-ds/lib/utils";
 import { citizenMediaSrc, citizenFetch } from "@/lib/citizen";
 import { useFollowCitizen, type CitizenProfile, type CitizenVisibility } from "@/hooks/use-citizen";
 import CitizenAssistant from "./CitizenAssistant";
+import { ProfileToolbar, ProfilePosts } from "./CitizenProfileExtras";
 
 // The drawer is rendered against the dark arena theme (never the citizen-light
 // skin). It composes design-system primitives + tokens only.
@@ -147,6 +148,7 @@ function CitizenProfileView({
         : <CitizenProfileActions citizen={citizen} onMessage={onMessage} />}
       {tools ? <div data-testid="citizen-profile-tools">{tools}</div> : null}
       <CitizenProfileDetails citizen={citizen} />
+      {!standalone && <ProfilePosts username={citizen.username} />}
     </div>
   );
 }
@@ -317,6 +319,7 @@ function CitizenProfileActions({
           className="h-10"
         />
       )}
+      <div className="basis-full"><ProfileToolbar citizen={citizen} onMessage={onMessage} /></div>
     </div>
   );
 }
@@ -420,7 +423,7 @@ function CitizenProfileDetails({ citizen }: { citizen: CitizenProfile }) {
       )}
 
       {hasVideos && (
-        <div>
+        <div id="profile-videos">
           <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium">
             <Video className="size-4" /> المقاطع ({citizen.videos.length})
           </p>
