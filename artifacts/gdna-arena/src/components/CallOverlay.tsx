@@ -193,6 +193,16 @@ export default function CallOverlay({
     } catch { /* the call hook surfaces the provider error */ }
   };
 
+  // The other side answered but media is not flowing yet (or never will, e.g. no mic/keys): the call is
+  // still "in progress" for the user. Show that with a timer and an End button, never "Ringing".
+  const answeredNoMedia = status === "calling" && (callPhase === "accepted" || callPhase === "connecting");
+  const [answeredSecs, setAnsweredSecs] = useState(0);
+  useEffect(() => {
+    if (!answeredNoMedia) { setAnsweredSecs(0); return; }
+    const t = setInterval(() => setAnsweredSecs(d => d + 1), 1000);
+    return () => clearInterval(t);
+  }, [answeredNoMedia]);
+
   // Call timer
   useEffect(() => {
     if (status !== "active") { setDuration(0); return; }
@@ -381,7 +391,7 @@ export default function CallOverlay({
                 style={{ background: "hsl(var(--primary))" }}>{peer?.charAt(0).toUpperCase()}</div>
               <p className="text-[10px] font-mono" style={{ color: "hsl(var(--primary))" }}>
                 {status === "calling"
-                  ? ct.ringing
+                  ? (answeredNoMedia ? `المكالمة جارية — ${formatDuration(answeredSecs)}` : ct.ringing)
                   : status === "active"
                     ? (isConnecting ? ct.connecting : formatDuration(duration))
                     : st.call_ended}
@@ -418,11 +428,11 @@ export default function CallOverlay({
               )}
               <p
                 data-testid="call-phase-label"
-                className="animate-pulse text-sm font-medium"
+                className={answeredNoMedia ? "text-sm font-medium" : "animate-pulse text-sm font-medium"}
                 style={{ color: status === "active" && !isConnecting ? "hsl(var(--chart-3))" : "hsl(var(--primary))" }}
               >
                 {status === "calling"
-                  ? ct.ringing
+                  ? (answeredNoMedia ? `المكالمة جارية — ${formatDuration(answeredSecs)}` : ct.ringing)
                   : status === "active"
                     ? (isConnecting ? ct.connecting : `${st.connected} — ${formatDuration(duration)}`)
                     : status === "ended"
@@ -512,13 +522,13 @@ export default function CallOverlay({
           <button
             data-testid="button-cancel-call"
             onClick={onEnd}
-            aria-label={ct.cancel}
+            aria-label={answeredNoMedia ? "إنهاء" : ct.cancel}
             className="flex h-16 w-16 items-center justify-center rounded-full transition-all active:scale-95 shadow-lg"
             style={{ background: "hsl(var(--destructive))" }}
           >
             <PhoneOff className="h-7 w-7" style={{ color: "hsl(var(--destructive-foreground))" }} />
           </button>
-          <span className="text-xs font-medium text-muted-foreground">{ct.cancel}</span>
+          <span className="text-xs font-medium text-muted-foreground">{answeredNoMedia ? "إنهاء" : ct.cancel}</span>
         </div>
       )}
 
