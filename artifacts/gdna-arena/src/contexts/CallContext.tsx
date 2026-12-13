@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useCall } from "@/client/hooks/useCall";
 import { useAuth } from "@/contexts/AuthContext";
 import CallOverlay from "@/components/CallOverlay";
@@ -11,6 +11,20 @@ const CallContext = createContext<CallCtx | null>(null);
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const call = useCall(user ?? null);
+
+  // WhatsApp-style: ask for microphone + camera ONCE, when a registered user enters the site,
+  // and remember it so a call never has to stop and ask. Tracks are released immediately.
+  useEffect(() => {
+    if (!user || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || !window.isSecureContext) return;
+    const key = `gdna:media-primed:${user.id}`;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* storage blocked: still try once */ }
+    void (async () => {
+      let stream: MediaStream | null = null;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); }
+      catch { try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { /* denied or no device: calls still ring and stay open */ } }
+      stream?.getTracks().forEach(t => t.stop());
+    })();
+  }, [user?.id]);
 
   return (
     <CallContext.Provider value={call}>
