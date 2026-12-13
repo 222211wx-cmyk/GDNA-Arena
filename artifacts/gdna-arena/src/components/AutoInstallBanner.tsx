@@ -49,8 +49,7 @@ function useInstallTick() {
 }
 
 function pickText() {
-  const lang = getInstallLang();
-  return { lang, t: TEXT[lang === "ar" || lang === "fr" ? lang : "en"] };
+  return { lang: "ar" as const, t: TEXT.ar };
 }
 
 /**
@@ -112,6 +111,20 @@ export function AutoInstallBanner({ signedIn, enableCallNotifications }: {
     const fn = () => { if (signedIn) void enableCallNotifications?.(); };
     acceptedListeners.add(fn);
     return () => { acceptedListeners.delete(fn); };
+  }, [signedIn, enableCallNotifications]);
+
+  // Ask once, automatically, on the first tap after sign-in; the choice is remembered.
+  useEffect(() => {
+    if (!signedIn || typeof Notification === "undefined") return;
+    let asked = false;
+    try { asked = localStorage.getItem("ga.callAlerts.asked") === "1"; } catch { /* private mode */ }
+    if (asked || Notification.permission !== "default") return;
+    const once = () => {
+      try { localStorage.setItem("ga.callAlerts.asked", "1"); } catch { /* ignore */ }
+      void enableCallNotifications?.();
+    };
+    window.addEventListener("pointerdown", once, { once: true });
+    return () => window.removeEventListener("pointerdown", once);
   }, [signedIn, enableCallNotifications]);
 
   const permission = typeof Notification === "undefined" ? "unsupported" : Notification.permission;

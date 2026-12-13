@@ -96,7 +96,7 @@ const FR: MissedCallsCopy = {
 };
 
 const AR: MissedCallsCopy = {
-  inbox_title: "المكالمات الفائتة",
+  inbox_title: "صندوق المكالمات",
   inbox_empty: "لا توجد مكالمات فائتة",
   inbox_loading: "جارٍ تحميل المكالمات الفائتة",
   inbox_error: "تعذّر تحميل المكالمات الفائتة",
@@ -107,12 +107,12 @@ const AR: MissedCallsCopy = {
   incoming_call: "مكالمة واردة",
   answer: "رد",
   decline: "رفض",
-  ringing: "يتصل... Ringing",
+  ringing: "جارٍ الرنين…",
   cancel: "إلغاء",
   connecting: "جارٍ الاتصال…",
   status_title: "إشعارات المكالمات",
-  status_in_app_available: "الاتصال داخل التطبيق متاح طالما أن هذه النافذة مفتوحة.",
-  status_background_not_configured: "إشعارات الخلفية غير مُهيّأة (وهي اختيارية). يظل الاتصال داخل التطبيق متاحاً ما دامت هذه النافذة مفتوحة.",
+  status_in_app_available: "المكالمات والرسائل تصلك حتى لو كان الموقع مغلقاً، عبر الإشعارات.",
+  status_background_not_configured: "إشعارات الخلفية غير مُهيّأة (وهي اختيارية). فعّل الإشعارات لتصلك المكالمات والموقع مغلق.",
   status_firebase_error: "تعذّر بدء إشعارات الخلفية. لا يزال الاتصال داخل التطبيق يعمل.",
   status_firebase_loading: "جارٍ التحقق من إعداد إشعارات الخلفية…",
   enable_notifications: "تفعيل إشعارات المكالمات",
@@ -176,5 +176,6 @@ const DE: MissedCallsCopy = {
 const MAP: Record<MissedCallLocale, MissedCallsCopy> = { en: EN, fr: FR, ar: AR, es: ES, de: DE };
 
 export function getMissedCallsCopy(lang: string): MissedCallsCopy {
-  return MAP[(lang as MissedCallLocale)] ?? EN;
+  void lang; // Arabic only, by product decision
+  return AR;
 }
