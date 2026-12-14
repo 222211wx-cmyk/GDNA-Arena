@@ -2263,11 +2263,22 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   }
 
   // Open a room by id from a FRESH rooms fetch so members are populated.
-  async function openRoomById(roomId: number, fallback?: Partial<DmRoom>) {
-    const list = await loadRooms();
-    const found = list.find(r => r.id === roomId);
-    if (found) openRoom(found);
-    else if (fallback) openRoom({ members: [], unreadCount: 0, ...fallback, id: roomId } as DmRoom);
+  async function openRoomById(roomId: number, fallback?: Partial<DmRoom>, peerUsername?: string) {
+    // A concurrent loadRooms supersedes this one and resolves to []; retry before falling back.
+    let found: DmRoom | undefined;
+    for (let attempt = 0; attempt < 3 && !found; attempt++) {
+      const list = await loadRooms();
+      found = list.find(r => r.id === roomId);
+    }
+    if (found) { void openRoom(found); return; }
+    if (fallback) {
+      // Keep the peer in members so the header shows their name and the room joins the list.
+      const members = fallback.members?.length || !peerUsername || !user ? (fallback.members ?? [])
+        : [{ userId: user.id, username: user.username }, { userId: 0, username: peerUsername }];
+      const room = { unreadCount: 0, ...fallback, members, id: roomId } as DmRoom;
+      setRooms(prev => prev.some(r => r.id === roomId) ? prev : [room, ...prev]);
+      void openRoom(room);
+    }
   }
 
   async function openDmWith(username: string) {
@@ -2279,7 +2290,10 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     if (r.ok) {
       const j = await r.json();
       setTab("chats");
-      if (j.room) await openRoomById(j.room.id, j.room);
+      if (j.room) await openRoomById(j.room.id, j.room, username);
+    } else {
+      const j = await r.json().catch(() => ({} as { error?: string }));
+      setToast(friendlyError(j.error, st.send_failed));
     }
   }
 
@@ -2365,7 +2379,14 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           : j.message as DmMessage;
         if (mountedRef.current && activeRoomIdRef.current === roomId) appendMessage(decryptedMessage);
         if (!override) { sendTyping(false); setText(""); setReplyTo(null); if (textRef.current) textRef.current.style.height = "auto"; }
-        loadRooms();
+        // The room must show in Discussions even if the list refresh is superseded or slow.
+        setRooms(prev => {
+          const i = prev.findIndex(x => x.id === roomId);
+          const last = { content: decryptedMessage.content, type: decryptedMessage.type, createdAt: decryptedMessage.createdAt };
+          if (i === -1) return activeRoom ? [{ ...activeRoom, lastMessage: last }, ...prev] : prev;
+          return [{ ...prev[i], lastMessage: last }, ...prev.filter((_, k) => k !== i)];
+        });
+        void loadRooms();
         return true;
       } else {
         const j = await r.json().catch(() => ({} as { error?: string }));
