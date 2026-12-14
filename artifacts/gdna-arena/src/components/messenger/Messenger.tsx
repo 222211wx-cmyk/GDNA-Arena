@@ -1509,6 +1509,42 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const [recording,   setRecording]   = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showContacts, setShowContacts] = useState<false | "dm" | "call" | "add" | "invite">(false);
+  // Discussions home: my contacts + call log feed the list so friends and calls show without opening profiles.
+  const [homeContacts, setHomeContacts] = useState<string[]>([]);
+  const [homeCalls, setHomeCalls] = useState<CallRecord[]>([]);
+  const [dirResults, setDirResults] = useState<string[]>([]);
+  const loadHomeActivity = useCallback(async () => {
+    if (!user || !isOnline) return;
+    try {
+      const [c, h] = await Promise.all([
+        fetch(api("/api/contacts"), { credentials: "include", cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch(api("/api/social/v2/call-history"), { credentials: "include", cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null),
+      ]);
+      if (c) setHomeContacts(((c.contacts ?? []) as { contactUsername?: string | null }[]).map(x => x.contactUsername ?? "").filter(Boolean));
+      if (h) setHomeCalls((h.records ?? []) as CallRecord[]);
+    } catch { /* keep last */ }
+  }, [user?.id, isOnline]);
+  useEffect(() => {
+    if (tab !== "chats") return;
+    void loadHomeActivity();
+    const t = window.setInterval(() => void loadHomeActivity(), 20_000);
+    const on = () => void loadHomeActivity();
+    window.addEventListener("amis:invites-changed", on);
+    return () => { window.clearInterval(t); window.removeEventListener("amis:invites-changed", on); };
+  }, [tab, showContacts, loadHomeActivity]);
+  // Search box also searches the registered-user directory (for hosting / inviting).
+  useEffect(() => {
+    const q = roomQuery.trim();
+    if (tab !== "chats" || q.length < 2 || !isOnline) { setDirResults([]); return; }
+    const ctl = new AbortController();
+    const t = window.setTimeout(() => {
+      fetch(api(`/api/citizens?search=${encodeURIComponent(q)}&limit=15`), { credentials: "include", signal: ctl.signal })
+        .then(r => r.ok ? r.json() : null)
+        .then(j => { if (j) setDirResults(((j.citizens ?? []) as { username: string }[]).map(c => c.username).filter(u => u !== user?.username)); })
+        .catch(() => {});
+    }, 250);
+    return () => { window.clearTimeout(t); ctl.abort(); };
+  }, [roomQuery, tab, isOnline, user?.username]);
   useBackLayer(showSettings, () => setShowSettings(false), 30, () => setShowSettings(true));
   // Tapping an invite/request notification opens the Invite tab directly (/messages?requests=1).
   useEffect(() => {
@@ -2944,6 +2980,42 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const filteredRooms = rooms.filter(r => getPeerName(r).toLowerCase().includes(roomQuery.toLowerCase())
     && roomFlags.archived.includes(r.id) === showArchived);
 
+  const lastCallByPeer = new Map<string, CallRecord>();
+  for (const r of homeCalls) {
+    const other = r.callerId === user.id ? r.calleeUsername : r.callerUsername;
+    const k = (other ?? "").toLowerCase();
+    const prev = lastCallByPeer.get(k);
+    if (k && (!prev || new Date(r.startedAt) > new Date(prev.startedAt))) lastCallByPeer.set(k, r);
+  }
+  const roomPeers = new Set(rooms.filter(r => r.type === "direct").map(r => getPeerName(r).toLowerCase()));
+  const qLow = roomQuery.trim().toLowerCase();
+  const extraRows: { username: string; kind: "contact" | "dir"; call?: CallRecord }[] = [];
+  const seenExtra = new Set<string>();
+  const pushExtra = (username: string, kind: "contact" | "dir") => {
+    const k = username.toLowerCase();
+    if (!k || seenExtra.has(k) || roomPeers.has(k) || k === user.username.toLowerCase()) return;
+    if (qLow && !k.includes(qLow)) return;
+    seenExtra.add(k); extraRows.push({ username, kind, call: lastCallByPeer.get(k) });
+  };
+  homeContacts.forEach(u => pushExtra(u, "contact"));
+  Array.from(lastCallByPeer.values()).forEach(r => pushExtra(r.callerId === user.id ? r.calleeUsername : r.callerUsername, "contact"));
+  dirResults.forEach(u => pushExtra(u, "dir"));
+  extraRows.sort((a, b) => (b.call ? new Date(b.call.startedAt).getTime() : 0) - (a.call ? new Date(a.call.startedAt).getTime() : 0));
+  const fmtStamp = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(getMessengerIntlLocale(lang), { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+  const callLine = (r: CallRecord) => {
+    const out = r.callerId === user.id;
+    const ar = lang === "ar";
+    const kind = r.callType === "video" ? (ar ? "فيديو" : "video") : (ar ? "صوتية" : "voice");
+    const what = r.status === "missed" ? (ar ? (out ? "مكالمة بلا رد" : "مكالمة فائتة") : (out ? "No answer" : "Missed call")) : (ar ? (out ? "مكالمة صادرة" : "مكالمة واردة") : (out ? "Outgoing call" : "Incoming call"));
+    return `📞 ${what} · ${kind}`;
+  };
+  const homeCallBtn: React.CSSProperties = { width: 38, height: 38, minWidth: 0, minHeight: 0, padding: 0, flexShrink: 0, borderRadius: 12, border: `1px solid ${GOLD_A(0.35)}`, background: GOLD_A(0.08), color: GOLD, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" };
+  async function inviteFromDirectory(username: string) {
+    if (!isOnline) { blockOffline(); return; }
+    const r = await fetch(api("/api/contacts/invites"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, kind: "invite" }) }).catch(() => null);
+    if (r && (r.ok || r.status === 409)) { setToast(lang === "ar" ? "تم إرسال الدعوة" : "Invitation sent"); void loadHomeActivity(); } else setToast(st.action_failed ?? "Error");
+  }
+
   const BackArrow = dir === "rtl" ? ArrowRight : ArrowLeft;
 
   // ── Composer ─────────────────────────────────────────────────────────────────
@@ -3869,13 +3941,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   <Archive size={15} /> {showArchived ? `← ${st.back ?? ""}` : `${st.archived_chats} (${roomFlags.archived.length})`}
                 </button>
               )}
-              {filteredRooms.length === 0 && (
+              {filteredRooms.length === 0 && extraRows.length === 0 && (
                 <p style={{ color: "#444", fontSize: 13, textAlign: "center", marginTop: 32 }}>{st.no_messages}</p>
               )}
               {filteredRooms.map(room => {
                 const peerName = getPeerName(room);
                 const isOnline = room.type === "direct" && call.onlineUsers.includes(peerName);
                 const isDirect = room.type === "direct";
+                const roomCall = isDirect ? lastCallByPeer.get(peerName.toLowerCase()) : undefined;
+                const callNewer = !!roomCall && (!room.lastMessage?.createdAt || new Date(roomCall.startedAt) > new Date(room.lastMessage.createdAt));
                 // For direct rooms, tapping the avatar/name opens the citizen
                 // drawer on the same page; tapping the row body opens the room.
                 const openCard = (event: React.MouseEvent) => {
@@ -3912,15 +3986,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                           {peerName}
                           {room.muted && <BellOff size={12} style={{ color: "#666", flexShrink: 0 }} />}
                         </p>
-                        {room.lastMessage && (
+                        {(room.lastMessage || callNewer) && (
                           <span style={{ fontSize: 12.5, color: GOLD, flexShrink: 0, fontWeight: room.unreadCount > 0 ? 800 : 400 }}>
-                            {timeAgo(room.lastMessage.createdAt ?? "", st, getMessengerIntlLocale(lang))}
+                            {fmtStamp(callNewer && roomCall ? roomCall.startedAt : (room.lastMessage?.createdAt ?? ""))}
                           </span>
                         )}
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 2 }}>
                         <p style={{ margin: 0, color: "#ffffff80", fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
-                          {room.lastMessage
+                          {callNewer && roomCall ? callLine(roomCall) : room.lastMessage
                             ? (room.lastMessage.type === "audio" ? st.voice_note : room.lastMessage.type === "file" ? st.attach_image : room.lastMessage.type === "video" ? st.call_video : room.lastMessage.content)
                             : "—"}
                         </p>
@@ -3934,6 +4008,26 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   </button>
                 );
               })}
+              {!showArchived && extraRows.map(row => (
+                <div key={`x-${row.username}`} data-testid={`home-row-${row.username}`}
+                  style={{ display: "flex", gap: 12, alignItems: "center", padding: "14px 0", borderBottom: "1px solid #ffffff14" }}>
+                  <button type="button" onClick={() => void openDmWith(row.username)} style={{ display: "flex", gap: 12, alignItems: "center", flex: 1, minWidth: 0, background: "transparent", border: "none", cursor: "pointer", textAlign: "start", padding: 0 }}>
+                    <Avatar name={row.username} size={64} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+                        <span style={{ fontWeight: 800, color: "#fff", fontSize: 16.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.username}</span>
+                        {row.call && <span style={{ fontSize: 12, color: GOLD, flexShrink: 0 }}>{fmtStamp(row.call.startedAt)}</span>}
+                      </div>
+                      <p style={{ margin: "2px 0 0", color: row.call?.status === "missed" ? "#ef4444" : "#ffffff80", fontSize: 14 }} dir="auto">
+                        {row.call ? callLine(row.call) : (row.kind === "dir" ? (lang === "ar" ? "مستخدم — اضغط لبدء مراسلة" : "User — tap to message") : (lang === "ar" ? "صديق — ابدأ المحادثة" : "Friend — start chatting"))}
+                      </p>
+                    </div>
+                  </button>
+                  <button type="button" aria-label="voice" onClick={() => isOnline ? startDirectCall(row.username, false) : blockOffline()} style={homeCallBtn}><Phone size={17} /></button>
+                  <button type="button" aria-label="video" onClick={() => isOnline ? startDirectCall(row.username, true) : blockOffline()} style={homeCallBtn}><Video size={17} /></button>
+                  {row.kind === "dir" && <button type="button" data-testid={`dir-invite-${row.username}`} onClick={() => void inviteFromDirectory(row.username)} style={{ ...homeCallBtn, width: "auto", padding: "0 10px", fontSize: 12, fontWeight: 800 }}>{lang === "ar" ? "دعوة" : "Invite"}</button>}
+                </div>
+              ))}
             </div>
             {/* FAB: new chat */}
             <button onClick={() => isOnline ? setShowContacts("dm") : blockOffline()} disabled={!isOnline}
