@@ -30,6 +30,8 @@ const COPY = {
     domain: "المجال", general: "عام", sport: "رياضة", tech: "تقنية", music: "موسيقى", business: "أعمال",
     deleteMode: "وضع الحذف مفعل: اضغط على سلة منشوراتك", locFail: "تعذر تحديد الموقع", close: "إغلاق",
     pubSettings: "إعدادات النشر",
+    tooBigVideo: "الفيديو كبير (الحد 50 ميغا)", tooBigImage: "الصورة كبيرة (الحد 5 ميغا)", netFail: "فشل الرفع، تحقق من الاتصال وأعد المحاولة",
+    uploading: "جارٍ الرفع…", expiresIn: "ينتهي بعد", hoursShort: "س",
   },
   fr: {
     search: "Rechercher", write: "Écris ta journée", photo: "Photo", video: "Vidéo", place: "Lieu", publish: "Publier",
@@ -41,6 +43,8 @@ const COPY = {
     domain: "Domaine", general: "Général", sport: "Sport", tech: "Tech", music: "Musique", business: "Business",
     deleteMode: "Mode suppression : touche la corbeille de tes posts", locFail: "Position indisponible", close: "Fermer",
     pubSettings: "Réglages de publication",
+    tooBigVideo: "Vidéo trop lourde (max 50 Mo)", tooBigImage: "Image trop lourde (max 5 Mo)", netFail: "Échec de l’envoi, vérifie la connexion et réessaie",
+    uploading: "Envoi en cours…", expiresIn: "Expire dans", hoursShort: "h",
   },
   en: {
     search: "Search", write: "Write your day", photo: "Photo", video: "Video", place: "Place", publish: "Post",
@@ -52,6 +56,8 @@ const COPY = {
     domain: "Topic", general: "General", sport: "Sport", tech: "Tech", music: "Music", business: "Business",
     deleteMode: "Delete mode on: tap the bin on your posts", locFail: "Location unavailable", close: "Close",
     pubSettings: "Posting settings",
+    tooBigVideo: "Video too large (max 50 MB)", tooBigImage: "Image too large (max 5 MB)", netFail: "Upload failed, check your connection and retry",
+    uploading: "Uploading…", expiresIn: "Expires in", hoursShort: "h",
   },
 } as const;
 type Copy = Record<keyof (typeof COPY)["ar"], string>;
@@ -108,7 +114,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const load = useCallback(async () => {
     const [s, p] = await Promise.all([
       fetch(api("/api/stories/feed"), { credentials: "include" }).then(r => r.ok ? r.json() : { stories: [] }).catch(() => ({ stories: [] })),
-      fetch(api("/api/social/v2/feed?limit=50"), { credentials: "include" }).then(r => r.ok ? r.json() : { posts: [] }).catch(() => ({ posts: [] })),
+      fetch(api("/api/social/v2/feed?limit=50&maxAgeHours=48"), { credentials: "include" }).then(r => r.ok ? r.json() : { posts: [] }).catch(() => ({ posts: [] })),
     ]);
     setStories(s.stories ?? []);
     setPosts(p.posts ?? []);
@@ -151,14 +157,19 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   async function uploadPhoto(file: File | undefined): Promise<string | null> {
     if (!file) return null;
     if (!isOnline) { onOffline(); return null; }
+    const isVideo = file.type.startsWith("video/");
+    if (isVideo && file.size > 50 * 1024 * 1024) { showToast(t.tooBigVideo); return null; }
+    if (!isVideo && file.size > 5 * 1024 * 1024) { showToast(t.tooBigImage); return null; }
     const form = new FormData();
     form.append("image", file);
     setBusy(true);
+    showToast(t.uploading);
     const r = await fetch(api("/api/social/v2/media"), { method: "POST", credentials: "include", body: form }).catch(() => null);
     setBusy(false);
-    const j = await r?.json().catch(() => ({} as { url?: string; error?: string }));
-    if (r?.ok && j?.url) return j.url as string;
-    showToast(r?.status === 401 ? t.login : (j?.error ?? "Error"));
+    if (!r) { showToast(t.netFail); return null; }
+    const j = await r.json().catch(() => ({} as { url?: string; error?: string }));
+    if (r.ok && j?.url) return j.url as string;
+    showToast(r.status === 401 ? t.login : (j?.error ?? t.netFail));
     return null;
   }
 
@@ -264,7 +275,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           <Avatar name={p.username} size={42} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <p title={p.username} style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.username}</p>
-            <p style={{ margin: 0, fontSize: 12, color: "#ffffff70" }}>{when(p.createdAt, lang)}</p>
+            <p style={{ margin: 0, fontSize: 12, color: "#ffffff70" }}>{when(p.createdAt, lang)} · {t.expiresIn} {Math.max(1, Math.ceil(48 - (Date.now() - new Date(p.createdAt).getTime()) / 3600000))}{t.hoursShort}</p>
           </div>
           {pinned && <span data-testid="post-pinned-badge" style={{ fontSize: 11, color: "#000", background: GOLD, borderRadius: 999, padding: "2px 10px", fontWeight: 800 }}>{t.pinned}</span>}
           {deleteMode && mine && (
