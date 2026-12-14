@@ -14,14 +14,14 @@ import { useLocation } from "wouter";
  *    RTL-friendly composer with + inside the input shell revealing camera/gallery/files/mic/emoji
  *  - No GIPHY. Keyboard-stable (dvh + interactive-widget=resizes-content).
  */
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, Fragment } from "react";
 import { createPortal } from "react-dom";
 import { AttachmentUploadError, directAttachmentUpload, uploadErrorLabel } from "./directAttachmentUpload";
 import { MessageInputBoundary } from "./MessageInputBoundary";
 import { trackEvent } from "@/lib/analytics";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  MessageSquare, Users, Phone, X, Mic, History, PhoneMissed, Square,
+  MessageSquare, Users, Phone, X, Mic, History, PhoneMissed, PhoneIncoming, PhoneOutgoing, Square,
   PhoneCall, Video, Settings, Trash2, Copy, MoreVertical, BellOff, Search, Lock,
   Camera, Image as ImageIcon, Paperclip, Smile, Send, Plus, ArrowLeft, ArrowRight, Wifi, LoaderCircle, BellRing,
   ChevronRight, HandHeart, Ear, PartyPopper, CornerUpLeft, ClipboardPaste, ShieldOff, ContactRound,
@@ -795,7 +795,7 @@ function CommunautesTab({ st, myRoomIds, onJoined, onOpen, onCreate, onViewRelay
 }
 
 // ── Appels (page 4: calls diary + communities) ────────────────────────────────
-type CallsCommand = { id: number; name: "search" | "settings" | "clearLog" };
+type CallsCommand = { id: number; name: "search" | "settings" | "clearLog" | "filterAll" | "filterIn" | "filterOut" | "filterMissed" };
 const CALLS_CLEARED_KEY = "gdna.callLogClearedAt";
 
 function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connectionTest, onTestConnection, isOnline, onOffline, callActive, callExtras, tabActive, command, myRoomIds, liveRoomIds, onOpenRoom, onStartGroupCall, onNewGroup, onToast }: {
@@ -829,6 +829,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+  const [callFilter, setCallFilter] = useState<"all" | "in" | "out" | "missed">("all");
   const [clearedAt, setClearedAt] = useState<number>(() => {
     try { return Number(localStorage.getItem(CALLS_CLEARED_KEY) ?? 0) || 0; } catch { return 0; }
   });
@@ -902,6 +903,10 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
     if (command.name === "search") searchRef.current?.focus();
     if (command.name === "settings") setShowSettings(s => !s);
     if (command.name === "clearLog") { setClearText(""); setClearOpen(true); }
+    if (command.name === "filterAll") setCallFilter("all");
+    if (command.name === "filterIn") setCallFilter("in");
+    if (command.name === "filterOut") setCallFilter("out");
+    if (command.name === "filterMissed") setCallFilter("missed");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command?.id]);
 
@@ -950,9 +955,27 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   }
 
   const q = query.trim().toLowerCase();
-  const shownRecords = records
+  const callKind = (r: CallRecord): "in" | "out" | "missed" => r.status === "missed" ? "missed" : r.callerId === user.id ? "out" : "in";
+  const baseRecords = records
     .filter(r => new Date(r.startedAt).getTime() > clearedAt)
     .filter(r => !q || peer(r).toLowerCase().includes(q));
+  const callCounts = { all: baseRecords.length, in: 0, out: 0, missed: 0 };
+  baseRecords.forEach(r => { callCounts[callKind(r)]++; });
+  const shownRecords = baseRecords.filter(r => callFilter === "all" || callKind(r) === callFilter);
+  const talkSec = baseRecords.reduce((n, r) => n + (r.durationSec || 0), 0);
+  const dayLabel = (iso: string) => {
+    const d = new Date(iso); const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const diff = Math.round((t0.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
+    if (diff === 0) return "اليوم";
+    if (diff === 1) return "أمس";
+    return d.toLocaleDateString(getMessengerIntlLocale(lang), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  };
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString(getMessengerIntlLocale(lang), { hour: "2-digit", minute: "2-digit" });
+  const KIND_META = {
+    in:     { label: "واردة",  color: "#22c55e", Icon: PhoneIncoming },
+    out:    { label: "صادرة",  color: GOLD,      Icon: PhoneOutgoing },
+    missed: { label: "فائتة",  color: "#ef4444", Icon: PhoneMissed },
+  } as const;
   const shownGroups = groups.filter(g => !q || (g.name ?? "").toLowerCase().includes(q));
   const scrollTo = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: "smooth", block: "start" });
   const tinyBtn: React.CSSProperties = {
@@ -1034,7 +1057,32 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
           </div>
         )}
         <div ref={diaryRef} data-testid="calls-diary">
-          <p style={sectionTitle}>يوميات الهاتف</p>
+          {/* Summary */}
+          <div data-testid="calls-summary" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, margin: "6px 0 10px" }}>
+            {(["in", "out", "missed"] as const).map(k => {
+              const M = KIND_META[k];
+              return (
+                <button key={k} type="button" onClick={() => setCallFilter(f => f === k ? "all" : k)} data-testid={`calls-stat-${k}`}
+                  style={{ padding: "10px 6px", borderRadius: 16, cursor: "pointer", textAlign: "center", color: "#fff",
+                    background: `linear-gradient(160deg, ${M.color}26, #101010 70%)`, border: `1px solid ${callFilter === k ? M.color : M.color + "44"}` }}>
+                  <M.Icon size={18} style={{ color: M.color }} />
+                  <div style={{ fontSize: 20, fontWeight: 900, lineHeight: 1.2 }}>{callCounts[k]}</div>
+                  <div style={{ fontSize: 11.5, color: "#ffffff90" }}>{M.label}</div>
+                </button>
+              );
+            })}
+          </div>
+          {/* Filter chips */}
+          <div role="tablist" data-testid="calls-filters" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6 }}>
+            {([["all", "الكل"], ["in", "الواردة"], ["out", "الصادرة"], ["missed", "الفائتة"]] as const).map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={callFilter === k} type="button" onClick={() => setCallFilter(k)} data-testid={`calls-filter-${k}`}
+                style={{ flexShrink: 0, padding: "8px 14px", minHeight: 0, borderRadius: 999, fontWeight: 800, fontSize: 13, cursor: "pointer",
+                  border: `1px solid ${GOLD_A(0.3)}`, background: callFilter === k ? GOLD : "transparent", color: callFilter === k ? "#000" : GOLD }}>
+                {label} <span style={{ opacity: 0.75 }}>{callCounts[k]}</span>
+              </button>
+            ))}
+          </div>
+          {talkSec > 0 && <p style={{ margin: "2px 4px 0", fontSize: 11.5, color: "#ffffff60" }}>⏱ إجمالي مدة المكالمات: {Math.floor(talkSec / 60)} د {talkSec % 60} ث</p>}
           {loading && <p style={{ color: "#444", textAlign: "center", padding: 24 }}>…</p>}
           {!loading && shownRecords.length === 0 && (
             <div style={{ textAlign: "center", color: "#555", padding: "24px 0" }}>
@@ -1042,31 +1090,35 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
               <p style={{ margin: 0, fontSize: 13 }}>{st.no_calls ?? "No call history yet"}</p>
             </div>
           )}
-          {shownRecords.map(r => (
-            <div key={r.id} style={{ position: "relative", display: "flex", alignItems: "center" }}>
+          {shownRecords.map((r, idx) => {
+            const kind = callKind(r); const M = KIND_META[kind];
+            const showDay = idx === 0 || dayLabel(shownRecords[idx - 1].startedAt) !== dayLabel(r.startedAt);
+            return (
+            <Fragment key={r.id}>
+            {showDay && <p style={{ ...sectionTitle, color: "#ffffff80", fontSize: 12 }}>{dayLabel(r.startedAt)}</p>}
+            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, marginBottom: 8, borderRadius: 16, background: "#0f0f0f", border: `1px solid ${kind === "missed" ? "#ef444433" : "#ffffff12"}` }}>
             <button data-testid={`call-row-${r.id}`} aria-label={`${peer(r)}`}
               onClick={() => (isOnline ? onRecall(peer(r), r.callType === "video") : onOffline())}
-              style={{ width: "100%", textAlign: "start", background: "none", border: 0, borderBottom: "1px solid #ffffff10", cursor: "pointer", display: "flex", alignItems: "center", gap: 12, padding: "10px 4px", minHeight: 44 }}>
-              <Avatar name={peer(r)} size={44} />
+              style={{ flex: 1, minWidth: 0, textAlign: "start", background: "none", border: 0, cursor: "pointer", display: "flex", alignItems: "center", gap: 12, padding: "10px 10px", minHeight: 44 }}>
+              <span style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
+                <Avatar name={peer(r)} size={48} />
+                <span style={{ position: "absolute", bottom: -2, insetInlineEnd: -2, width: 20, height: 20, borderRadius: "50%", background: "#0f0f0f", border: `1.5px solid ${M.color}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <M.Icon size={11} style={{ color: M.color }} />
+                </span>
+              </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: 0, fontWeight: 700, color: "#fff", fontSize: 15 }}>{peer(r)}</p>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2, flexWrap: "wrap" }}>
-                  {statusIcon(r)}
-                  <span style={{ fontSize: 12, color: r.status === "missed" ? "#ef4444" : "#ffffff70" }}>{statusLabel(r.status)}</span>
-                  <span style={{ fontSize: 12, color: "#ffffff40" }}>·</span>
-                  <span style={{ fontSize: 12, color: "#ffffff60" }}>
-                    {r.callType === "video" ? (st.call_video ?? "Video") : (st.call_audio ?? "Audio")}
-                  </span>
-                  {r.durationSec > 0 && (
-                    <>
-                      <span style={{ fontSize: 12, color: "#ffffff40" }}>·</span>
-                      <span style={{ fontSize: 12, color: "#ffffff60" }}>{Math.floor(r.durationSec / 60)}:{String(r.durationSec % 60).padStart(2, "0")}</span>
-                    </>
-                  )}
+                <p style={{ margin: 0, fontWeight: 800, color: kind === "missed" ? "#ef4444" : "#fff", fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{peer(r)}</p>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap", fontSize: 12, color: "#ffffff70" }}>
+                  <span style={{ color: M.color, fontWeight: 700 }}>{M.label}</span>
+                  <span>·</span>
+                  <span>{r.callType === "video" ? (st.call_video ?? "Video") : (st.call_audio ?? "Audio")}</span>
+                  {r.durationSec > 0 && <><span>·</span><span>{Math.floor(r.durationSec / 60)}:{String(r.durationSec % 60).padStart(2, "0")}</span></>}
                 </div>
               </div>
-              <span style={{ fontSize: 11, color: "#ffffff50", flexShrink: 0 }}>{timeAgo(r.startedAt, st, getMessengerIntlLocale(lang))}</span>
-              {r.callType === "video" ? <Video size={18} style={{ color: GOLD, flexShrink: 0 }} /> : <Phone size={18} style={{ color: GOLD, flexShrink: 0 }} />}
+              <span style={{ fontSize: 12, color: "#ffffff70", flexShrink: 0 }}>{clock(r.startedAt)}</span>
+              <span style={{ width: 38, height: 38, borderRadius: 12, background: GOLD_A(0.1), border: `1px solid ${GOLD_A(0.3)}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                {r.callType === "video" ? <Video size={18} style={{ color: GOLD }} /> : <Phone size={18} style={{ color: GOLD }} />}
+              </span>
             </button>
             <button type="button" data-testid={`call-delete-${r.id}`} aria-label={st.delete_for_me ?? "Delete"} onClick={() => setCallMenuId(v => v === r.id ? null : r.id)}
               style={{ background: "none", border: 0, cursor: "pointer", color: "#ef4444", padding: 8, flexShrink: 0 }}><Trash2 size={16} /></button>
@@ -1079,7 +1131,9 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
               </div>
             )}
             </div>
-          ))}
+            </Fragment>
+            );
+          })}
         </div>
 
         <MissedCallsInbox
@@ -3872,6 +3926,10 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 ? [
                     ["search", "بحث", () => sendCalls("search")],
                     ["new-call", "مكالمة جديدة", () => isOnline ? setShowContacts("call") : blockOffline()],
+                    ["f-in", "المكالمات الواردة", () => sendCalls("filterIn")],
+                    ["f-out", "المكالمات الصادرة", () => sendCalls("filterOut")],
+                    ["f-missed", "المكالمات الفائتة", () => sendCalls("filterMissed")],
+                    ["f-all", "كل المكالمات", () => sendCalls("filterAll")],
                     ["add-friend", st.add_friend_tab ?? "إضافة صديق", () => isOnline ? setShowContacts("add") : blockOffline()],
                     ["invite-friend", st.invite_friend_tab ?? "دعوة صديق", () => isOnline ? setShowContacts("invite") : blockOffline()],
                     ["new-group", st.create_group ?? "إنشاء مجموعة", () => { setTab("communities"); setShowGroupNew(true); }],
