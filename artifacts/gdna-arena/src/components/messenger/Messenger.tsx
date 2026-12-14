@@ -4049,25 +4049,10 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 const isDirect = room.type === "direct";
                 const roomCall = isDirect ? lastCallByPeer.get(peerName.toLowerCase()) : undefined;
                 const callNewer = !!roomCall && (!room.lastMessage?.createdAt || new Date(roomCall.startedAt) > new Date(room.lastMessage.createdAt));
-                // For direct rooms, tapping the avatar/name opens the citizen
-                // drawer on the same page; tapping the row body opens the room.
-                const openCard = (event: React.MouseEvent) => {
-                  event.stopPropagation();
-                  if (isDirect) setDrawerUsername(peerName);
-                  else openRoom(room);
-                };
                 return (
                   <button key={room.id} onClick={() => openRoom(room)}
                     style={{ textAlign: "start", padding: "14px 0", borderRadius: 0, borderBottom: "1px solid #ffffff14", borderTop: "none", borderInline: "none", cursor: "pointer", background: "transparent", display: "flex", gap: 12, alignItems: "center", width: "100%" }}>
-                    <span
-                      role={isDirect ? "button" : undefined}
-                      tabIndex={isDirect ? 0 : undefined}
-                      onClick={isDirect ? openCard : undefined}
-                      onKeyDown={isDirect ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCard(event as unknown as React.MouseEvent); } } : undefined}
-                      aria-label={isDirect ? `${peerName} — عرض البطاقة` : undefined}
-                      data-testid={isDirect ? `open-citizen-card-${peerName}` : undefined}
-                      style={{ position: "relative", flexShrink: 0, cursor: isDirect ? "pointer" : "inherit", display: "inline-flex" }}
-                    >
+                    <span style={{ position: "relative", flexShrink: 0, display: "inline-flex" }}>
                       {room.type === "group"
                         ? <div style={{ width: 64, height: 64, background: "#222", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center" }}><Users size={22} style={{ color: "#666" }} /></div>
                         : <Avatar name={peerName} size={64} />
@@ -4079,7 +4064,6 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                     <div style={{ flex: 1, overflow: "hidden" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                         <p
-                          onClick={isDirect ? openCard : undefined}
                           style={{ margin: 0, fontWeight: 800, color: room.unreadCount > 0 && !room.muted ? GOLD : "#fff", fontSize: 16.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 5, cursor: isDirect ? "pointer" : "inherit" }}
                         >
                           {peerName}
