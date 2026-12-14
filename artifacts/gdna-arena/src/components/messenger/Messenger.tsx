@@ -82,6 +82,8 @@ import {
 } from "@/lib/secure-device-registration";
 
 const BG      = "#0a0a0a";   // app background
+/** Platform-readable messages (no end-to-end encryption) so the site can protect users. */
+const E2E_DISABLED = true;
 const BG_BAR  = "#111111";   // header / tab bars
 const BG_CHAT = "#050505";   // chat wallpaper
 const BUBBLE_OTHER = "#1e1e1e";
@@ -400,9 +402,9 @@ function SettingsPanel({ st, activeRoom, onClose, onMuteChanged, onRoomDeleted, 
                 </p>
               </div>
             )}
-            <div className="mt-4 flex items-center gap-1.5 text-muted-foreground text-[11px]">
+            {!E2E_DISABLED && <div className="mt-4 flex items-center gap-1.5 text-muted-foreground text-[11px]">
               <Lock size={12} /> {st.end_to_end_encrypted ?? "End-to-end encrypted on this device"}
-            </div>
+            </div>}
             {activeRoom && <Button className="mt-2" variant="outline" size="sm" disabled={!isOnline}
               onClick={() => void reportConversation()}>Report conversation</Button>}
           </>
@@ -2356,13 +2358,14 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           if (!deviceReady) {
             try { await ensureE2eRegistered(); deviceReady = true; } catch { /* keeper retries */ }
           }
-          if (deviceReady) {
+          if (deviceReady && !E2E_DISABLED) {
             const keysResponse = await fetch(api(`/api/messages/rooms/${roomId}/e2e-keys`), {
               credentials: "include",
             });
             if (keysResponse.ok) keyData = await keysResponse.json();
           }
-          peerNotReady = !deviceReady || Boolean(keyData.missingUserIds?.length) || !keyData.keys?.length;
+          // E2E_DISABLED: messages are stored readable by the platform for moderation/safety.
+          peerNotReady = E2E_DISABLED || !deviceReady || Boolean(keyData.missingUserIds?.length) || !keyData.keys?.length;
           if (!peerNotReady) break;
         }
         // A member has no E2E key yet: send normally (attachments carry their
