@@ -3131,9 +3131,6 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           aria-label={st.auto_delete_duration}
         >
           <option value="">{st.no_auto_delete}</option>
-          <option value="1">1 {st.hour}</option>
-          <option value="6">6 {st.hours}</option>
-          <option value="12">12 {st.hours}</option>
           <option value="24">24 {st.hours}</option>
           <option value="168">1 {st.week}</option>
           <option value="720">1 {st.month}</option>

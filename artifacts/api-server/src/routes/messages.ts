@@ -98,7 +98,7 @@ const E2E_PREFIX = "e2e:v1:";
 // Envelope size, not an account's device count, bounds encrypted delivery.
 // Each RSA-wrapped device key adds roughly 500 bytes to the wire payload.
 const MAX_E2E_CONTENT_LENGTH = 512_000;
-const MESSAGE_EXPIRY_HOURS = new Set([1, 6, 12, 24, 168, 720, 2160]);
+const MESSAGE_EXPIRY_HOURS = new Set([24, 168, 720, 2160]);
 const ARENA_WITHDRAW_GAMES = {
   "neon-racer": "Neon Racer",
   "crypto-clash": "Crypto Clash",
