@@ -52,13 +52,16 @@ router.get("/social/v2/feed", async (req, res): Promise<void> => {
   const domain = typeof req.query.domain === "string" && req.query.domain !== "all"
     ? req.query.domain : null;
 
-  const posts = domain
-    ? await db.select().from(pulsePosts)
-        .where(and(eq(pulsePosts.isVisible, true), eq(pulsePosts.domain, domain)))
-        .orderBy(desc(pulsePosts.createdAt)).limit(limit)
-    : await db.select().from(pulsePosts)
-        .where(eq(pulsePosts.isVisible, true))
-        .orderBy(desc(pulsePosts.createdAt)).limit(limit);
+  // Actus passes maxAgeHours=48: posts older than that drop out of the feed (kept in the database).
+  const maxAge = Number(req.query.maxAgeHours);
+  const conds = [eq(pulsePosts.isVisible, true)];
+  if (domain) conds.push(eq(pulsePosts.domain, domain));
+  if (Number.isFinite(maxAge) && maxAge >= 1 && maxAge <= 24 * 90) {
+    conds.push(sql`${pulsePosts.createdAt} > now() - (${maxAge} * interval '1 hour')`);
+  }
+  const posts = await db.select().from(pulsePosts)
+    .where(and(...conds))
+    .orderBy(desc(pulsePosts.createdAt)).limit(limit);
 
   // Attach comment counts
   const enriched = await Promise.all(posts.map(async (p) => {

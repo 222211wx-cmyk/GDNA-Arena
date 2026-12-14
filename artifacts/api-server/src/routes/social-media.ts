@@ -66,23 +66,24 @@ router.get("/social/v2/media/:id/:token", async (req, res) => {
   const config = r2Config();
   if (!config) { res.status(503).end(); return; }
   try {
-    const object = await r2Client().send(new GetObjectCommand({ Bucket: config.bucket, Key: `social-media/${id}/${token}` }));
+    // Forward the Range header to R2 and stream, instead of downloading the whole file for every request.
+    const range = ext && /^bytes=(\d*)-(\d*)$/.test(req.headers.range ?? "") ? req.headers.range : undefined;
+    const object = await r2Client().send(new GetObjectCommand({ Bucket: config.bucket, Key: `social-media/${id}/${token}`, Range: range }));
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.type((ext && EXT_TYPE[ext]) || object.ContentType || "application/octet-stream");
-    const data = Buffer.from(await object.Body!.transformToByteArray());
-    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
-    if (ext && range && (range[1] || range[2])) {
-      const start = range[1] ? Number(range[1]) : Math.max(0, data.length - Number(range[2]));
-      const end = range[1] && range[2] ? Math.min(Number(range[2]), data.length - 1) : data.length - 1;
-      if (start > end || start >= data.length) { res.status(416).setHeader("Content-Range", `bytes */${data.length}`).end(); return; }
-      res.status(206).setHeader("Content-Range", `bytes ${start}-${end}/${data.length}`);
-      res.setHeader("Accept-Ranges", "bytes");
-      res.send(data.subarray(start, end + 1)); return;
-    }
-    res.setHeader("Accept-Ranges", "bytes");
-    res.send(data);
-  } catch { res.status(404).end(); }
+    if (ext) res.setHeader("Accept-Ranges", "bytes");
+    if (range && object.ContentRange) { res.status(206).setHeader("Content-Range", object.ContentRange); }
+    if (object.ContentLength != null) res.setHeader("Content-Length", String(object.ContentLength));
+    const body = object.Body as unknown as NodeJS.ReadableStream;
+    body.on("error", () => res.destroy());
+    res.on("close", () => (body as { destroy?: () => void }).destroy?.());
+    body.pipe(res);
+  } catch (err) {
+    const code = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (code === 416) { res.status(416).end(); return; }
+    res.status(404).end();
+  }
 });
 
 export default router;
