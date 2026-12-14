@@ -68,6 +68,41 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
   } catch (err) {
     logger.error({ err }, "ensure dm_messages columns failed (continuing)");
   }
+  // Messenger tables added after the first Railway schema snapshot (Pour moi / Pour tous, archive, pins,
+  // blocks). Production skips full DDL, so without them GET /api/messages/rooms and /rooms/:id fail with
+  // `relation "dm_message_hidden" does not exist` and every sent message "disappears". CREATE IF NOT EXISTS only.
+  const messengerBlocks: Array<[string, string]> = [
+    ["dm_message_hidden", `CREATE TABLE IF NOT EXISTS "dm_message_hidden" (
+      "user_id" integer NOT NULL, "message_id" integer NOT NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("user_id", "message_id"))`],
+    ["dm_message_reactions", `CREATE TABLE IF NOT EXISTS "dm_message_reactions" (
+      "id" serial PRIMARY KEY, "message_id" integer NOT NULL, "user_id" integer NOT NULL,
+      "reaction" text NOT NULL CHECK (reaction IN ('support','listen','celebrate')),
+      "created_at" timestamp NOT NULL DEFAULT now(), UNIQUE ("message_id", "user_id"))`],
+    ["dm_room_user_state", `CREATE TABLE IF NOT EXISTS "dm_room_user_state" (
+      "user_id" integer NOT NULL, "room_id" integer NOT NULL,
+      "archived" boolean NOT NULL DEFAULT false, "recorded" boolean NOT NULL DEFAULT false,
+      "updated_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("user_id", "room_id"))`],
+    ["call_history_hidden", `CREATE TABLE IF NOT EXISTS "call_history_hidden" (
+      "user_id" integer NOT NULL, "call_id" integer NOT NULL, PRIMARY KEY ("user_id", "call_id"))`],
+    ["dm_message_pins", `CREATE TABLE IF NOT EXISTS "dm_message_pins" (
+      "room_id" integer NOT NULL, "message_id" integer NOT NULL, "pinned_by" integer NOT NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(), PRIMARY KEY ("room_id", "message_id"))`],
+    ["citizen_blocks", `CREATE TABLE IF NOT EXISTS "citizen_blocks" (
+      "id" serial PRIMARY KEY, "blocker_id" integer NOT NULL, "blocked_id" integer NOT NULL,
+      "created_at" timestamp NOT NULL DEFAULT now(), UNIQUE ("blocker_id", "blocked_id"),
+      CHECK ("blocker_id" <> "blocked_id"))`],
+    ["citizen_solidarity_profiles", `CREATE TABLE IF NOT EXISTS "citizen_solidarity_profiles" (
+      "user_id" integer PRIMARY KEY, "score" integer NOT NULL DEFAULT 0,
+      "initiatives_completed" integer NOT NULL DEFAULT 0, "supports_completed" integer NOT NULL DEFAULT 0,
+      "status" text NOT NULL DEFAULT 'available' CHECK ("status" IN ('available','listening','seeking','focused','offline')),
+      "status_visible" boolean NOT NULL DEFAULT true, "updated_at" timestamp NOT NULL DEFAULT now())`],
+  ];
+  for (const [name, ddl] of messengerBlocks) {
+    try { await pool.query(ddl); } catch (err) {
+      logger.error({ err }, `ensure ${name} failed (continuing)`);
+    }
+  }
   // Each block is independent so one legacy-shaped table cannot block the others.
   // Authoritative call state (lib/db/drizzle/0020): its absence made the call
   // cleanup loops fail every 30-60 seconds.
