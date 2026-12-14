@@ -47,6 +47,7 @@ import { useLang } from "../../contexts/LangContext";
 import { useConnectivity } from "@/contexts/ConnectivityContext";
 import { contactRequestCopy, crOnly } from "@/i18n/contact-requests-copy";
 import { getMessengerCopy, getMessengerIntlLocale } from "@/i18n/messenger-complete-copy";
+import { homeText, BG_THEMES, type BgThemeId, type HomeKey } from "@/i18n/messenger-home-copy";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { friendlyError } from "@/lib/friendly-error";
 import { NetworkDisplay } from "./NetworkDisplay";
@@ -889,7 +890,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
       const r = await fetch(api(`/api/messages/rooms/${roomId}/join`), { method: "POST", credentials: "include" });
       if (r.ok || r.status === 409) {
         setJoined(prev => new Set(prev).add(roomId));
-        onToast("تم الانضمام إلى الكومينوتي");
+        onToast(ht("joinedToast"));
       } else {
         onToast(`${st.load_error ?? "Error"} (${r.status})`);
       }
@@ -910,6 +911,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command?.id]);
 
+  const ht = (k: HomeKey) => homeText(lang, k);
   const peer = (r: CallRecord) => r.callerId === user.id ? r.calleeUsername : r.callerUsername;
   async function clearJournal(scope: "me" | "all") {
     if (!["حذف", "delete", "supprimer", "eliminar", "löschen"].includes(clearText.trim().toLowerCase())) return;
@@ -919,7 +921,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
     const now = Date.now();
     try { localStorage.setItem(CALLS_CLEARED_KEY, String(now)); } catch { /* storage unavailable */ }
     setClearedAt(now); setRecords([]); setClearOpen(false); setClearText("");
-    onToast("تم حذف السجل");
+    onToast(ht("logCleared"));
   }
   async function deleteCall(r: CallRecord, mode: "me" | "all" | "block") {
     setCallMenuId(null);
@@ -966,15 +968,15 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   const dayLabel = (iso: string) => {
     const d = new Date(iso); const t0 = new Date(); t0.setHours(0, 0, 0, 0);
     const diff = Math.round((t0.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
-    if (diff === 0) return "اليوم";
-    if (diff === 1) return "أمس";
+    if (diff === 0) return ht("today");
+    if (diff === 1) return ht("yesterday");
     return d.toLocaleDateString(getMessengerIntlLocale(lang), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   };
   const clock = (iso: string) => new Date(iso).toLocaleTimeString(getMessengerIntlLocale(lang), { hour: "2-digit", minute: "2-digit" });
   const KIND_META = {
-    in:     { label: "واردة",  color: "#22c55e", Icon: PhoneIncoming },
-    out:    { label: "صادرة",  color: GOLD,      Icon: PhoneOutgoing },
-    missed: { label: "فائتة",  color: "#ef4444", Icon: PhoneMissed },
+    in:     { label: ht("incoming"), color: "#22c55e", Icon: PhoneIncoming },
+    out:    { label: ht("outgoing"), color: GOLD,      Icon: PhoneOutgoing },
+    missed: { label: ht("missed"),   color: "#ef4444", Icon: PhoneMissed },
   } as const;
   const shownGroups = groups.filter(g => !q || (g.name ?? "").toLowerCase().includes(q));
   const scrollTo = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -990,13 +992,13 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" }}>
       {/* Search pill with four small icons stuck to it */}
       <div style={{ width: "92%", margin: "0 auto", padding: "8px 0 8px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 6 }}>
-        <button data-testid="calls-icon-group" aria-label="مكالمة جماعية" title="مكالمة جماعية" onClick={() => scrollTo(communityRef.current)} style={tinyBtn}><Users size={18} /></button>
-        <button data-testid="calls-icon-log" aria-label="سجل المكالمات" title="سجل المكالمات" onClick={() => scrollTo(diaryRef.current)} style={tinyBtn}><History size={18} /></button>
-        <button data-testid="calls-icon-video" aria-label="مكالمة فيديو" title="مكالمة فيديو" onClick={guardCall(onNewCall)} style={tinyBtn}><Video size={18} /></button>
-        <button data-testid="calls-icon-voice" aria-label="مكالمة صوتية" title="مكالمة صوتية" onClick={guardCall(onNewCall)} style={tinyBtn}><Phone size={18} /></button>
+        <button data-testid="calls-icon-group" aria-label={ht("groupCall")} title={ht("groupCall")} onClick={() => scrollTo(communityRef.current)} style={tinyBtn}><Users size={18} /></button>
+        <button data-testid="calls-icon-log" aria-label={ht("callLog")} title={ht("callLog")} onClick={() => scrollTo(diaryRef.current)} style={tinyBtn}><History size={18} /></button>
+        <button data-testid="calls-icon-video" aria-label={ht("videoCall")} title={ht("videoCall")} onClick={guardCall(onNewCall)} style={tinyBtn}><Video size={18} /></button>
+        <button data-testid="calls-icon-voice" aria-label={ht("voiceCall")} title={ht("voiceCall")} onClick={guardCall(onNewCall)} style={tinyBtn}><Phone size={18} /></button>
         <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
           <Search size={18} style={{ position: "absolute", top: 13, insetInlineStart: 14, color: GOLD }} />
-          <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={st.search_chats ?? "بحث"} dir="auto"
+          <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={ht("search")} dir="auto"
             data-testid="input-calls-search"
             style={{ width: "100%", boxSizing: "border-box", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, padding: "0 12px", paddingInlineStart: 40, color: "#fff", fontSize: 15, outline: "none" }} />
         </div>
@@ -1037,7 +1039,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
             style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: "1px solid #ef444466", borderRadius: 14, width: "min(92vw, 380px)", padding: 14 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <p style={{ color: "#ef4444", fontWeight: 800, margin: 0, fontSize: 15 }}>حذف سجل المكالمات كامل</p>
+                <p style={{ color: "#ef4444", fontWeight: 800, margin: 0, fontSize: 15 }}>{ht("clearLogTitle")}</p>
                 <button type="button" onClick={() => setClearOpen(false)} aria-label={st.close ?? "×"} data-testid="clear-journal-close"
                   style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
               </div>
@@ -1074,7 +1076,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
           </div>
           {/* Filter chips */}
           <div role="tablist" data-testid="calls-filters" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6 }}>
-            {([["all", "الكل"], ["in", "الواردة"], ["out", "الصادرة"], ["missed", "الفائتة"]] as const).map(([k, label]) => (
+            {([["all", ht("all")], ["in", ht("incomingAll")], ["out", ht("outgoingAll")], ["missed", ht("missedAll")]] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={callFilter === k} type="button" onClick={() => setCallFilter(k)} data-testid={`calls-filter-${k}`}
                 style={{ flexShrink: 0, padding: "8px 14px", minHeight: 0, borderRadius: 999, fontWeight: 800, fontSize: 13, cursor: "pointer",
                   border: `1px solid ${GOLD_A(0.3)}`, background: callFilter === k ? GOLD : "transparent", color: callFilter === k ? "#000" : GOLD }}>
@@ -1082,7 +1084,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
               </button>
             ))}
           </div>
-          {talkSec > 0 && <p style={{ margin: "2px 4px 0", fontSize: 11.5, color: "#ffffff60" }}>⏱ إجمالي مدة المكالمات: {Math.floor(talkSec / 60)} د {talkSec % 60} ث</p>}
+          {talkSec > 0 && <p style={{ margin: "2px 4px 0", fontSize: 11.5, color: "#ffffff60" }}>⏱ {ht("talkTime")}: {Math.floor(talkSec / 60)} {ht("min")} {talkSec % 60} {ht("sec")}</p>}
           {loading && <p style={{ color: "#444", textAlign: "center", padding: 24 }}>…</p>}
           {!loading && shownRecords.length === 0 && (
             <div style={{ textAlign: "center", color: "#555", padding: "24px 0" }}>
@@ -1159,7 +1161,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
 
         {/* Communities */}
         <div ref={communityRef} data-testid="calls-communities">
-          <p style={sectionTitle}>الكومينوتي</p>
+          <p style={sectionTitle}>{ht("communities")}</p>
           {groupsError && <p style={{ color: "#ef4444", fontSize: 12, textAlign: "center" }}>{groupsError}</p>}
           {!groupsError && shownGroups.length === 0 && (
             <p style={{ color: "#555", fontSize: 13, textAlign: "center", padding: "12px 0" }}>{st.no_messages}</p>
@@ -1176,24 +1178,24 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name ?? st.assembly}</p>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, fontSize: 12 }}>
-                    <span style={{ color: "#ffffff80" }}>{g.memberCount ?? 0} عضو</span>
+                    <span style={{ color: "#ffffff80" }}>{g.memberCount ?? 0} {ht("members")}</span>
                     <span data-testid={`calls-community-live-${g.id}`} style={{ color: live ? "#22c55e" : "#ffffff50", fontWeight: live ? 800 : 400 }}>
-                      {live ? "● مكالمة جماعية الآن" : "لا مكالمة الآن"}
+                      {live ? ht("liveNow") : ht("noLive")}
                     </span>
                   </div>
                 </div>
                 {isMember ? (
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    <button aria-label="مكالمة جماعية" data-testid={`calls-community-call-${g.id}`} disabled={!isOnline || callActive}
+                    <button aria-label={ht("groupCall")} data-testid={`calls-community-call-${g.id}`} disabled={!isOnline || callActive}
                       onClick={() => onStartGroupCall(g.id)}
                       style={{ ...tinyBtn, width: 38, height: 38, opacity: !isOnline || callActive ? 0.4 : 1 }}><Phone size={16} /></button>
                     <button data-testid={`calls-community-open-${g.id}`} onClick={() => onOpenRoom(g.id)}
-                      style={{ height: 38, minHeight: 0, padding: "0 12px", borderRadius: 12, border: `1px solid ${GOLD_A(0.35)}`, background: "transparent", color: GOLD, fontWeight: 700, cursor: "pointer" }}>فتح</button>
+                      style={{ height: 38, minHeight: 0, padding: "0 12px", borderRadius: 12, border: `1px solid ${GOLD_A(0.35)}`, background: "transparent", color: GOLD, fontWeight: 700, cursor: "pointer" }}>{ht("open")}</button>
                   </div>
                 ) : (
                   <button data-testid={`calls-community-join-${g.id}`} disabled={joining === g.id || !isOnline} onClick={() => void joinCommunity(g.id)}
                     style={{ height: 38, minHeight: 0, padding: "0 16px", borderRadius: 12, border: 0, background: GOLD, color: "#000", fontWeight: 800, cursor: "pointer", flexShrink: 0, opacity: joining === g.id ? 0.6 : 1 }}>
-                    {joining === g.id ? "…" : "انضمام"}
+                    {joining === g.id ? "…" : ht("join")}
                   </button>
                 )}
               </div>
@@ -1201,7 +1203,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
           })}
           <button data-testid="calls-new-group" onClick={() => (isOnline ? onNewGroup() : onOffline())}
             style={{ width: "100%", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, background: "transparent", border: `1px dashed ${GOLD_A(0.4)}`, borderRadius: 12, color: GOLD, fontWeight: 700, cursor: "pointer" }}>
-            <Plus size={16} /> إنشاء مجموعة
+            <Plus size={16} /> {ht("createGroup")}
           </button>
         </div>
       </div>
@@ -1209,7 +1211,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
       {/* Big call button */}
       <button data-testid="calls-fab" onClick={guardCall(onNewCall)} disabled={callActive}
         style={{ position: "absolute", bottom: 14, insetInlineStart: 16, height: 56, minHeight: 0, padding: "0 22px", borderRadius: 999, border: 0, background: GOLD, color: "#000", fontWeight: 900, fontSize: 16, display: "flex", alignItems: "center", gap: 8, cursor: "pointer", boxShadow: "0 8px 24px rgba(0,0,0,.6)", opacity: callActive ? 0.5 : 1 }}>
-        <Phone size={20} /> اتصال
+        <Phone size={20} /> {ht("call")}
       </button>
     </div>
   );
@@ -1478,6 +1480,13 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 }) {
   const { loading: authLoading } = useAuth();
   const { lang, choice } = useLang();
+  const ht = (k: HomeKey) => homeText(lang, k);
+  const [bgThemeId, setBgThemeId] = useState<BgThemeId>(() => {
+    try { const v = localStorage.getItem("amis-bg-theme"); if (BG_THEMES.some(t => t.id === v)) return v as BgThemeId; } catch { /* ignore */ }
+    return "night";
+  });
+  const theme = BG_THEMES.find(t => t.id === bgThemeId) ?? BG_THEMES[0];
+  const pickTheme = (id: BgThemeId) => { setBgThemeId(id); try { localStorage.setItem("amis-bg-theme", id); } catch { /* ignore */ } };
   const st = { ...contactRequestCopy(choice), ...(SOCIAL_T[lang] ?? SOCIAL_T.en), ...getMessengerCopy(lang) };
   const dir = lang === "ar" ? "rtl" : "ltr";
   const call = useCallContext();
@@ -3079,16 +3088,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const fmtStamp = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(getMessengerIntlLocale(lang), { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }); };
   const callLine = (r: CallRecord) => {
     const out = r.callerId === user.id;
-    const ar = lang === "ar";
-    const kind = r.callType === "video" ? (ar ? "فيديو" : "video") : (ar ? "صوتية" : "voice");
-    const what = r.status === "missed" ? (ar ? (out ? "مكالمة بلا رد" : "مكالمة فائتة") : (out ? "No answer" : "Missed call")) : (ar ? (out ? "مكالمة صادرة" : "مكالمة واردة") : (out ? "Outgoing call" : "Incoming call"));
+    const kind = r.callType === "video" ? ht("video") : ht("voice");
+    const what = r.status === "missed" ? (out ? ht("callNoAnswer") : ht("callMissed")) : (out ? ht("callOutgoing") : ht("callIncoming"));
     return `📞 ${what} · ${kind}`;
   };
   const homeCallBtn: React.CSSProperties = { width: 38, height: 38, minWidth: 0, minHeight: 0, padding: 0, flexShrink: 0, borderRadius: 12, border: `1px solid ${GOLD_A(0.35)}`, background: GOLD_A(0.08), color: GOLD, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" };
   async function inviteFromDirectory(username: string) {
     if (!isOnline) { blockOffline(); return; }
     const r = await fetch(api("/api/contacts/invites"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, kind: "invite" }) }).catch(() => null);
-    if (r && (r.ok || r.status === 409)) { setToast(lang === "ar" ? "تم إرسال الدعوة" : "Invitation sent"); void loadHomeActivity(); } else setToast(st.action_failed ?? "Error");
+    if (r && (r.ok || r.status === 409)) { setToast(ht("inviteSent")); void loadHomeActivity(); } else setToast(st.action_failed ?? "Error");
   }
 
   const BackArrow = dir === "rtl" ? ArrowRight : ArrowLeft;
@@ -3912,10 +3920,10 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <>
-      <div dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: BG, borderRadius: isWidget || variant === "full" ? 0 : 14, overflow: "hidden", border: isWidget || variant === "full" ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
+      <div dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: theme.bg, borderRadius: isWidget || variant === "full" ? 0 : 14, overflow: "hidden", border: isWidget || variant === "full" ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
 
         {/* ── Top bar: no title. Three dots = this page's settings, three lines = this page's tools ── */}
-        <div style={{ padding: "4px 12px", background: BG_BAR, borderBottom: "1px solid #222", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
+        <div style={{ padding: "4px 12px", background: theme.bar, borderBottom: "1px solid #222", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
           <button onClick={() => setPageMenu(m => m === "tools" ? null : "tools")} title={st.page_tools ?? "أدوات"} aria-label={st.page_tools ?? "أدوات"} aria-expanded={pageMenu === "tools"}
             data-testid="button-page-tools"
             style={{ width: 40, height: 40, minWidth: 0, minHeight: 0, padding: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -3935,43 +3943,43 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                     ["search", "بحث", () => sendActus("search")],
                     ["new-post", "إنشاء منشور", () => sendActus("compose")],
                     ["my-story", "قصتي", () => sendActus("story")],
-                    ["settings", st.nav_settings ?? "الإعدادات", goSettings],
+                    ["settings", ht("settings"), goSettings],
                   ]
                 : [
                     ["publish-settings", "إعدادات النشر", () => sendActus("publishSettings")],
-                    ["privacy", "الخصوصية", goSettings],
+                    ["privacy", ht("privacy"), goSettings],
                     ["delete-mode", "حذف منشوراتي", () => sendActus("deleteMode")],
                   ])
               : tab === "calls"
               ? (pageMenu === "tools"
                 ? [
-                    ["search", "بحث", () => sendCalls("search")],
-                    ["new-call", "مكالمة جديدة", () => isOnline ? setShowContacts("call") : blockOffline()],
-                    ["f-in", "المكالمات الواردة", () => sendCalls("filterIn")],
-                    ["f-out", "المكالمات الصادرة", () => sendCalls("filterOut")],
-                    ["f-missed", "المكالمات الفائتة", () => sendCalls("filterMissed")],
-                    ["f-all", "كل المكالمات", () => sendCalls("filterAll")],
-                    ["add-friend", st.add_friend_tab ?? "إضافة صديق", () => isOnline ? setShowContacts("add") : blockOffline()],
-                    ["invite-friend", st.invite_friend_tab ?? "دعوة صديق", () => isOnline ? setShowContacts("invite") : blockOffline()],
-                    ["new-group", st.create_group ?? "إنشاء مجموعة", () => { setTab("communities"); setShowGroupNew(true); }],
-                    ["settings", st.nav_settings ?? "الإعدادات", goSettings],
+                    ["search", ht("search"), () => sendCalls("search")],
+                    ["new-call", ht("newCall"), () => isOnline ? setShowContacts("call") : blockOffline()],
+                    ["f-in", ht("filterIn"), () => sendCalls("filterIn")],
+                    ["f-out", ht("filterOut"), () => sendCalls("filterOut")],
+                    ["f-missed", ht("filterMissed"), () => sendCalls("filterMissed")],
+                    ["f-all", ht("filterAll"), () => sendCalls("filterAll")],
+                    ["add-friend", ht("addFriend"), () => isOnline ? setShowContacts("add") : blockOffline()],
+                    ["invite-friend", ht("inviteFriend"), () => isOnline ? setShowContacts("invite") : blockOffline()],
+                    ["new-group", ht("createGroup"), () => { setTab("communities"); setShowGroupNew(true); }],
+                    ["settings", ht("settings"), goSettings],
                   ]
                 : [
-                    ["call-settings", "إعدادات المكالمات", () => sendCalls("settings")],
-                    ["privacy", "الخصوصية", goSettings],
-                    ["clear-log", "حذف سجل المكالمات", () => sendCalls("clearLog")],
+                    ["call-settings", ht("callSettings"), () => sendCalls("settings")],
+                    ["privacy", ht("privacy"), goSettings],
+                    ["clear-log", ht("clearLog"), () => sendCalls("clearLog")],
                   ])
               : pageMenu === "tools"
               ? [
-                  ["search", st.search_chats ?? "بحث", () => { setTab("chats"); setTimeout(() => roomSearchRef.current?.focus(), 50); }],
-                  ["new-message", st.new_chat ?? "رسالة جديدة", () => isOnline ? setShowContacts("dm") : blockOffline()],
-                  ["new-group", st.create_group ?? "إنشاء مجموعة", () => { setTab("communities"); setShowGroupNew(true); }],
+                  ["search", ht("search"), () => { setTab("chats"); setTimeout(() => roomSearchRef.current?.focus(), 50); }],
+                  ["new-message", ht("newMessage"), () => isOnline ? setShowContacts("dm") : blockOffline()],
+                  ["new-group", ht("createGroup"), () => { setTab("communities"); setShowGroupNew(true); }],
                 ]
               : [
-                  ["settings", st.nav_settings ?? "الإعدادات", () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); }],
-                  ["contacts", st.choose_contact ?? "جهات الاتصال", () => isOnline ? setShowContacts("dm") : blockOffline()],
-                  ["add-friend", st.add_friend_tab ?? "إضافة صديق", () => isOnline ? setShowContacts("add") : blockOffline()],
-                  ["invite-friend", st.invite_friend_tab ?? "دعوة صديق", () => isOnline ? setShowContacts("invite") : blockOffline()],
+                  ["settings", ht("settings"), () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); }],
+                  ["contacts", ht("contacts"), () => isOnline ? setShowContacts("dm") : blockOffline()],
+                  ["add-friend", ht("addFriend"), () => isOnline ? setShowContacts("add") : blockOffline()],
+                  ["invite-friend", ht("inviteFriend"), () => isOnline ? setShowContacts("invite") : blockOffline()],
                 ];
             return (
               <>
@@ -3982,6 +3990,18 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                     <button key={k} role="menuitem" data-testid={`menu-item-${k}`} onClick={() => { close(); fn(); }}
                       style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#fff", padding: "11px 12px", fontSize: 15, borderRadius: 10, cursor: "pointer" }}>{label}</button>
                   ))}
+                  {pageMenu === "dots" && (
+                    <div data-testid="bg-theme-picker" style={{ borderTop: "1px solid #2a2a2a", marginTop: 4, padding: "10px 12px 6px" }}>
+                      <div style={{ color: "#ffffff90", fontSize: 12, marginBottom: 8 }}>{ht("background")}</div>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        {BG_THEMES.map(t => (
+                          <button key={t.id} type="button" aria-label={ht(t.key)} title={ht(t.key)} data-testid={`bg-theme-${t.id}`}
+                            onClick={() => pickTheme(t.id)}
+                            style={{ width: 28, height: 28, borderRadius: "50%", background: t.bg, border: t.id === bgThemeId ? `2px solid ${GOLD}` : "2px solid #555", cursor: "pointer", padding: 0 }} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </>
             );
@@ -4098,13 +4118,13 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                         {row.call && <span style={{ fontSize: 12, color: GOLD, flexShrink: 0 }}>{fmtStamp(row.call.startedAt)}</span>}
                       </div>
                       <p style={{ margin: "2px 0 0", color: row.call?.status === "missed" ? "#ef4444" : "#ffffff80", fontSize: 14 }} dir="auto">
-                        {row.call ? callLine(row.call) : (row.kind === "dir" ? (lang === "ar" ? "مستخدم — اضغط لبدء مراسلة" : "User — tap to message") : (lang === "ar" ? "صديق — ابدأ المحادثة" : "Friend — start chatting"))}
+                        {row.call ? callLine(row.call) : (row.kind === "dir" ? ht("userTap") : ht("friendStart"))}
                       </p>
                     </div>
                   </button>
                   <button type="button" aria-label="voice" onClick={() => isOnline ? startDirectCall(row.username, false) : blockOffline()} style={homeCallBtn}><Phone size={17} /></button>
                   <button type="button" aria-label="video" onClick={() => isOnline ? startDirectCall(row.username, true) : blockOffline()} style={homeCallBtn}><Video size={17} /></button>
-                  {row.kind === "dir" && <button type="button" data-testid={`dir-invite-${row.username}`} onClick={() => void inviteFromDirectory(row.username)} style={{ ...homeCallBtn, width: "auto", padding: "0 10px", fontSize: 12, fontWeight: 800 }}>{lang === "ar" ? "دعوة" : "Invite"}</button>}
+                  {row.kind === "dir" && <button type="button" data-testid={`dir-invite-${row.username}`} onClick={() => void inviteFromDirectory(row.username)} style={{ ...homeCallBtn, width: "auto", padding: "0 10px", fontSize: 12, fontWeight: 800 }}>{ht("invite")}</button>}
                 </div>
               ))}
             </div>
@@ -4234,7 +4254,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
         {/* ── Fixed bottom destination bar (accessible tabs) ── */}
         <div role="tablist" aria-label={st.amis_destinations ?? "AMIS destinations"} data-testid="amis-tabbar"
-          style={{ display: "flex", background: BG_BAR, borderTop: `2px solid ${GOLD}`, flexShrink: 0, paddingBottom: "env(safe-area-inset-bottom)" }}>
+          style={{ display: "flex", background: theme.bar, borderTop: `2px solid ${GOLD}`, flexShrink: 0, paddingBottom: "env(safe-area-inset-bottom)" }}>
           {TAB_ORDER.map(k => {
             const active = tab === k;
             const Icon = k === "chats" ? MessageSquare : k === "actus" ? Newspaper : k === "calls" ? Phone : k === "communities" ? Users : Settings;
