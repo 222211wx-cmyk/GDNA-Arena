@@ -136,7 +136,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     handledCmd.current = command.id;
     switch (command.name) {
       case "search": scrollRef.current?.scrollTo({ top: 0 }); break;
-      case "compose": composeBoxRef.current?.scrollIntoView({ block: "center" }); setTimeout(() => composeRef.current?.focus(), 120); break;
+      case "compose": setProfileOpen(username); setTimeout(() => composeRef.current?.focus(), 150); break;
       case "story": setStoryDraft(""); break;
       case "publishSettings": setShowPubSettings(v => !v); break;
       case "deleteMode": setDeleteMode(v => { if (!v) showToast(t.deleteMode); return !v; }); break;
@@ -364,12 +364,45 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
 
   const chip = (active: boolean): React.CSSProperties => ({ ...noMin, padding: "6px 14px", borderRadius: 999, border: `1px solid ${GOLD_A(active ? 1 : 0.35)}`, background: active ? GOLD : "transparent", color: active ? "#000" : GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer" });
 
+  const composeBox = (
+        <div ref={composeBoxRef} data-testid="compose-box" style={{ margin: "0 16px 16px", padding: 14, borderRadius: 18, border: `1px solid ${GOLD_A(0.45)}`, background: "#121212" }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+            <Avatar name={username} size={42} />
+            <textarea ref={composeRef} value={text} onChange={e => setText(e.target.value)} placeholder={t.write} rows={2} dir="auto" data-testid="compose-input"
+              style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 16, resize: "none", fontFamily: "inherit", lineHeight: 1.5, paddingTop: 8 }} />
+          </div>
+          <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
+            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
+          <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style={{ display: "none" }} data-testid="compose-video-input"
+            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("video"); setMediaUrl(url); } }} />
+          {mediaKind === "video" && mediaUrl.startsWith("/api/social/v2/media/") && (
+            <video src={mediaUrl} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: 260, borderRadius: 12, marginTop: 8, display: "block", background: "#000" }} />
+          )}
+          {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
+            <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
+          )}
+          {mediaKind && !mediaUrl.startsWith("/api/social/v2/media/") && (
+            <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} placeholder={t.mediaPh} dir="ltr" data-testid="compose-media-url"
+              style={{ width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: "0 12px", color: "#fff", fontSize: 14, outline: "none" }} />
+          )}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+            {([
+              ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
+              ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), mediaKind === "video"],
+              ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
+            ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
+              <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
+            ))}
+          </div>
+        </div>
+  );
+
   return (
     <>
       <div ref={scrollRef} data-testid="actus-scroll" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
         {/* Profiles row, Messenger style: big round avatars, "+" on mine, green dot for online */}
         <div data-testid="stories-row" style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 14px 10px" }}>
-          <button type="button" data-testid="story-me" onClick={() => setStoryDraft("")}
+          <button type="button" data-testid="story-me" onClick={() => setProfileOpen(username)}
             style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
             <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
               <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: myStories.length ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={username} size={72} /></span>
@@ -404,38 +437,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           </div>
         )}
 
-        {/* Compose box */}
-        <div ref={composeBoxRef} data-testid="compose-box" style={{ margin: "0 16px 16px", padding: 14, borderRadius: 18, border: `1px solid ${GOLD_A(0.45)}`, background: "#121212" }}>
-          <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-            <Avatar name={username} size={42} />
-            <textarea ref={composeRef} value={text} onChange={e => setText(e.target.value)} placeholder={t.write} rows={2} dir="auto" data-testid="compose-input"
-              style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 16, resize: "none", fontFamily: "inherit", lineHeight: 1.5, paddingTop: 8 }} />
-          </div>
-          <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
-            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
-          <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style={{ display: "none" }} data-testid="compose-video-input"
-            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("video"); setMediaUrl(url); } }} />
-          {mediaKind === "video" && mediaUrl.startsWith("/api/social/v2/media/") && (
-            <video src={mediaUrl} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: 260, borderRadius: 12, marginTop: 8, display: "block", background: "#000" }} />
-          )}
-          {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
-            <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
-          )}
-          {mediaKind && !mediaUrl.startsWith("/api/social/v2/media/") && (
-            <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} placeholder={t.mediaPh} dir="ltr" data-testid="compose-media-url"
-              style={{ width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: "0 12px", color: "#fff", fontSize: 14, outline: "none" }} />
-          )}
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-            {([
-              ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
-              ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), mediaKind === "video"],
-              ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
-            ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
-              <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
-            ))}
-          </div>
-        </div>
-
         {/* Posts: hidden until the user asks; tapping a profile shows that person's posts */}
         {visiblePosts.pinned && renderPost(visiblePosts.pinned, true)}
         <button type="button" data-testid="feed-toggle" onClick={() => setShowFeed(v => !v)}
@@ -460,6 +461,9 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                 <p style={{ margin: 0, fontWeight: 800, color: "#fff" }}>{profileOpen}</p>
                 <p style={{ margin: 0, fontSize: 12, color: onlineUsers.includes(profileOpen) ? "#22c55e" : "#ffffff70" }}>{onlineUsers.includes(profileOpen) ? "● online" : ""}</p>
               </div>
+              {profileOpen === username && (
+                <button type="button" data-testid="profile-add-story" onClick={() => setStoryDraft("")} style={{ ...chip(false), display: "flex", alignItems: "center", gap: 4 }}><Plus size={15} />{t.addStory}</button>
+              )}
               {items.length > 0 && (
                 <button type="button" data-testid="profile-stories" onClick={() => { setViewer({ name: profileOpen, items, idx: 0 }); }}
                   style={{ ...chip(true) }}>Story ({items.length})</button>
@@ -468,6 +472,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                 style={{ ...noMin, width: 40, height: 40, padding: 0, borderRadius: "50%", border: 0, background: "#ffffff14", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={20} /></button>
             </div>
             <div style={{ flex: 1, overflowY: "auto", paddingTop: 12 }}>
+              {profileOpen === username && composeBox}
               {ps.map(p => renderPost(p, false))}
               {ps.length === 0 && <p style={{ color: "#666", textAlign: "center", marginTop: 24, fontSize: 14 }}>{t.noPosts}</p>}
             </div>
