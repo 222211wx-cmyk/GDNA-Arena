@@ -24,10 +24,8 @@ import {
 import { peerTransfer } from "@/client/lib/peer-transfer";
 export { fetchAgoraToken } from "@/client/lib/communication";
 import {
-  encryptCallSecret,
   decryptCallSecret,
   ensureDeviceIdentity,
-  type E2ERecipientKey,
 } from "@/lib/amis-e2ee";
 import {
   clearSecureDeviceRegistration,
@@ -2461,33 +2459,24 @@ export function useCall(user: { id: number; username: string } | null) {
 
       // One key lookup, no waiting. If the callee has no E2E key yet the call
       // still goes out immediately, just without E2E frame encryption.
-      let recipients: E2ERecipientKey[] | null = null;
+      // Open calls: no call secret and no device envelope. The callee id is
+      // still read for recording participants.
       let calleeUserId: number | null = null;
       try {
         const keyResponse = await fetch(
           apiPath(`/api/messages/e2e/users/${encodeURIComponent(targetUsername)}/key`),
           { credentials: "include" },
         );
-        const keyData = await keyResponse.json().catch(() => ({})) as { keys?: E2ERecipientKey[]; userId?: number };
+        const keyData = await keyResponse.json().catch(() => ({})) as { userId?: number };
         if (Number.isSafeInteger(keyData.userId)) calleeUserId = keyData.userId!;
-        if (keyResponse.ok && keyData.keys?.length) recipients = keyData.keys;
-      } catch { /* proceed unencrypted */ }
-      const recordingPeerId = recipients?.[0]?.userId ?? calleeUserId;
-      if (typeof recordingPeerId === "number" && Number.isSafeInteger(recordingPeerId)) {
-        setRecordingParticipantIds([user.id, recordingPeerId]);
+      } catch { /* proceed without the callee id */ }
+      if (typeof calleeUserId === "number") {
+        setRecordingParticipantIds([user.id, calleeUserId]);
       }
-      let e2e: { devices: Record<string, unknown> } | undefined;
-      let callSecret = "";
-      if (recipients) {
-        callSecret = randomSecret();
-        const wrappedDevices = await Promise.all(recipients.map(async recipient => [
-          recipient.deviceId,
-          await encryptCallSecret(callSecret, recipient),
-        ] as const));
-        e2e = { devices: Object.fromEntries(wrappedDevices) };
-      }
+      const e2e: undefined = undefined;
+      const callSecret = "";
       callSecretRef.current = callSecret;
-      setCallUnencrypted(!recipients);
+      setCallUnencrypted(false);
 
       let offer: RTCSessionDescriptionInit | null = null;
       const selectedConfig = await fetchCallRtcConfig();
@@ -3127,11 +3116,4 @@ export function useCall(user: { id: number; username: string } | null) {
     soundBlocked, enableCallSound,
     secureCallRegistrationStatus, secureCallRegistrationError, retrySecureCallRegistration, callUnencrypted,
   };
-}
-
-function randomSecret(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }

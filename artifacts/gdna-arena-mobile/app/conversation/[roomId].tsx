@@ -39,6 +39,16 @@ type Stored = {
 };
 type Visible = Stored & { payload?: SecurePayload; error?: string };
 type Response = { room: { name?: string | null }; messages: Stored[]; pagination: { hasMore: boolean; nextCursor: string | null }; localRevision?: number };
+// Open messaging: plain text is stored readable. Plain attachment envelopes
+// ("plain:v1:") written by the web app carry their attachment metadata in clear.
+function openPayload(content: string | null | undefined): SecurePayload | null {
+  if (typeof content !== 'string' || content.startsWith('e2e:v1:')) return null;
+  if (content.startsWith('plain:v1:')) {
+    try { return JSON.parse(content.slice('plain:v1:'.length)) as SecurePayload; } catch { return null; }
+  }
+  return { kind: 'text', text: content };
+}
+
 type SendVariables = { payload: SecurePayload; fileUrl?: string; content?: string; clientMessageId?: string };
 type SendResponse = { message: Stored };
 type MessagingEntitlement = { hasActiveSubscription: boolean; canSendMessages: boolean; freeMessagesRemaining: number };
@@ -182,7 +192,10 @@ function ConversationHistory({ id }: { id: number }) {
     const revision = data.localRevision ?? messageRevision.current;
     const generation = historyGeneration.current;
     const hydrated = await Promise.all(data.messages.map(async message => {
-      if (!message.content?.startsWith('e2e:v1:')) return { ...message, error: 'Legacy message' };
+      if (!message.content?.startsWith('e2e:v1:')) {
+        const open = openPayload(message.content);
+        return open ? { ...message, payload: open } : { ...message, error: 'Message unavailable on this device.' };
+      }
       try {
         return { ...message, payload: await decryptPayload(message.content, user.id) };
       } catch {
@@ -299,9 +312,10 @@ function ConversationHistory({ id }: { id: number }) {
           const message = incoming.message;
           let visible: Visible;
           try {
+            const open = message.content?.startsWith('e2e:v1:') ? null : openPayload(message.content);
             visible = message.content?.startsWith('e2e:v1:')
               ? { ...message, payload: await decryptPayload(message.content, user.id) }
-              : { ...message, error: 'Legacy message' };
+              : open ? { ...message, payload: open } : { ...message, error: 'Message unavailable on this device.' };
           } catch {
             visible = { ...message, error: 'Message unavailable on this device.' };
           }
@@ -341,6 +355,8 @@ function ConversationHistory({ id }: { id: number }) {
           ...(variables.clientMessageId ? { clientMessageId: variables.clientMessageId } : {}) },
       );
       if (variables.content) return post(variables.content);
+      // Open messaging: text is sent readable, no recipient keys required.
+      if (variables.payload.kind === 'text') return post(variables.payload.text);
       return withKeyRefreshRetry(async keys => {
         variables.content = await encryptPayload(variables.payload, keys);
         return post(variables.content);

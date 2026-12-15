@@ -134,7 +134,7 @@ export function sendFcm(target: FcmSendTarget): Promise<unknown> {
 
 export type GroupCallType = "audio" | "video";
 export const GROUP_APIS = {
-  create(input: { roomId: number; type: GroupCallType; deviceId: string; e2e: unknown }) {
+  create(input: { roomId: number; type: GroupCallType; deviceId: string; e2e?: unknown }) {
     return requestJson<unknown>("/api/communication/groups", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
     });

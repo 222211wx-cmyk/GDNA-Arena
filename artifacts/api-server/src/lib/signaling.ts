@@ -412,13 +412,13 @@ export function attachSignalingServer(httpServer: Server, sessionMiddleware: Req
           stage = "block-policy";
           if (await currentCallBlocked(self.userId, callee.id)) { send(ws, { type: "call-blocked", callId: msg.callId }); return; }
           stage = "secure-envelope";
-          if (msg.e2e !== undefined && !await validateEnvelope(callee.id, msg.e2e)) { send(ws, { type: "call-unavailable", callId: msg.callId, code: "SECURE_DEVICE_KEYS_CHANGED", reason: "secure-device-keys-changed" }); return; }
+          // Open calls: any device-key envelope from an older client is ignored, never enforced.
           stage = "durable-create";
           const record = await createAuthoritativeCall({
             callId: msg.callId, caller: { id: self.userId, name: self.username, avatar: await callerAvatar(self.userId) },
             callee: { id: callee.id, name: callee.username.toLowerCase(), avatar: null }, type: msg.video ? "video" : "voice",
             deferredMedia: msg.deferredMedia === true, transport: msg.deferredMedia ? { provider: "webrtc", version: 1 } : (msg.transport ?? { provider: offeredProvider, version: 1 }),
-            initialOffer: msg.offer, latestOffer: msg.offer, e2e: msg.e2e as Record<string, unknown> | undefined, callerDeviceId: self.deviceId, callerSessionId: self.sessionId,
+            initialOffer: msg.offer, latestOffer: msg.offer, e2e: undefined, callerDeviceId: self.deviceId, callerSessionId: self.sessionId,
             notifyOffline: ![...(byUserId.get(callee.id) ?? [])].some(client => client.ws.readyState === WebSocket.OPEN),
           });
           self.observedCalls.add(record.callId);

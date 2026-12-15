@@ -97,23 +97,21 @@ router.post("/communication/groups", limiter, async (req, res): Promise<void> =>
   const body = req.body ?? {};
   if (!caller) { res.status(401).json({ error: "Not authenticated" }); return; }
   if (!validRoomId(body.roomId) || (body.type !== "video" && body.type !== "voice" && body.type !== "audio") ||
-      !validDevice(body.deviceId) || !validEnvelope(body.e2e)) {
+      !validDevice(body.deviceId) || (body.e2e !== undefined && body.e2e !== null && !validEnvelope(body.e2e))) {
     res.status(400).json({ error: "Invalid group call request" }); return;
   }
   try {
     if (!await currentGroupCallMember(body.roomId, caller)) { res.status(403).json({ error: "Current group membership is required" }); return; }
-    if (!await ownedE2eeDevice(caller, body.deviceId)) { res.status(403).json({ error: "Registered E2EE device is required" }); return; }
+    // Open calls: no device-key envelope is required. A legacy client that still
+    // sends one is accepted but the envelope is not stored or enforced.
     const group = await roster(body.roomId, caller);
-    if (group.participants.length < 2 || !group.deviceIds.includes(body.deviceId) ||
-      group.deviceIds.length !== Object.keys(body.e2e.devices).length ||
-      group.deviceIds.some(deviceId => !Object.hasOwn(body.e2e.devices, deviceId) ||
-        body.e2e.fingerprints[deviceId] !== group.fingerprints[deviceId])) {
-      res.status(409).json({ error: "Current member E2EE device envelope is incomplete" }); return;
+    if (group.participants.length < 2) {
+      res.status(409).json({ error: "A group call needs at least two members" }); return;
     }
     const participants = group.participants.map(participant => participant.userId === caller
       ? { ...participant, deviceId: body.deviceId, sessionTag: callSessionBinding(req.sessionID) }
       : participant);
-    const call = await createGroupCall({ roomId: body.roomId, creatorId: caller, type: body.type === "audio" ? "voice" : body.type, e2e: body.e2e, participants });
+    const call = await createGroupCall({ roomId: body.roomId, creatorId: caller, type: body.type === "audio" ? "voice" : body.type, e2e: { devices: {} }, participants });
     void Promise.all(group.pushRecipients.map(recipientId => sendAuthoritativeGroupCallPush({
       callId: call.callId, roomId: call.roomId,
       callerName: participants.find(participant => participant.userId === caller)!.username,
@@ -167,7 +165,11 @@ async function transition(req: Request, res: any, action: "answer" | "end" | "re
   try {
     const call = await getGroupCall(String(req.params.callId));
     if (!call) { res.status(404).json({ error: "Group call not found" }); return; }
-    if (!isStoredGroupCallParticipant(call, member) || !await currentGroupCallMember(call.roomId, member) || !await ownedE2eeDevice(member, deviceId)) {
+    if (!isStoredGroupCallParticipant(call, member) || !await currentGroupCallMember(call.roomId, member)) {
+      res.status(403).json({ error: "Current group call membership is required" }); return;
+    }
+    // Calls created before encryption was removed keep their device check.
+    if (Object.keys(call.e2e.devices).length > 0 && !await ownedE2eeDevice(member, deviceId)) {
       res.status(403).json({ error: "Current group membership and E2EE device are required" }); return;
     }
     if (action === "answer" && call.e2e.fingerprints) {
