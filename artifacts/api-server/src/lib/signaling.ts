@@ -87,6 +87,8 @@ function clientsForUsername(name: string) { return clients.get(name.toLowerCase(
 function findByUsername(name: string) { return [...clientsForUsername(name)].find(client => client.ws.readyState === WebSocket.OPEN); }
 function broadcastToUser(userId: number, data: object) { for (const client of byUserId.get(userId) ?? []) send(client.ws, data); }
 export { broadcastToUser };
+/** Real users with an open, authenticated socket right now. */
+export function onlineUserIds(): number[] { return [...byUserId.entries()].filter(([, set]) => [...set].some(c => c.ws.readyState === WebSocket.OPEN)).map(([id]) => id); }
 function addClient(client: Client) {
   const named = clients.get(client.username) ?? new Set<Client>(); named.add(client); clients.set(client.username, named);
   const identified = byUserId.get(client.userId) ?? new Set<Client>(); identified.add(client); byUserId.set(client.userId, identified);

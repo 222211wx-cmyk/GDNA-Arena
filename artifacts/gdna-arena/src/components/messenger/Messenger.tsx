@@ -957,7 +957,7 @@ function AppelsTab({ query, st, lang, user, onNewCall, onCallBack, onRecall, con
   }
 
   const q = query.trim().toLowerCase();
-  const callKind = (r: CallRecord): "in" | "out" | "missed" => r.callerId === user.id ? "out" : r.status === "missed" ? "missed" : "in";
+  const callKind = (r: CallRecord): "in" | "out" | "missed" => r.callerId === user.id ? "out" : r.status === "answered" ? "in" : "missed";
   const baseRecords = records
     .filter(r => new Date(r.startedAt).getTime() > clearedAt)
     .filter(r => !q || peer(r).toLowerCase().includes(q));
@@ -3081,7 +3081,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const callLine = (r: CallRecord) => {
     const out = r.callerId === user.id;
     const kind = r.callType === "video" ? ht("video") : ht("voice");
-    const what = r.status === "missed" ? (out ? ht("callNoAnswer") : ht("callMissed")) : (out ? ht("callOutgoing") : ht("callIncoming"));
+    const what = out ? (r.status === "answered" ? ht("callOutgoing") : ht("callNoAnswer")) : (r.status === "answered" ? ht("callIncoming") : ht("callMissed"));
     return `📞 ${what} · ${kind}`;
   };
   const homeCallBtn: React.CSSProperties = { width: 38, height: 38, minWidth: 0, minHeight: 0, padding: 0, flexShrink: 0, borderRadius: 12, border: `1px solid ${GOLD_A(0.35)}`, background: GOLD_A(0.08), color: GOLD, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" };

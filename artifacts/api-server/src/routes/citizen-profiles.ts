@@ -3,9 +3,10 @@ import multer from "multer";
 import rateLimit from "express-rate-limit";
 import { randomUUID } from "node:crypto";
 import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
-import { pool, db, citizenProfilesTable, citizenListingsTable } from "@workspace/db";
+import { pool, db, citizenProfilesTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { CitizenSaveProfileBody, CitizenCreateListingBody, CitizenAssistantBody } from "@workspace/api-zod";
+import { onlineUserIds, broadcastToUser } from "../lib/signaling";
 import { ageFromBirthDate } from "../lib/age";
 import { citizenBlocked, citizenIdentity, citizenProjection } from "../lib/citizen-projection";
 import { CITIZEN_CITIES, CITIZEN_INTERESTS, CITIZEN_FIELDS, citizenCompatibility, citizenImageType, assistantConsentAllowed, canSeeCitizen } from "../lib/citizen-policy";
@@ -184,28 +185,68 @@ router.delete("/citizen-profiles/:username/follow", auth, async (req, res) => {
   res.json({ success: true });
 });
 
-async function listingProjection(row: typeof citizenListingsTable.$inferSelect, viewer?: number) {
+const SERVICE_GATES = ["ai_lab", "creators", "cyber_vault", "growth"] as const;
+type ListingRow = { id: number; userId: number; type: string; title: string; description: string; price: string | number; city: string | null; createdAt: Date; gate?: string | null; deliveryDays?: number | null; guarantee?: string | null };
+const LISTING_COLS = "id, user_id AS \"userId\", type, title, description, price, city, created_at AS \"createdAt\", gate, delivery_days AS \"deliveryDays\", guarantee";
+async function listingProjection(row: ListingRow, viewer?: number, online?: Set<number>) {
   const seller = await citizenProjection(row.userId, viewer);
   if (!seller || !canSeeCitizen(seller.visibility, seller.isSelf, seller.isFriend)) return null;
-  return { id: row.id, type: row.type, title: row.title, description: row.description, price: Number(row.price), city: seller.city ? row.city : null, createdAt: row.createdAt.toISOString(), seller };
+  return {
+    id: row.id, type: row.type, title: row.title, description: row.description, price: Number(row.price),
+    city: seller.city ? row.city : null, createdAt: row.createdAt.toISOString(), seller,
+    gate: row.gate ?? null, deliveryDays: row.deliveryDays ?? null, guarantee: row.guarantee ?? null,
+    online: (online ?? new Set(onlineUserIds())).has(row.userId),
+  };
 }
 router.get("/citizen-listings", async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
-  if ((req.query.type !== undefined && !["market","service"].includes(String(req.query.type))) || !validCity(req.query.city)) { res.status(400).json({ error: "Invalid listing filter" }); return; }
-  const rows = await db.select().from(citizenListingsTable).limit(200);
+  const gate = req.query.gate === undefined ? undefined : String(req.query.gate);
+  if ((req.query.type !== undefined && !["market","service"].includes(String(req.query.type))) || !validCity(req.query.city) || (gate !== undefined && !(SERVICE_GATES as readonly string[]).includes(gate))) { res.status(400).json({ error: "Invalid listing filter" }); return; }
+  const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase().slice(0, 60) : "";
+  const rows = (await pool.query<ListingRow>(`SELECT ${LISTING_COLS} FROM citizen_listings ORDER BY id DESC LIMIT 200`)).rows;
+  const online = new Set(onlineUserIds());
   const listings = [];
   for (const row of rows) {
-    const item = await listingProjection(row, req.session?.userId);
-    if (item && (!req.query.type || item.type === req.query.type) && (!req.query.city || item.city === req.query.city)) listings.push(item);
+    if (req.query.type && row.type !== req.query.type) continue;
+    if (gate && row.gate !== gate) continue;
+    if (q && !`${row.title} ${row.description}`.toLowerCase().includes(q)) continue;
+    const item = await listingProjection(row, req.session?.userId, online);
+    if (item && (!req.query.city || item.city === req.query.city)) listings.push(item);
   }
+  // Online providers first, then newest.
+  listings.sort((a, b) => Number(b.online) - Number(a.online));
   res.json({ listings });
 });
+router.get("/citizen-listings/:id", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const lid = Number(req.params.id);
+  if (!Number.isSafeInteger(lid) || lid < 1) { res.status(400).json({ error: "Invalid listing ID" }); return; }
+  const row = (await pool.query<ListingRow>(`SELECT ${LISTING_COLS} FROM citizen_listings WHERE id=$1`, [lid])).rows[0];
+  const item = row ? await listingProjection(row, req.session?.userId) : null;
+  if (!item) { res.status(404).json({ error: "Listing not found" }); return; }
+  res.json(item);
+});
 router.post("/citizen-listings", auth, limited, async (req, res) => {
-  const parsed = CitizenCreateListingBody.strict().safeParse(req.body);
+  const raw = req.body && typeof req.body === "object" ? { ...req.body } : {};
+  const { gate, deliveryDays, guarantee } = raw as { gate?: unknown; deliveryDays?: unknown; guarantee?: unknown };
+  delete raw.gate; delete raw.deliveryDays; delete raw.guarantee;
+  const parsed = CitizenCreateListingBody.strict().safeParse(raw);
   if (!parsed.success || !validCity(parsed.data.city) || !parsed.data.title.trim() || !parsed.data.description.trim()) { res.status(400).json({ error: "Invalid listing" }); return; }
   const data = parsed.data;
-  const [row] = await db.insert(citizenListingsTable).values({ ...data, price: data.price.toFixed(2), userId: req.session.userId! }).returning();
-  res.status(201).json(await listingProjection(row!, req.session.userId));
+  let g: string | null = null, days: number | null = null, guar: string | null = null;
+  if (data.type === "service") {
+    if (typeof gate !== "string" || !(SERVICE_GATES as readonly string[]).includes(gate) ||
+        !Number.isInteger(deliveryDays) || (deliveryDays as number) < 1 || (deliveryDays as number) > 365 ||
+        typeof guarantee !== "string" || !guarantee.trim() || guarantee.length > 200) {
+      res.status(400).json({ error: "Service needs a gate, delivery days (1-365) and a guarantee" }); return;
+    }
+    g = gate; days = deliveryDays as number; guar = guarantee.trim();
+  }
+  const row = (await pool.query<ListingRow>(
+    `INSERT INTO citizen_listings (user_id, type, title, description, price, city, gate, delivery_days, guarantee)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${LISTING_COLS}`,
+    [req.session.userId, data.type, data.title.trim(), data.description.trim(), data.price.toFixed(2), data.city ?? null, g, days, guar])).rows[0]!;
+  res.status(201).json(await listingProjection(row, req.session.userId));
 });
 router.delete("/citizen-listings/:id", auth, async (req, res) => {
   const id = Number(req.params.id);
@@ -213,6 +254,112 @@ router.delete("/citizen-listings/:id", auth, async (req, res) => {
   const result = await pool.query("DELETE FROM citizen_listings WHERE id=$1 AND user_id=$2 RETURNING id", [id, req.session.userId]);
   if (!result.rowCount) { res.status(404).json({ error: "Listing not found" }); return; }
   res.json({ success: true });
+});
+
+// ── Services radar: every number is computed from live server state, never hard-coded ──
+const validGate = (g: unknown): g is string => typeof g === "string" && (SERVICE_GATES as readonly string[]).includes(g);
+router.get("/services/radar", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const gate = req.query.gate === undefined || req.query.gate === "" ? undefined : String(req.query.gate);
+  if (gate !== undefined && !validGate(gate)) { res.status(400).json({ error: "Invalid gate" }); return; }
+  const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase().slice(0, 60) : "";
+  const me = req.session?.userId;
+  const online = onlineUserIds();
+  if (!online.length) { res.json({ onlineUsers: 0, arcotimeNow: 0, sameSearch: 0, experts: 0, expertUserIds: [] }); return; }
+  // Arcotime now = online users who searched in the last 30 minutes (search_trace is the Arcotime signal).
+  const arco = await pool.query<{ n: number }>(
+    `SELECT COUNT(DISTINCT user_id)::int AS n FROM search_trace WHERE user_id = ANY($1::int[]) AND created_at > now() - interval '30 minutes'`, [online]);
+  let sameSearch = 0;
+  if (q.length >= 2) {
+    const same = await pool.query<{ n: number }>(
+      `SELECT COUNT(DISTINCT user_id)::int AS n FROM search_trace WHERE user_id = ANY($1::int[]) AND ($2::int IS NULL OR user_id <> $2) AND term LIKE $3 AND created_at > now() - interval '24 hours'`,
+      [online, me ?? null, `%${q.replace(/[%_\\]/g, "")}%`]);
+    sameSearch = same.rows[0]?.n ?? 0;
+  }
+  const ex = await pool.query<{ user_id: number }>(
+    `SELECT DISTINCT user_id FROM citizen_listings WHERE type='service' AND user_id = ANY($1::int[]) AND ($2::text IS NULL OR gate = $2)
+       AND ($3 = '' OR lower(title || ' ' || description) LIKE $4)`,
+    [online, gate ?? null, q, `%${q.replace(/[%_\\]/g, "")}%`]);
+  res.json({ onlineUsers: online.length, arcotimeNow: arco.rows[0]?.n ?? 0, sameSearch, experts: ex.rows.length, expertUserIds: ex.rows.map(r => r.user_id) });
+});
+
+// ── Live Drop: urgent task sent only to real, currently-online experts of the chosen gate ──
+const dropLimited = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: true, legacyHeaders: false });
+type DropRow = { id: number; requester_id: number; gate: string; title: string; description: string; budget: string | null; status: string; accepted_by: number | null; accepted_service_id: number | null; created_at: Date; expires_at: Date; pending?: number; rejected?: number; total?: number };
+const dropView = (d: DropRow) => {
+  const expired = d.status === "pending" && d.expires_at.getTime() < Date.now();
+  return { id: d.id, gate: d.gate, title: d.title, description: d.description, budget: d.budget === null ? null : Number(d.budget),
+    status: expired ? "expired" : d.status, acceptedBy: d.accepted_by, acceptedServiceId: d.accepted_service_id,
+    createdAt: d.created_at.toISOString(), expiresAt: d.expires_at.toISOString(),
+    targets: d.total ?? 0, pending: d.pending ?? 0, rejected: d.rejected ?? 0 };
+};
+const DROP_SELECT = `SELECT d.*, COUNT(t.expert_id)::int AS total, COUNT(*) FILTER (WHERE t.status='pending')::int AS pending, COUNT(*) FILTER (WHERE t.status='rejected')::int AS rejected
+  FROM service_live_drops d LEFT JOIN service_live_drop_targets t ON t.drop_id = d.id`;
+router.post("/services/live-drops", auth, dropLimited, async (req, res) => {
+  const me = req.session.userId!;
+  const { gate, title, description, budget } = (req.body ?? {}) as Record<string, unknown>;
+  if (!validGate(gate) || typeof title !== "string" || !title.trim() || title.length > 120 ||
+      (description !== undefined && (typeof description !== "string" || description.length > 1000)) ||
+      (budget !== undefined && budget !== null && (typeof budget !== "number" || !(budget >= 0) || budget > 1e9))) {
+    res.status(400).json({ error: "Invalid live drop" }); return;
+  }
+  const online = onlineUserIds().filter(id => id !== me);
+  const cand = online.length ? (await pool.query<{ user_id: number; service_id: number }>(
+    `SELECT DISTINCT ON (user_id) user_id, id AS service_id FROM citizen_listings WHERE type='service' AND gate=$1 AND user_id = ANY($2::int[]) ORDER BY user_id, id DESC`, [gate, online])).rows : [];
+  const targets: { user_id: number; service_id: number }[] = [];
+  for (const c of cand) { if ((await citizenProjection(c.user_id, me))?.canMessage) targets.push(c); }
+  if (!targets.length) { res.status(409).json({ error: "No expert in this gate is online right now", code: "no_experts_online" }); return; }
+  const client = await pool.connect();
+  let drop: DropRow;
+  try {
+    await client.query("BEGIN");
+    drop = (await client.query<DropRow>(
+      `INSERT INTO service_live_drops (requester_id, gate, title, description, budget, expires_at) VALUES ($1,$2,$3,$4,$5, now() + interval '15 minutes') RETURNING *`,
+      [me, gate, title.trim(), typeof description === "string" ? description.trim() : "", typeof budget === "number" ? budget.toFixed(2) : null])).rows[0]!;
+    for (const t of targets) await client.query("INSERT INTO service_live_drop_targets (drop_id, expert_id, service_id) VALUES ($1,$2,$3)", [drop.id, t.user_id, t.service_id]);
+    await client.query("COMMIT");
+  } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+  const view = dropView({ ...drop, total: targets.length, pending: targets.length, rejected: 0 });
+  for (const t of targets) broadcastToUser(t.user_id, { type: "service-live-drop", drop: view });
+  res.status(201).json(view);
+});
+router.get("/services/live-drops/mine", auth, async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const rows = (await pool.query<DropRow>(`${DROP_SELECT} WHERE d.requester_id=$1 AND d.created_at > now() - interval '24 hours' GROUP BY d.id ORDER BY d.id DESC LIMIT 10`, [req.session.userId])).rows;
+  res.json({ drops: rows.map(dropView) });
+});
+router.get("/services/live-drops/incoming", auth, async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const rows = (await pool.query<DropRow & { requester_name: string }>(
+    `SELECT d.*, u.username AS requester_name FROM service_live_drops d JOIN service_live_drop_targets t ON t.drop_id=d.id AND t.expert_id=$1 AND t.status='pending'
+       JOIN users u ON u.id=d.requester_id WHERE d.status='pending' AND d.expires_at > now() ORDER BY d.id DESC LIMIT 10`, [req.session.userId])).rows;
+  res.json({ drops: rows.map(r => ({ ...dropView(r), requesterName: r.requester_name, requesterId: r.requester_id })) });
+});
+router.post("/services/live-drops/:id/respond", auth, async (req, res) => {
+  const me = req.session.userId!, id = Number(req.params.id);
+  const accept = req.body?.accept;
+  if (!Number.isSafeInteger(id) || id < 1) { res.status(400).json({ error: "Invalid ID" }); return; }
+  if (typeof accept !== "boolean") { res.status(400).json({ error: "accept must be boolean" }); return; }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const t = (await client.query<{ service_id: number }>("SELECT service_id FROM service_live_drop_targets WHERE drop_id=$1 AND expert_id=$2 AND status='pending' FOR UPDATE", [id, me])).rows[0];
+    if (!t) { await client.query("ROLLBACK"); res.status(404).json({ error: "No pending request for you" }); return; }
+    const d = (await client.query<DropRow>("SELECT * FROM service_live_drops WHERE id=$1 FOR UPDATE", [id])).rows[0]!;
+    if (d.status !== "pending" || d.expires_at.getTime() < Date.now()) { await client.query("ROLLBACK"); res.status(409).json({ error: "This request is no longer open" }); return; }
+    await client.query("UPDATE service_live_drop_targets SET status=$3 WHERE drop_id=$1 AND expert_id=$2", [id, me, accept ? "accepted" : "rejected"]);
+    let status = "pending";
+    if (accept) {
+      await client.query("UPDATE service_live_drops SET status='accepted', accepted_by=$2, accepted_service_id=$3 WHERE id=$1", [id, me, t.service_id]);
+      status = "accepted";
+    } else if (!(await client.query("SELECT 1 FROM service_live_drop_targets WHERE drop_id=$1 AND status='pending'", [id])).rows.length) {
+      await client.query("UPDATE service_live_drops SET status='rejected' WHERE id=$1", [id]);
+      status = "rejected";
+    }
+    await client.query("COMMIT");
+    broadcastToUser(d.requester_id, { type: "service-live-drop-update", dropId: id, status, expertId: me });
+    res.json({ status, serviceId: t.service_id, requesterId: d.requester_id });
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
 });
 
 router.post("/ai/citizen-assistant", auth, aiLimited, async (req, res) => {
@@ -242,7 +389,7 @@ router.post("/ai/citizen-assistant", auth, aiLimited, async (req, res) => {
   let context: unknown = { username: target.username, displayName: target.displayName, bio: target.bio, city: target.city, interests: target.interests };
   if (data.section === "translate" || data.section === "auto-reply") context = { text: data.text, targetLanguage: data.targetLanguage };
   if (data.listingId !== undefined) {
-    const [row] = await db.select().from(citizenListingsTable).where(eq(citizenListingsTable.id, data.listingId)).limit(1);
+    const row = (await pool.query<ListingRow>(`SELECT ${LISTING_COLS} FROM citizen_listings WHERE id=$1`, [data.listingId])).rows[0];
     const listing = row ? await listingProjection(row, req.session.userId) : null;
     if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
     context = { title: listing.title, description: listing.description, price: listing.price, city: listing.city };
