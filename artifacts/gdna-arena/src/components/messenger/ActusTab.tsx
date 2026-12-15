@@ -119,6 +119,9 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const composeRef = useRef<HTMLTextAreaElement>(null);
   const composeBoxRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [sheetTop, setSheetTop] = useState(0);
 
   const load = useCallback(async () => {
     const [s, p] = await Promise.all([
@@ -129,6 +132,40 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     setPosts(p.posts ?? []);
   }, []);
   useEffect(() => { void load(); }, [load]);
+
+  // Profile sheet sits under the profiles row so tapping another avatar swaps profiles (no close button).
+  useEffect(() => {
+    if (!profileOpen) return;
+    const sc = scrollRef.current, row = rowRef.current;
+    if (!sc || !row) return;
+    sc.scrollTop = 0;
+    const host = (sheetRef.current?.offsetParent as HTMLElement | null) ?? sc.parentElement;
+    if (!host) return;
+    setSheetTop(row.getBoundingClientRect().bottom - host.getBoundingClientRect().top);
+  }, [profileOpen]);
+
+  // Autoplay the profile's videos when visible; only one plays at a time.
+  useEffect(() => {
+    if (!profileOpen) return;
+    const root = sheetRef.current;
+    if (!root) return;
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        const v = e.target as HTMLVideoElement;
+        if (e.isIntersecting && e.intersectionRatio >= 0.6) {
+          root.querySelectorAll("video").forEach(o => { if (o !== v) o.pause(); });
+          v.muted = false;
+          void v.play().catch(() => { v.muted = true; void v.play().catch(() => {}); });
+        } else v.pause();
+      }
+    }, { root, threshold: [0, 0.6] });
+    const seen = new Set<Element>();
+    const scan = () => root.querySelectorAll("video").forEach(v => { if (!seen.has(v)) { seen.add(v); io.observe(v); } });
+    scan();
+    const mo = new MutationObserver(scan);
+    mo.observe(root, { childList: true, subtree: true });
+    return () => { mo.disconnect(); io.disconnect(); root.querySelectorAll("video").forEach(v => v.pause()); };
+  }, [profileOpen]);
   // Near real-time: refresh stories/posts and the contacts row every 20s while the page is visible.
   const refreshCircle = useCallback(() => {
     if (!username) return;
@@ -400,7 +437,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
         {media && (yt
           ? <a href={media} target="_blank" rel="noreferrer noopener"><img src={`https://img.youtube.com/vi/${yt}/hqdefault.jpg`} alt="" style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", display: "block" }} /></a>
           : isVideoUrl(media)
-            ? <video src={media} controls playsInline style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", display: "block", background: "#000" }} />
+            ? <video src={media} controls playsInline preload="metadata" style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", display: "block", background: "#000", height: "auto", maxHeight: "75vh", objectFit: "contain" }} />
             : <img src={media} alt="" loading="lazy" style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", maxHeight: 420, objectFit: "cover", display: "block" }} />)}
         <footer style={{ display: "flex", alignItems: "center", justifyContent: "space-around", borderTop: "1px solid #ffffff12", paddingTop: 8 }}>
           {([
@@ -448,7 +485,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     <>
       <div ref={scrollRef} data-testid="actus-scroll" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
         {/* Profiles row, Messenger style: big round avatars, "+" on mine, green dot for online */}
-        <div data-testid="stories-row" style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 14px 10px" }}>
+        <div ref={rowRef} data-testid="stories-row" style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 14px 10px" }}>
           <button type="button" data-testid="story-me" onClick={() => setProfileOpen(username)}
             style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
             <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
@@ -461,7 +498,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             const online = onlineUsers.includes(u.name);
             const fresh = u.stories + u.posts;
             return (
-              <button key={u.name} type="button" data-testid={`profile-${u.name}`} onClick={() => setProfileOpen(u.name)}
+              <button key={u.name} type="button" data-testid={`profile-${u.name}`} onClick={() => setProfileOpen(p => p === u.name ? null : u.name)}
                 style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
                 <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
                   <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: fresh ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={u.name} size={72} /></span>
@@ -500,7 +537,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
         const items = stories.filter(x => x.username === profileOpen);
         const ps = posts.filter(x => x.username === profileOpen);
         return (
-          <div role="dialog" data-testid="profile-sheet" style={{ position: "absolute", inset: 0, zIndex: 20, background: "#050505", display: "flex", flexDirection: "column" }}>
+          <div ref={sheetRef} role="dialog" data-testid="profile-sheet" style={{ position: "absolute", top: sheetTop, left: 0, right: 0, bottom: 0, zIndex: 20, background: "#050505", display: "flex", flexDirection: "column" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 14, borderBottom: "1px solid #ffffff14" }}>
               <Avatar name={profileOpen} size={44} />
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -514,8 +551,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                 <button type="button" data-testid="profile-stories" onClick={() => { setViewer({ name: profileOpen, items, idx: 0 }); }}
                   style={{ ...chip(true) }}>Story ({items.length})</button>
               )}
-              <button type="button" onClick={() => setProfileOpen(null)} aria-label={t.close} data-testid="profile-close"
-                style={{ ...noMin, width: 40, height: 40, padding: 0, borderRadius: "50%", border: 0, background: "#ffffff14", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={20} /></button>
             </div>
             <div style={{ flex: 1, overflowY: "auto", paddingTop: 12 }}>
               {profileOpen === username && (
