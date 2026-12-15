@@ -116,7 +116,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const [openComments, setOpenComments] = useState<number | null>(null);
   const [comments, setComments] = useState<Record<number, Comment[]>>({});
   const [commentText, setCommentText] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
   const composeRef = useRef<HTMLTextAreaElement>(null);
   const composeBoxRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -508,6 +507,9 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                 <p style={{ margin: 0, fontWeight: 800, color: "#fff" }}>{profileOpen}</p>
                 <p style={{ margin: 0, fontSize: 12, color: onlineUsers.includes(profileOpen) ? "#22c55e" : "#ffffff70" }}>{onlineUsers.includes(profileOpen) ? "● online" : ""}</p>
               </div>
+              {profileOpen === username && (
+                <button type="button" data-testid="profile-add-story" onClick={() => setStoryDraft("")} style={{ ...chip(false), display: "flex", alignItems: "center", gap: 4 }}><Plus size={15} />{t.addStory}</button>
+              )}
               {items.length > 0 && (
                 <button type="button" data-testid="profile-stories" onClick={() => { setViewer({ name: profileOpen, items, idx: 0 }); }}
                   style={{ ...chip(true) }}>Story ({items.length})</button>

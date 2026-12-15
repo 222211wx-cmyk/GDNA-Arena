@@ -801,7 +801,8 @@ function CommunautesTab({ st, myRoomIds, onJoined, onOpen, onCreate, onViewRelay
 type CallsCommand = { id: number; name: "search" | "settings" | "clearLog" | "filterAll" | "filterIn" | "filterOut" | "filterMissed" };
 const CALLS_CLEARED_KEY = "gdna.callLogClearedAt";
 
-function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connectionTest, onTestConnection, isOnline, onOffline, callActive, callExtras, tabActive, command, myRoomIds, liveRoomIds, onOpenRoom, onStartGroupCall, onNewGroup, onToast }: {
+function AppelsTab({ query, st, lang, user, onNewCall, onCallBack, onRecall, connectionTest, onTestConnection, isOnline, onOffline, callActive, callExtras, tabActive, command, myRoomIds, liveRoomIds, onOpenRoom, onStartGroupCall, onNewGroup, onToast }: {
+  query: string;
   st: Record<string, string>;
   lang: string;
   user: { id: number; username: string };
@@ -830,7 +831,6 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
 }) {
   const [records, setRecords] = useState<CallRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [callFilter, setCallFilter] = useState<"all" | "in" | "out" | "missed">("all");
   const [clearedAt, setClearedAt] = useState<number>(() => {
@@ -842,7 +842,6 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   const [joined, setJoined] = useState<Set<number>>(new Set());
   // A command sent before this tab mounted must not run again.
   const handledCmd = useRef<number | null>(command?.id ?? null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const diaryRef = useRef<HTMLDivElement>(null);
   const [callMenuId, setCallMenuId] = useState<number | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
@@ -903,7 +902,6 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   useEffect(() => {
     if (!command || command.id === handledCmd.current) return;
     handledCmd.current = command.id;
-    if (command.name === "search") searchRef.current?.focus();
     if (command.name === "settings") setShowSettings(s => !s);
     if (command.name === "clearLog") { setClearText(""); setClearOpen(true); }
     if (command.name === "filterAll") setCallFilter("all");
@@ -998,12 +996,6 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
         <button data-testid="calls-icon-log" aria-label={ht("callLog")} title={ht("callLog")} onClick={() => scrollTo(diaryRef.current)} style={tinyBtn}><History size={18} /></button>
         <button data-testid="calls-icon-video" aria-label={ht("videoCall")} title={ht("videoCall")} onClick={guardCall(onNewCall)} style={tinyBtn}><Video size={18} /></button>
         <button data-testid="calls-icon-voice" aria-label={ht("voiceCall")} title={ht("voiceCall")} onClick={guardCall(onNewCall)} style={tinyBtn}><Phone size={18} /></button>
-        <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-          <Search size={18} style={{ position: "absolute", top: 13, insetInlineStart: 14, color: GOLD }} />
-          <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={ht("search")} dir="auto"
-            data-testid="input-calls-search"
-            style={{ width: "100%", boxSizing: "border-box", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, padding: "0 12px", paddingInlineStart: 40, color: "#fff", fontSize: 15, outline: "none" }} />
-        </div>
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: "0 14px 100px" }}>
@@ -1496,9 +1488,12 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   });
   const [rooms,       setRooms]       = useState<DmRoom[]>([]);
   const [roomQuery,   setRoomQuery]   = useState("");
+  const [actusQuery, setActusQuery] = useState("");
+  const [callsQuery, setCallsQuery] = useState("");
+  const topSearchRef = useRef<HTMLInputElement>(null);
+  const focusTopSearch = () => setTimeout(() => topSearchRef.current?.focus(), 60);
   // Page menus: "tools" = the three-lines button, "dots" = the three-dots button. Each page lists its own items.
   const [pageMenu, setPageMenu] = useState<null | "tools" | "dots">(null);
-  const roomSearchRef = useRef<HTMLInputElement>(null);
   // Page 2 (room): own menus, in-chat search, collapsible extras, visual viewport height (keyboard).
   const [chatMenu, setChatMenu] = useState<null | "tools" | "dots">(null);
   const [chatQuery, setChatQuery] = useState("");
@@ -1506,8 +1501,6 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const chatSearchRef = useRef<HTMLInputElement>(null);
   // Page 3 (Actus): menu commands and the room to come back to with a right swipe.
   const [actusCmd, setActusCmd] = useState<ActusCommand | null>(null);
-  const [actusQuery, setActusQuery] = useState("");
-  const actusSearchRef = useRef<HTMLInputElement>(null);
   const sendActus = (name: ActusCommand["name"]) => { setTab("actus"); setActusCmd(c => ({ id: (c?.id ?? 0) + 1, name })); };
   const [callsCmd, setCallsCmd] = useState<CallsCommand | null>(null);
   const sendCalls = (name: CallsCommand["name"]) => { setTab("calls"); setCallsCmd(c => ({ id: (c?.id ?? 0) + 1, name })); };
@@ -3925,25 +3918,29 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             style={{ width: 40, height: 40, minWidth: 0, minHeight: 0, padding: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Menu size={24} />
           </button>
+          {(tab === "actus" || tab === "calls" || tab === "chats") && (() => {
+            const val = tab === "actus" ? actusQuery : tab === "calls" ? callsQuery : roomQuery;
+            const set = tab === "actus" ? setActusQuery : tab === "calls" ? setCallsQuery : setRoomQuery;
+            return (
+              <div style={{ flex: 1, minWidth: 0, height: 40, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 20, display: "flex", alignItems: "center", overflow: "hidden" }}>
+                <Search size={18} style={{ margin: "0 10px", color: GOLD, flexShrink: 0 }} />
+                <input ref={topSearchRef} value={val} onChange={e => set(e.target.value)} placeholder={ht("search")} dir="auto" data-testid="input-top-search"
+                  style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
+              </div>
+            );
+          })()}
           <button onClick={() => setPageMenu(m => m === "dots" ? null : "dots")} title={st.page_settings ?? "إعدادات الصفحة"} aria-label={st.page_settings ?? "إعدادات الصفحة"} aria-expanded={pageMenu === "dots"}
             data-testid="button-page-dots"
             style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <MoreVertical size={24} />
           </button>
-          {tab === "actus" && (
-            <div style={{ position: "absolute", insetInline: 56, top: 6, bottom: 6, display: "flex", alignItems: "center", background: "#1a1a1a", border: `1px solid ${GOLD}`, borderRadius: 999, overflow: "hidden" }}>
-              <Search size={18} style={{ margin: "0 10px", color: GOLD, flexShrink: 0 }} />
-              <input ref={actusSearchRef} value={actusQuery} onChange={e => setActusQuery(e.target.value)} dir="auto" data-testid="input-actus-search" placeholder={lang === "ar" ? "بحث" : lang === "fr" ? "Rechercher" : "Search"}
-                style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
-            </div>
-          )}
           {pageMenu && (() => {
             const close = () => setPageMenu(null);
             const goSettings = () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); };
             const items: Array<[string, string, () => void]> = tab === "actus"
               ? (pageMenu === "tools"
                 ? [
-                    ["search", "بحث", () => sendActus("search")],
+                    ["search", "بحث", () => { sendActus("search"); focusTopSearch(); }],
                     ["new-post", "إنشاء منشور", () => sendActus("compose")],
                     ["my-story", "قصتي", () => sendActus("story")],
                     ["settings", ht("settings"), goSettings],
@@ -3956,7 +3953,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
               : tab === "calls"
               ? (pageMenu === "tools"
                 ? [
-                    ["search", ht("search"), () => sendCalls("search")],
+                    ["search", ht("search"), () => { sendCalls("search"); focusTopSearch(); }],
                     ["new-call", ht("newCall"), () => isOnline ? setShowContacts("call") : blockOffline()],
                     ["f-in", ht("filterIn"), () => sendCalls("filterIn")],
                     ["f-out", ht("filterOut"), () => sendCalls("filterOut")],
@@ -3974,7 +3971,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   ])
               : pageMenu === "tools"
               ? [
-                  ["search", ht("search"), () => { setTab("chats"); setTimeout(() => roomSearchRef.current?.focus(), 50); }],
+                  ["search", ht("search"), () => { setTab("chats"); focusTopSearch(); }],
                   ["new-message", ht("newMessage"), () => isOnline ? setShowContacts("dm") : blockOffline()],
                   ["new-group", ht("createGroup"), () => { setTab("communities"); setShowGroupNew(true); }],
                 ]
@@ -4025,17 +4022,6 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         >
         {tab === "chats" && (
           <>
-            <div style={{ padding: "8px 0 8px" }}>
-              <div style={{ width: "92%", margin: "0 auto", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, display: "flex", alignItems: "center", overflow: "hidden", position: "relative" }}>
-                <Search size={20} style={{ margin: "0 12px", color: GOLD, flexShrink: 0 }} />
-                <input ref={roomSearchRef} value={roomQuery} onChange={e => setRoomQuery(e.target.value)} placeholder={st.search_chats ?? "بحث"} dir="auto"
-                  data-testid="input-room-search"
-                  style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
-                <button type="button" data-testid="button-search-add" aria-label={st.new_chat ?? "+"} title={st.new_chat ?? "+"}
-                  onClick={() => isOnline ? setShowContacts("dm") : blockOffline()}
-                  style={{ width: 58, height: "100%", minWidth: 0, minHeight: 0, padding: 0, border: "none", background: GOLD, color: "#000", fontSize: 32, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}>+</button>
-              </div>
-            </div>
             <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 90px" }}>
               {(roomFlags.archived.length > 0 || showArchived) && (
                 <button type="button" onClick={() => setShowArchived(v => !v)} data-testid="button-toggle-archived"
@@ -4126,11 +4112,11 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         )}
 
         {tab === "actus" && user && (
-          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} query={actusQuery} searchInputRef={actusSearchRef} />
+          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} query={actusQuery} searchInputRef={topSearchRef} />
         )}
 
         {tab === "calls" && (
-          <AppelsTab
+          <AppelsTab query={callsQuery}
             st={st}
             lang={lang}
             user={user}
