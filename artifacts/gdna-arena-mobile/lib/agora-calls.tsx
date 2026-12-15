@@ -22,9 +22,7 @@ import { ApiError, apiGet, apiPost, createAuthenticatedWebSocket, type AuthUser 
 import { assertNetworkOnline, useOnline } from '@/contexts/OnlineContext';
 import {
   decryptCallSecret,
-  encryptCallSecret,
   ensureDeviceIdentity,
-  type DeviceKey,
 } from './e2e';
 
 type CallPhase = 'idle' | 'incoming' | 'ringing' | 'connecting' | 'active' | 'reconnecting';
@@ -131,20 +129,6 @@ async function permissions(video: boolean) {
   // Denial does not authorize a Bluetooth route or prevent an earpiece call.
   if (Number(Platform.Version) >= 31)
     await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT);
-}
-
-async function makeOffer(username: string, secret: string): Promise<E2eOffer> {
-  const target = await apiGet<{ keys: DeviceKey[] }>(
-    `/messages/e2e/users/${encodeURIComponent(username)}/key`,
-  );
-  if (!target.keys.length) throw new Error('The recipient has no active secure device.');
-  const wrapped = await Promise.all(target.keys.map(async key => ({
-    key,
-    envelope: await encryptCallSecret(secret, key),
-  })));
-  return {
-    devices: Object.fromEntries(wrapped.map(({ key, envelope }) => [key.deviceId, envelope])),
-  };
 }
 
 export async function fetchAgoraToken(channel: string, deviceId: string): Promise<Credentials> {
@@ -390,13 +374,15 @@ export function useAgoraCalls(user: AuthUser | null, onIncoming: () => void) {
         new TextEncoder().encode(`gdna-agora:${current.callId}`),
       ));
       if (!stillCurrent()) throw new Error('CALL_SETUP_CANCELLED');
-      const encrypted = engine.enableEncryption(true, {
-        encryptionMode: EncryptionMode.Aes256Gcm2,
-        encryptionKey: secret,
-        encryptionKdfSalt: Array.from(salt),
-      });
-      if (encrypted !== 0) {
-        throw new Error('Mandatory Agora AES-256-GCM2 encryption could not be enabled.');
+      if (secret) {
+        const encrypted = engine.enableEncryption(true, {
+          encryptionMode: EncryptionMode.Aes256Gcm2,
+          encryptionKey: secret,
+          encryptionKdfSalt: Array.from(salt),
+        });
+        if (encrypted !== 0) {
+          throw new Error('Agora AES-256-GCM2 encryption could not be enabled.');
+        }
       }
       if (!stillCurrent()) throw new Error('CALL_SETUP_CANCELLED');
       engine.enableAudio();
@@ -432,8 +418,8 @@ export function useAgoraCalls(user: AuthUser | null, onIncoming: () => void) {
   const beginJoin = useCallback((current: ActiveCall, deviceId: string) => {
     if (joiningCallRef.current === current.callId || engineRef.current) return;
     const secret = secretRef.current;
-    if (!secret) {
-      setError('The secure call key is unavailable.');
+    if (secret === null) {
+      setError('The call is not ready yet.');
       finish('failed', true);
       return;
     }
@@ -461,7 +447,7 @@ export function useAgoraCalls(user: AuthUser | null, onIncoming: () => void) {
     if (message.type === 'call-incoming' && message.callId && message.from) {
       const provider = message.transport?.provider;
       if ((provider !== 'agora' && provider !== 'webrtc') ||
-          message.transport?.version !== 1 || !message.e2e ||
+          message.transport?.version !== 1 ||
           (provider === 'agora' && message.offer !== null)) {
         try { send({ type: 'call-reject', to: message.from, callId: message.callId }); } catch {}
         if (user && deviceIdRef.current)
@@ -483,7 +469,7 @@ export function useAgoraCalls(user: AuthUser | null, onIncoming: () => void) {
             .catch(cause => setError(cause instanceof Error ? cause.message : 'Call rejection could not be queued.'));
         return;
       }
-      incomingE2eRef.current = message.e2e;
+      incomingE2eRef.current = message.e2e ?? { devices: {} };
       incomingProviderRef.current = provider;
       const next: ActiveCall = { callId: message.callId, peer: message.from, video: !!message.video, incoming: true, phase: 'incoming' };
       callRef.current = next;
@@ -640,8 +626,8 @@ export function useAgoraCalls(user: AuthUser | null, onIncoming: () => void) {
     if (!stillCurrent()) throw new Error('CALL_SETUP_CANCELLED');
     deviceIdRef.current = identity.deviceId;
     const callId = `call_${randomUrl(32)}`;
-    const secret = randomUrl(32);
-    const e2e = await makeOffer(peer, secret);
+    const secret = '';
+    const e2e = undefined;
     if (!stillCurrent()) throw new Error('CALL_SETUP_CANCELLED');
     secretRef.current = secret;
     const next: ActiveCall = { callId, peer, video, incoming: false, phase: 'ringing' };
@@ -699,9 +685,9 @@ export function useAgoraCalls(user: AuthUser | null, onIncoming: () => void) {
       if (!stillCurrent()) return;
       const deviceId = identity.deviceId;
       deviceIdRef.current = deviceId;
+      // Open calls carry no envelope; calls from older clients still do.
       const envelope = incomingE2eRef.current.devices[deviceId];
-      if (!envelope) throw new Error('This call was not encrypted for this device.');
-      const secret = await decryptCallSecret(user.id, envelope);
+      const secret = envelope ? await decryptCallSecret(user.id, envelope) : '';
       if (!stillCurrent()) return;
       secretRef.current = secret;
       // Native uses Agora. Negotiate that capability only after the person

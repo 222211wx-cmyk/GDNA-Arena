@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { decryptCallSecret, encryptCallSecret, type E2ERecipientKey } from "@/lib/amis-e2ee";
-import { registerSecureDevice } from "@/lib/secure-device-registration";
+import { ensureDeviceIdentity } from "@/lib/amis-e2ee";
 import { apiPath } from "@/lib/network";
 import { AgoraRTC, fetchAgoraToken, GROUP_APIS as groups, type GroupCallType } from "@/client/lib/communication";
 import type { AuthUser } from "@/contexts/AuthContext";
@@ -62,17 +61,6 @@ function groupNotificationIntent(search: string): {
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function randomCallSecret() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  let binary = "";
-  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
-}
-
-async function encryptionSalt(channel: string) {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`gdna-agora:${channel}`)));
 }
 
 function isParticipant(value: unknown): value is GroupParticipant {
@@ -174,7 +162,8 @@ export function useGroupCall(user: AuthUser | null, directCallStatus: CallStatus
 
   const ensureRegisteredDevice = useCallback(async () => {
     if (!user) throw new Error("Sign in to use group calls.");
-    const identity = await registerSecureDevice(user.id);
+    // Open calls: the device id is only a local session label, no key registration.
+    const identity = await ensureDeviceIdentity(user.id);
     deviceIdRef.current = identity.deviceId;
     return identity;
   }, [user]);
@@ -249,7 +238,6 @@ export function useGroupCall(user: AuthUser | null, directCallStatus: CallStatus
 
   const connectAndPublish = useCallback(async (
     durableCall: GroupCall,
-    secret: string,
     identity: { deviceId: string },
   ) => {
     if (!window.isSecureContext) throw new Error("Group calls require a secure browser connection.");
@@ -257,10 +245,6 @@ export function useGroupCall(user: AuthUser | null, directCallStatus: CallStatus
     const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
     clientRef.current = client;
     attachClientListeners(client);
-    const encryptableClient = client as unknown as {
-      setEncryptionConfig(mode: "aes-256-gcm2", secret: string, salt: Uint8Array): void;
-    };
-    encryptableClient.setEncryptionConfig("aes-256-gcm2", secret, await encryptionSalt(durableCall.channel));
     await client.join(credentials.appId, durableCall.channel, credentials.token, credentials.uid);
 
     // This is deliberately after the durable create/answer and successful join:
@@ -295,35 +279,15 @@ export function useGroupCall(user: AuthUser | null, directCallStatus: CallStatus
     setStatus("calling");
     try {
       const identity = await ensureRegisteredDevice();
-      const keysResponse = await fetch(apiPath(`/api/messages/rooms/${roomId}/e2e-keys`), {
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (!keysResponse.ok) throw new Error("The secure keys for this group are unavailable.");
-      const keyData = await keysResponse.json() as { keys?: E2ERecipientKey[]; missingUserIds?: number[] };
-      if (keyData.missingUserIds?.length || !keyData.keys?.length) {
-        throw new Error("Every group member needs a registered secure device before this call can start.");
-      }
-      if (!keyData.keys.some(key => key.deviceId === identity.deviceId)) {
-        throw new Error("Your secure device is not included in this group.");
-      }
-      const seenDevices = new Set<string>();
-      const secret = randomCallSecret();
-      const devices = Object.fromEntries(await Promise.all(keyData.keys.map(async recipient => {
-        if (seenDevices.has(recipient.deviceId)) throw new Error("The group contains duplicate secure device identifiers.");
-        seenDevices.add(recipient.deviceId);
-        return [recipient.deviceId, (await encryptCallSecret(secret, recipient)).wrappedSecret];
-      })));
       const created = await groups.create({
         roomId,
         type,
         deviceId: identity.deviceId,
-        e2e: { devices, fingerprints: Object.fromEntries(keyData.keys.map(key => [key.deviceId, key.fingerprint])) },
       });
       const durableCall = await getDurableCall((created as { callId?: string }).callId ?? "", created);
       if (!durableCall) throw new Error("The group call was created without a valid durable roster.");
       setCall(durableCall);
-      await connectAndPublish(durableCall, secret, identity);
+      await connectAndPublish(durableCall, identity);
     } catch (startError) {
       await releaseMedia();
       if (mountedRef.current) {
@@ -346,13 +310,8 @@ export function useGroupCall(user: AuthUser | null, directCallStatus: CallStatus
       const answered = await groups.answer(invitation.callId, { deviceId: identity.deviceId });
       const durableCall = await getDurableCall(invitation.callId, answered);
       if (!durableCall || durableCall.status !== "active") throw new Error("This group call is no longer available.");
-      const wrappedSecret = durableCall.e2e.devices[identity.deviceId];
-      if (!wrappedSecret) throw new Error("This secure call was not encrypted for this device.");
-      // Only this browser's own device envelope is ever decrypted, and only
-      // after the server has durably selected this device for Answer.
-      const secret = await decryptCallSecret(user.id, { wrappedSecret, fingerprint: identity.fingerprint });
       setIncoming(null);
-      await connectAndPublish(durableCall, secret, identity);
+      await connectAndPublish(durableCall, identity);
     } catch (answerError) {
       await releaseMedia();
       if (mountedRef.current) setStatus("ringing");

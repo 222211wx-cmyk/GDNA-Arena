@@ -41,7 +41,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
         status={call.callStatus}
         callPhase={call.callPhase}
         peer={call.activePeer}
-        unencrypted={call.callUnencrypted}
         localStream={call.localStream}
         remoteStream={call.remoteStream}
         incomingCall={call.incomingCall}
