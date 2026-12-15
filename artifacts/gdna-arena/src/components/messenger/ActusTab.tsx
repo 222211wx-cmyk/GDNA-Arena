@@ -79,8 +79,8 @@ function when(iso: string, lang: string) {
 // The app has a global `button { min-height: 44px }` rule; small round buttons opt out.
 const noMin: React.CSSProperties = { minWidth: 0, minHeight: 0 };
 
-export default function ActusTab({ username, lang, isOnline, onOffline, command, showToast, onlineUsers = [] }: {
-  username: string; lang: string; isOnline: boolean; onOffline: () => void; onlineUsers?: string[];
+export default function ActusTab({ username, lang, isOnline, onOffline, command, showToast, onlineUsers = [], query = "" }: {
+  query?: string; username: string; lang: string; isOnline: boolean; onOffline: () => void; onlineUsers?: string[];
   command: ActusCommand | null; showToast: (m: string) => void;
 }) {
   // A command that was already sent before this tab mounted must not run again.
@@ -88,7 +88,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const t: Copy = (COPY as unknown as Record<string, Copy>)[lang] ?? COPY.ar;
   const [stories, setStories] = useState<Story[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
-  const [query, setQuery] = useState("");
   const [text, setText] = useState("");
   const [mediaKind, setMediaKind] = useState<null | "photo" | "video">(null);
   const [mediaUrl, setMediaUrl] = useState("");
@@ -109,7 +108,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const [openComments, setOpenComments] = useState<number | null>(null);
   const [comments, setComments] = useState<Record<number, Comment[]>>({});
   const [commentText, setCommentText] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
   const composeRef = useRef<HTMLTextAreaElement>(null);
   const composeBoxRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -137,7 +135,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     if (!command || command.id === handledCmd.current) return;
     handledCmd.current = command.id;
     switch (command.name) {
-      case "search": scrollRef.current?.scrollTo({ top: 0 }); setTimeout(() => searchRef.current?.focus(), 60); break;
+      case "search": scrollRef.current?.scrollTo({ top: 0 }); break;
       case "compose": composeBoxRef.current?.scrollIntoView({ block: "center" }); setTimeout(() => composeRef.current?.focus(), 120); break;
       case "story": setStoryDraft(""); break;
       case "publishSettings": setShowPubSettings(v => !v); break;
@@ -394,15 +392,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
               </button>
             );
           })}
-        </div>
-
-        {/* Search pill */}
-        <div style={{ padding: "8px 0 8px" }}>
-          <div style={{ width: "92%", margin: "0 auto", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, display: "flex", alignItems: "center", overflow: "hidden" }}>
-            <Search size={20} style={{ margin: "0 12px", color: GOLD, flexShrink: 0 }} />
-            <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search} dir="auto" data-testid="input-actus-search"
-              style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
-          </div>
         </div>
 
         {/* Publish settings */}
