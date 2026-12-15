@@ -1,10 +1,11 @@
 import { SOCIAL_MEDIA_URL } from "./social-media";
 import { Router, type IRouter } from "express";
 import { eq, desc, sql, and, gt, inArray } from "drizzle-orm";
-import { db, platformStories, storyLikes, storyViews, usersTable, transactionsTable } from "@workspace/db";
+import { db, pool as _pool, platformStories, storyLikes, storyViews, usersTable, transactionsTable } from "@workspace/db";
 import { moderateText, hasBlockedKeyword, isDomainAllowed } from "../lib/moderate";
 
 const router: IRouter = Router();
+const pool = _pool!;
 
 // ── GET /stories/feed ─────────────────────────────────────────────────────────
 router.get("/stories/feed", async (req, res): Promise<void> => {
@@ -108,6 +109,25 @@ router.post("/stories/:id/view", async (req, res): Promise<void> => {
   }
   const [c] = await db.select({ n: sql<number>`count(*)::int` }).from(storyViews).where(eq(storyViews.storyId, storyId));
   res.json({ viewCount: c?.n ?? 0 });
+});
+
+// ── GET /stories/circle: people I exchanged messages or calls with, most recent first ──
+router.get("/stories/circle", async (req, res): Promise<void> => {
+  const userId = req.session?.userId;
+  if (!userId) { res.json({ contacts: [] }); return; }
+  const { rows } = await pool.query<{ username: string; last_at: Date }>(
+    `SELECT username, MAX(at) AS last_at FROM (
+       SELECT m2.username AS username, MAX(msg.created_at) AS at
+         FROM dm_room_members m1
+         JOIN dm_rooms r ON r.id = m1.room_id AND r.type = 'direct'
+         JOIN dm_room_members m2 ON m2.room_id = m1.room_id AND m2.user_id <> m1.user_id
+         JOIN dm_messages msg ON msg.room_id = m1.room_id
+        WHERE m1.user_id = $1 GROUP BY m2.username
+       UNION ALL
+       SELECT CASE WHEN caller_id = $1 THEN callee_username ELSE caller_username END, MAX(started_at)
+         FROM call_history WHERE caller_id = $1 OR callee_id = $1 GROUP BY 1
+     ) x WHERE username <> '' GROUP BY username ORDER BY last_at DESC LIMIT 40`, [userId]);
+  res.json({ contacts: rows.map((r: { username: string; last_at: Date }) => ({ username: r.username, lastAt: r.last_at })) });
 });
 
 // ── GET /stories/stats ────────────────────────────────────────────────────────

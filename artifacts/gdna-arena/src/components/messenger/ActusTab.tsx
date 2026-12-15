@@ -104,6 +104,9 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const [progress, setProgress] = useState(0);
   const [showViewers, setShowViewers] = useState(false);
   const [viewer, setViewer] = useState<null | { name: string; items: Story[]; idx: number }>(null);
+  const viewerRef = useRef(viewer);
+  viewerRef.current = viewer;
+  const [contacts, setContacts] = useState<string[]>([]);
   const [friends, setFriends] = useState<Set<string>>(new Set());
   const [profileOpen, setProfileOpen] = useState<string | null>(null);
   const [showFeed, setShowFeed] = useState(false);
@@ -125,6 +128,22 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     setPosts(p.posts ?? []);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // Near real-time: refresh stories/posts and the contacts row every 20s while the page is visible.
+  const refreshCircle = useCallback(() => {
+    if (!username) return;
+    fetch(api("/api/stories/circle"), { credentials: "include" }).then(r => r.ok ? r.json() : null)
+      .then(j => { if (j) setContacts((j.contacts ?? []).map((c: { username: string }) => c.username)); }).catch(() => {});
+  }, [username]);
+  useEffect(() => {
+    const iv = setInterval(() => { if (document.visibilityState === "visible" && !viewerRef.current) { void load(); refreshCircle(); } }, 20000);
+    return () => clearInterval(iv);
+  }, [load, refreshCircle]);
+  // Horizontal row = people I exchanged messages or calls with.
+  useEffect(() => {
+    if (!username) return;
+    fetch(api("/api/stories/circle"), { credentials: "include" }).then(r => r.ok ? r.json() : { contacts: [] })
+      .then(j => setContacts((j.contacts ?? []).map((c: { username: string }) => c.username))).catch(() => {});
+  }, [username]);
   // Friends = mutual follows. Used to personalise the profiles row.
   useEffect(() => {
     if (!username) return;
@@ -191,23 +210,27 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   // same topics I do. Strangers with no shared topic are not shown. A brand-new account with no
   // friends and no topics yet sees everyone, so the row is never empty.
   const profiles = useMemo(() => {
+    const stCount = (n: string) => stories.filter(x => x.username === n).length;
+    const poCount = (n: string) => posts.filter(x => x.username === n).length;
+    return contacts.filter(n => n !== username && (!needle || n.toLowerCase().includes(needle)))
+      .map(n => ({ name: n, stories: stCount(n), posts: poCount(n), friend: true, shared: false }));
+  }, [contacts, stories, posts, username, needle]);
+
+  // Vertical list = public people who are online right now (even if not in my contacts), plus people
+  // who post in the same topics I do.
+  const discover = useMemo(() => {
     const interests = new Set(posts.filter(po => po.username === username && po.domain && po.domain !== "general").map(po => po.domain as string));
     for (const po of posts) if (likedPosts.has(po.id) && po.domain && po.domain !== "general") interests.add(po.domain);
-    const coldStart = friends.size === 0 && interests.size === 0;
-    const m = new Map<string, { name: string; stories: number; posts: number; friend: boolean; shared: boolean }>();
-    const get = (n: string) => m.get(n) ?? { name: n, stories: 0, posts: 0, friend: friends.has(n), shared: false };
-    for (const st of stories) if (st.username !== username) m.set(st.username, { ...get(st.username), stories: get(st.username).stories + 1 });
-    for (const po of posts) if (po.username !== username) {
-      const u = get(po.username);
-      m.set(po.username, { ...u, posts: u.posts + 1, shared: u.shared || (!!po.domain && interests.has(po.domain)) });
+    const inRow = new Set(contacts);
+    const m = new Map<string, { name: string; online: boolean; shared: boolean }>();
+    for (const n of onlineUsers) if (n !== username && !inRow.has(n)) m.set(n, { name: n, online: true, shared: false });
+    for (const po of posts) if (po.username !== username && !inRow.has(po.username) && po.domain && interests.has(po.domain)) {
+      const u = m.get(po.username) ?? { name: po.username, online: onlineUsers.includes(po.username), shared: false };
+      m.set(po.username, { ...u, shared: true });
     }
-    for (const n of onlineUsers) if (n !== username && !m.has(n)) m.set(n, get(n)); // online users show up in real time
-    const rank = (u: { name: string; friend: boolean; shared: boolean }) => (onlineUsers.includes(u.name) ? 4 : 0) + (u.friend ? 2 : 0) + (u.shared ? 1 : 0);
-    return [...m.values()]
-      .filter(u => coldStart || u.friend || u.shared)
-      .filter(u => !needle || u.name.toLowerCase().includes(needle))
-      .sort((a, b) => rank(b) - rank(a));
-  }, [stories, posts, username, needle, onlineUsers, friends, likedPosts]);
+    return [...m.values()].filter(u => !needle || u.name.toLowerCase().includes(needle))
+      .sort((x, y) => Number(y.online) - Number(x.online) || Number(y.shared) - Number(x.shared)).slice(0, 40);
+  }, [posts, username, onlineUsers, contacts, likedPosts, needle]);
 
   const visiblePosts = useMemo(() => {
     const f = posts.filter(p => !needle || p.content.toLowerCase().includes(needle) || p.username.toLowerCase().includes(needle));
@@ -424,6 +447,24 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             );
           })}
         </div>
+
+        {/* Vertical list: online public users and people with the same interests */}
+        {discover.length > 0 && (
+          <div data-testid="discover-list" style={{ padding: "0 14px 10px", display: "flex", flexDirection: "column", gap: 2 }}>
+            {discover.map(u => (
+              <button key={u.name} type="button" data-testid={`discover-${u.name}`}
+                onClick={() => stories.some(x => x.username === u.name) ? setViewer({ name: u.name, items: byTime(u.name), idx: 0 }) : setProfileOpen(u.name)}
+                style={{ ...noMin, background: "none", border: 0, padding: "6px 0", display: "flex", alignItems: "center", gap: 12, cursor: "pointer", textAlign: "start" }}>
+                <span style={{ position: "relative", width: 48, height: 48, display: "block", flexShrink: 0 }}>
+                  <span style={{ display: "block", width: 48, height: 48, borderRadius: "50%", overflow: "hidden" }}><Avatar name={u.name} size={48} /></span>
+                  {u.online && <span style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 14, height: 14, borderRadius: "50%", background: "#22c55e", border: "2.5px solid #000" }} />}
+                </span>
+                <span style={{ flex: 1, color: "#fff", fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.name}</span>
+                <span style={{ fontSize: 12, color: u.online ? "#22c55e" : "#ffffff70" }}>{u.online ? "online" : ""}{u.shared ? (u.online ? " · " : "") + "#" : ""}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Search pill */}
         <div style={{ padding: "8px 0 8px" }}>
