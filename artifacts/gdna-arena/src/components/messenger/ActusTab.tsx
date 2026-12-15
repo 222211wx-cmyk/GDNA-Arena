@@ -235,19 +235,27 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   // Vertical list = public people who are online right now (even if not in my contacts), plus people
   // who post in the same topics I do.
   const discover = useMemo(() => {
-    const interests = new Set(posts.filter(po => po.username === username && po.domain && po.domain !== "general").map(po => po.domain as string));
-    for (const po of posts) if (likedPosts.has(po.id) && po.domain && po.domain !== "general") interests.add(po.domain);
+    const topics = new Set(posts.filter(po => po.username === username && po.domain && po.domain !== "general").map(po => po.domain as string));
+    const likedTopics = new Set(posts.filter(po => likedPosts.has(po.id) && po.domain && po.domain !== "general").map(po => po.domain as string));
     const inRow = new Set(contacts);
-    // Similarity from three signals: topics I posted in, posts I liked, and my search trace.
-    const matchesTrace = (po: Post) => trace.some(tm => po.content.toLowerCase().includes(tm) || (po.domain ?? "").toLowerCase() === tm);
-    const m = new Map<string, { name: string; online: boolean; shared: boolean }>();
-    for (const n of onlineUsers) if (n !== username && !inRow.has(n)) m.set(n, { name: n, online: true, shared: false });
-    for (const po of posts) if (po.username !== username && !inRow.has(po.username) && ((po.domain && interests.has(po.domain)) || matchesTrace(po))) {
-      const u = m.get(po.username) ?? { name: po.username, online: onlineUsers.includes(po.username), shared: false };
-      m.set(po.username, { ...u, shared: true });
+    // Arcotime similarity = search trace + topics posted in + posts liked. Score = how many items
+    // I share with each person; the higher the score, the higher they sit in the list.
+    const byUser = new Map<string, { name: string; online: boolean; terms: Set<string>; topics: Set<string>; likes: Set<string> }>();
+    const get = (n: string) => { let u = byUser.get(n); if (!u) { u = { name: n, online: onlineUsers.includes(n), terms: new Set(), topics: new Set(), likes: new Set() }; byUser.set(n, u); } return u; };
+    for (const n of onlineUsers) if (n !== username && !inRow.has(n)) get(n);
+    for (const po of posts) {
+      if (po.username === username || inRow.has(po.username)) continue;
+      const text = po.content.toLowerCase();
+      const dom = (po.domain ?? "").toLowerCase();
+      for (const tm of trace) if (text.includes(tm) || dom === tm) get(po.username).terms.add(tm);
+      if (po.domain && topics.has(po.domain)) get(po.username).topics.add(po.domain);
+      if (po.domain && likedTopics.has(po.domain)) get(po.username).likes.add(po.domain);
+      if (likedPosts.has(po.id)) get(po.username).likes.add(`#${po.id}`);
     }
-    return [...m.values()].filter(u => !needle || u.name.toLowerCase().includes(needle))
-      .sort((x, y) => Number(y.online) - Number(x.online) || Number(y.shared) - Number(x.shared)).slice(0, 40);
+    return [...byUser.values()]
+      .map(u => ({ name: u.name, online: u.online, score: u.terms.size + u.topics.size + u.likes.size, shared: u.terms.size + u.topics.size + u.likes.size > 0 }))
+      .filter(u => !needle || u.name.toLowerCase().includes(needle))
+      .sort((x, y) => y.score - x.score || Number(y.online) - Number(x.online)).slice(0, 40);
   }, [posts, username, onlineUsers, contacts, likedPosts, needle, trace]);
 
   const visiblePosts = useMemo(() => {
