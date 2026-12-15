@@ -369,26 +369,31 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   return (
     <>
       <div ref={scrollRef} data-testid="actus-scroll" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
-        {/* Profiles row: my avatar fixed on the left, other profiles scroll horizontally */}
-        <div data-testid="stories-row" style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "4px 12px 8px" }}>
-          {circle("me", t.you, <Avatar name={username} size={52} />, () => myStories.length ? setViewer({ name: username, items: myStories, idx: 0 }) : setStoryDraft(""), myStories.length > 0, "story-me")}
-          <div data-testid="profiles-row" style={{ flex: 1, minWidth: 0, display: "flex", gap: 10, overflowX: "auto" }}>
-            {profiles.map(u => {
-              const online = onlineUsers.includes(u.name);
-              const fresh = u.stories + u.posts;
-              return (
-                <button key={u.name} type="button" data-testid={`profile-${u.name}`} onClick={() => setProfileOpen(u.name)}
-                  style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 5, cursor: "pointer", flexShrink: 0, width: 66 }}>
-                  <span style={{ position: "relative", width: 62, height: 62, borderRadius: "50%", padding: 2.5, boxSizing: "border-box", border: fresh ? `2px solid ${GOLD}` : `2px solid ${GOLD_A(0.25)}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Avatar name={u.name} size={52} />
-                    {online && <span data-testid={`online-${u.name}`} style={{ position: "absolute", bottom: 2, insetInlineEnd: 2, width: 14, height: 14, borderRadius: "50%", background: "#22c55e", border: "2px solid #000" }} />}
-                    {fresh > 0 && <span style={{ position: "absolute", top: -2, insetInlineStart: -2, minWidth: 18, height: 18, borderRadius: 9, background: GOLD, color: "#000", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{fresh}</span>}
-                  </span>
-                  <span style={{ fontSize: 11.5, color: "#ddd", maxWidth: 66, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.name}</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Profiles row, Messenger style: big round avatars, "+" on mine, green dot for online */}
+        <div data-testid="stories-row" style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 14px 10px" }}>
+          <button type="button" data-testid="story-me" onClick={() => setStoryDraft("")}
+            style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
+            <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
+              <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: myStories.length ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={username} size={72} /></span>
+              <span style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 24, height: 24, borderRadius: "50%", background: "#1a1a1a", border: "2px solid #000", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={14} style={{ color: "#fff" }} /></span>
+            </span>
+            <span style={{ fontSize: 12.5, color: "#ddd", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.addStory}</span>
+          </button>
+          {profiles.map(u => {
+            const online = onlineUsers.includes(u.name);
+            const fresh = u.stories + u.posts;
+            return (
+              <button key={u.name} type="button" data-testid={`profile-${u.name}`} onClick={() => setProfileOpen(u.name)}
+                style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
+                <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
+                  <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: fresh ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={u.name} size={72} /></span>
+                  {online && <span data-testid={`online-${u.name}`} style={{ position: "absolute", bottom: 2, insetInlineEnd: 2, width: 18, height: 18, borderRadius: "50%", background: "#22c55e", border: "3px solid #000" }} />}
+                  {fresh > 0 && <span style={{ position: "absolute", top: -2, insetInlineStart: -2, minWidth: 20, height: 20, borderRadius: 10, background: GOLD, color: "#000", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>{fresh}</span>}
+                </span>
+                <span style={{ fontSize: 12.5, color: "#ddd", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.name}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Search pill */}
