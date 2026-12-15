@@ -1000,6 +1000,26 @@ async function ensureTables() {
       )
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS "story_views" (
+        "id" serial PRIMARY KEY,
+        "story_id" integer NOT NULL,
+        "viewer_name" text NOT NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL,
+        UNIQUE ("story_id", "viewer_name")
+      )
+    `);
+    // Stories live 48h, then are deleted (with their likes and views), now and every 30 minutes.
+    const purgeStories = async () => {
+      try {
+        await pool.query(`DELETE FROM "story_views" WHERE "story_id" IN (SELECT id FROM "platform_stories" WHERE "created_at" < now() - interval '48 hours')`);
+        await pool.query(`DELETE FROM "story_likes" WHERE "story_id" IN (SELECT id FROM "platform_stories" WHERE "created_at" < now() - interval '48 hours')`);
+        await pool.query(`DELETE FROM "platform_stories" WHERE "created_at" < now() - interval '48 hours'`);
+      } catch {}
+    };
+    void purgeStories();
+    setInterval(purgeStories, 30 * 60 * 1000).unref();
+
     // Seed starter stories if empty
     const { rows: stRows } = await pool.query(`SELECT COUNT(*) as count FROM "platform_stories"`);
     if (parseInt(stRows[0].count) === 0) {

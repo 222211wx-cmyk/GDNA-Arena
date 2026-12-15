@@ -12,7 +12,7 @@ import { GOLD, GOLD_A, api } from "../social/social-i18n";
 
 export type ActusCommand = { id: number; name: "search" | "compose" | "story" | "publishSettings" | "deleteMode" };
 
-type Story = { id: number; username: string; content: string; likes: number; createdAt: string; imageUrl?: string | null };
+type Story = { id: number; username: string; content: string; likes: number; createdAt: string; imageUrl?: string | null; viewCount?: number; viewers?: string[] };
 type Post = {
   id: number; username: string; content: string; imageUrl: string | null;
   likes: number; commentCount?: number; createdAt: string; domain?: string; userId?: number | null;
@@ -22,7 +22,7 @@ type Comment = { id: number; username: string; content: string; createdAt: strin
 const COPY = {
   ar: {
     search: "بحث", write: "اكتب يومياتك اليوم", photo: "صورة", video: "فيديو", place: "موقع", publish: "نشر",
-    newPost: "نشر جديد", you: "أنت", addStory: "قصة", storyPh: "اكتب قصتك (24 ساعة)", storyPublish: "نشر القصة",
+    newPost: "نشر جديد", you: "أنت", addStory: "قصة", storyPh: "اكتب قصتك (48 ساعة)", storyPublish: "نشر القصة",
     mediaPh: "رابط صورة أو فيديو (https أو يوتيوب)", pinned: "مثبت", noPosts: "ما كاين حتى منشور", showFeed: "عرض كل المنشورات", hideFeed: "إخفاء المنشورات",
     commentPh: "اكتب تعليقا", like: "إعجاب", comment: "تعليق", share: "مشاركة",
     copied: "تم نسخ الرابط", liked: "سبق وأعجبك", posted: "تم النشر", storyPosted: "تم نشر القصة",
@@ -35,7 +35,7 @@ const COPY = {
   },
   fr: {
     search: "Rechercher", write: "Écris ta journée", photo: "Photo", video: "Vidéo", place: "Lieu", publish: "Publier",
-    newPost: "Nouveau post", you: "Toi", addStory: "Story", storyPh: "Écris ta story (24 h)", storyPublish: "Publier la story",
+    newPost: "Nouveau post", you: "Toi", addStory: "Story", storyPh: "Écris ta story (48 h)", storyPublish: "Publier la story",
     mediaPh: "Lien image ou vidéo (https ou YouTube)", pinned: "Épinglé", noPosts: "Aucune publication", showFeed: "Voir toutes les publications", hideFeed: "Masquer les publications",
     commentPh: "Écrire un commentaire", like: "J'aime", comment: "Commenter", share: "Partager",
     copied: "Lien copié", liked: "Déjà aimé", posted: "Publié", storyPosted: "Story publiée",
@@ -48,7 +48,7 @@ const COPY = {
   },
   en: {
     search: "Search", write: "Write your day", photo: "Photo", video: "Video", place: "Place", publish: "Post",
-    newPost: "New post", you: "You", addStory: "Story", storyPh: "Write your story (24h)", storyPublish: "Post story",
+    newPost: "New post", you: "You", addStory: "Story", storyPh: "Write your story (48h)", storyPublish: "Post story",
     mediaPh: "Image or video link (https or YouTube)", pinned: "Pinned", noPosts: "No posts yet", showFeed: "Show all posts", hideFeed: "Hide posts",
     commentPh: "Write a comment", like: "Like", comment: "Comment", share: "Share",
     copied: "Link copied", liked: "Already liked", posted: "Posted", storyPosted: "Story posted",
@@ -101,6 +101,8 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const photoInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
   const storyPhotoInput = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState(0);
+  const [showViewers, setShowViewers] = useState(false);
   const [viewer, setViewer] = useState<null | { name: string; items: Story[]; idx: number }>(null);
   const [friends, setFriends] = useState<Set<string>>(new Set());
   const [profileOpen, setProfileOpen] = useState<string | null>(null);
@@ -148,6 +150,33 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
 
   const needle = query.trim().toLowerCase();
   const myStories = stories.filter(s => s.username === username);
+  const byTime = (name: string) => stories.filter(s => s.username === name).sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+  // Auto-play: each story shows for a time based on its length, records one view, then moves on and
+  // closes by itself at the end, so nobody has to keep the screen open or tap through.
+  const viewerKey = viewer ? `${viewer.name}:${viewer.items[viewer.idx]?.id}` : "";
+  useEffect(() => {
+    if (!viewer) return;
+    const s = viewer.items[viewer.idx];
+    if (!s) { setViewer(null); return; }
+    setProgress(0); setShowViewers(false);
+    if (s.username !== username) {
+      void fetch(api(`/api/stories/${s.id}/view`), { method: "POST", credentials: "include" }).then(r => r.ok ? r.json() : null).then(j => {
+        if (j) setStories(list => list.map(x => x.id === s.id ? { ...x, viewCount: j.viewCount } : x));
+      }).catch(() => {});
+    }
+    const total = Math.min(15000, Math.max(5000, 3000 + (s.content?.length ?? 0) * 60));
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      const p = Math.min(1, (Date.now() - t0) / total);
+      setProgress(p);
+      if (p >= 1) {
+        clearInterval(iv);
+        setViewer(v => v && v.idx + 1 < v.items.length ? { ...v, idx: v.idx + 1 } : null);
+      }
+    }, 100);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewerKey]);
   const otherGroups = useMemo(() => {
     const m = new Map<string, Story[]>();
     for (const s of stories) {
@@ -371,11 +400,11 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
       <div ref={scrollRef} data-testid="actus-scroll" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
         {/* Profiles row, Messenger style: big round avatars, "+" on mine, green dot for online */}
         <div data-testid="stories-row" style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 14px 10px" }}>
-          <button type="button" data-testid="story-me" onClick={() => setStoryDraft("")}
+          <button type="button" data-testid="story-me" onClick={() => myStories.length ? setViewer({ name: username, items: byTime(username), idx: 0 }) : setStoryDraft("")}
             style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
             <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
               <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: myStories.length ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={username} size={72} /></span>
-              <span style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 24, height: 24, borderRadius: "50%", background: "#1a1a1a", border: "2px solid #000", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={14} style={{ color: "#fff" }} /></span>
+              <span data-testid="story-add" onClick={e => { e.stopPropagation(); setStoryDraft(""); }} style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 24, height: 24, borderRadius: "50%", background: "#1a1a1a", border: "2px solid #000", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={14} style={{ color: "#fff" }} /></span>
             </span>
             <span style={{ fontSize: 12.5, color: "#ddd", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.addStory}</span>
           </button>
@@ -383,7 +412,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             const online = onlineUsers.includes(u.name);
             const fresh = u.stories + u.posts;
             return (
-              <button key={u.name} type="button" data-testid={`profile-${u.name}`} onClick={() => setProfileOpen(u.name)}
+              <button key={u.name} type="button" data-testid={`profile-${u.name}`} onClick={() => u.stories > 0 ? setViewer({ name: u.name, items: byTime(u.name), idx: 0 }) : setProfileOpen(u.name)}
                 style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
                 <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
                   <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: fresh ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={u.name} size={72} /></span>
@@ -514,7 +543,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           <div role="dialog" data-testid="story-viewer" onClick={() => viewer.idx + 1 < viewer.items.length ? setViewer({ ...viewer, idx: viewer.idx + 1 }) : setViewer(null)}
             style={{ position: "absolute", inset: 0, zIndex: 20, background: "#050505", display: "flex", flexDirection: "column", padding: 18 }}>
             <div style={{ display: "flex", gap: 4, marginBottom: 12 }}>
-              {viewer.items.map((_, i) => <span key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: i <= viewer.idx ? GOLD : "#ffffff30" }} />)}
+              {viewer.items.map((_, i) => <span key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: "#ffffff30", overflow: "hidden" }}><span style={{ display: "block", height: "100%", background: GOLD, width: `${i < viewer.idx ? 100 : i === viewer.idx ? progress * 100 : 0}%` }} /></span>)}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <Avatar name={viewer.name} size={40} />
@@ -543,6 +572,16 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
               style={{ ...noMin, alignSelf: "center", display: "flex", alignItems: "center", gap: 8, height: 44, padding: "0 22px", borderRadius: 999, border: `1px solid ${GOLD_A(0.5)}`, background: "transparent", color: GOLD, fontSize: 15, cursor: "pointer" }}>
               <Heart size={18} />{s.likes}
             </button>
+            <button type="button" data-testid="story-views" onClick={e => { e.stopPropagation(); if (s.username === username) setShowViewers(v => !v); }}
+              style={{ ...noMin, alignSelf: "center", marginTop: 10, background: "none", border: 0, color: "#ffffffb0", fontSize: 14, cursor: s.username === username ? "pointer" : "default" }}>
+              👁 {s.viewCount ?? 0}
+            </button>
+            {showViewers && s.username === username && (
+              <div data-testid="story-viewers" onClick={e => e.stopPropagation()} style={{ maxHeight: 160, overflowY: "auto", margin: "8px auto 0", width: "100%", background: "#ffffff0d", borderRadius: 12, padding: 10 }}>
+                {(s.viewers ?? []).length === 0 ? <p style={{ margin: 0, color: "#ffffff70", fontSize: 13, textAlign: "center" }}>—</p>
+                  : (s.viewers ?? []).map(n => <div key={n} style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0", color: "#fff", fontSize: 14 }}><Avatar name={n} size={26} />{n}</div>)}
+              </div>
+            )}
           </div>
         );
       })()}
