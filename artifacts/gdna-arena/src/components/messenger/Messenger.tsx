@@ -959,7 +959,7 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
   }
 
   const q = query.trim().toLowerCase();
-  const callKind = (r: CallRecord): "in" | "out" | "missed" => r.status === "missed" ? "missed" : r.callerId === user.id ? "out" : "in";
+  const callKind = (r: CallRecord): "in" | "out" | "missed" => r.callerId === user.id ? "out" : r.status === "missed" ? "missed" : "in";
   const baseRecords = records
     .filter(r => new Date(r.startedAt).getTime() > clearedAt)
     .filter(r => !q || peer(r).toLowerCase().includes(q));
@@ -1209,12 +1209,6 @@ function AppelsTab({ st, lang, user, onNewCall, onCallBack, onRecall, connection
           </button>
         </div>
       </div>
-
-      {/* Big call button */}
-      <button data-testid="calls-fab" onClick={guardCall(onNewCall)} disabled={callActive}
-        style={{ position: "absolute", bottom: 14, insetInlineStart: 16, height: 56, minHeight: 0, padding: "0 22px", borderRadius: 999, border: 0, background: GOLD, color: "#000", fontWeight: 900, fontSize: 16, display: "flex", alignItems: "center", gap: 8, cursor: "pointer", boxShadow: "0 8px 24px rgba(0,0,0,.6)", opacity: callActive ? 0.5 : 1 }}>
-        <Phone size={20} /> {ht("call")}
-      </button>
     </div>
   );
 }
@@ -4123,7 +4117,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         )}
 
         {tab === "actus" && user && (
-          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} />
+          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} />
         )}
 
         {tab === "calls" && (
