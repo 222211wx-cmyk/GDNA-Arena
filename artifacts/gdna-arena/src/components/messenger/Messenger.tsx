@@ -4112,7 +4112,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         )}
 
         {tab === "actus" && user && (
-          <ActusTab query={actusQuery} username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} />
+          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} query={actusQuery} searchInputRef={topSearchRef} />
         )}
 
         {tab === "calls" && (

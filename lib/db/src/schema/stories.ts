@@ -21,3 +21,10 @@ export const storyLikes = pgTable("story_likes", {
   voterIp: text("voter_ip").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const storyViews = pgTable("story_views", {
+  id: serial("id").primaryKey(),
+  storyId: integer("story_id").notNull(),
+  viewerName: text("viewer_name").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

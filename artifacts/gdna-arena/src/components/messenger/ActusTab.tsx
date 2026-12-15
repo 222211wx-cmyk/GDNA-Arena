@@ -12,7 +12,7 @@ import { GOLD, GOLD_A, api } from "../social/social-i18n";
 
 export type ActusCommand = { id: number; name: "search" | "compose" | "story" | "publishSettings" | "deleteMode" };
 
-type Story = { id: number; username: string; content: string; likes: number; createdAt: string; imageUrl?: string | null };
+type Story = { id: number; username: string; content: string; likes: number; createdAt: string; imageUrl?: string | null; viewCount?: number; viewers?: string[] };
 type Post = {
   id: number; username: string; content: string; imageUrl: string | null;
   likes: number; commentCount?: number; createdAt: string; domain?: string; userId?: number | null;
@@ -22,7 +22,7 @@ type Comment = { id: number; username: string; content: string; createdAt: strin
 const COPY = {
   ar: {
     search: "بحث", write: "اكتب يومياتك اليوم", photo: "صورة", video: "فيديو", place: "موقع", publish: "نشر",
-    newPost: "نشر جديد", you: "أنت", addStory: "قصة", storyPh: "اكتب قصتك (24 ساعة)", storyPublish: "نشر القصة",
+    newPost: "نشر جديد", you: "أنت", addStory: "قصة", storyPh: "اكتب قصتك (48 ساعة)", storyPublish: "نشر القصة",
     mediaPh: "رابط صورة أو فيديو (https أو يوتيوب)", pinned: "مثبت", noPosts: "ما كاين حتى منشور", showFeed: "عرض كل المنشورات", hideFeed: "إخفاء المنشورات",
     commentPh: "اكتب تعليقا", like: "إعجاب", comment: "تعليق", share: "مشاركة",
     copied: "تم نسخ الرابط", liked: "سبق وأعجبك", posted: "تم النشر", storyPosted: "تم نشر القصة",
@@ -35,7 +35,7 @@ const COPY = {
   },
   fr: {
     search: "Rechercher", write: "Écris ta journée", photo: "Photo", video: "Vidéo", place: "Lieu", publish: "Publier",
-    newPost: "Nouveau post", you: "Toi", addStory: "Story", storyPh: "Écris ta story (24 h)", storyPublish: "Publier la story",
+    newPost: "Nouveau post", you: "Toi", addStory: "Story", storyPh: "Écris ta story (48 h)", storyPublish: "Publier la story",
     mediaPh: "Lien image ou vidéo (https ou YouTube)", pinned: "Épinglé", noPosts: "Aucune publication", showFeed: "Voir toutes les publications", hideFeed: "Masquer les publications",
     commentPh: "Écrire un commentaire", like: "J'aime", comment: "Commenter", share: "Partager",
     copied: "Lien copié", liked: "Déjà aimé", posted: "Publié", storyPosted: "Story publiée",
@@ -48,7 +48,7 @@ const COPY = {
   },
   en: {
     search: "Search", write: "Write your day", photo: "Photo", video: "Video", place: "Place", publish: "Post",
-    newPost: "New post", you: "You", addStory: "Story", storyPh: "Write your story (24h)", storyPublish: "Post story",
+    newPost: "New post", you: "You", addStory: "Story", storyPh: "Write your story (48h)", storyPublish: "Post story",
     mediaPh: "Image or video link (https or YouTube)", pinned: "Pinned", noPosts: "No posts yet", showFeed: "Show all posts", hideFeed: "Hide posts",
     commentPh: "Write a comment", like: "Like", comment: "Comment", share: "Share",
     copied: "Link copied", liked: "Already liked", posted: "Posted", storyPosted: "Story posted",
@@ -79,8 +79,9 @@ function when(iso: string, lang: string) {
 // The app has a global `button { min-height: 44px }` rule; small round buttons opt out.
 const noMin: React.CSSProperties = { minWidth: 0, minHeight: 0 };
 
-export default function ActusTab({ username, lang, isOnline, onOffline, command, showToast, onlineUsers = [], query = "" }: {
-  query?: string; username: string; lang: string; isOnline: boolean; onOffline: () => void; onlineUsers?: string[];
+export default function ActusTab({ username, lang, isOnline, onOffline, command, showToast, onlineUsers = [], query = "", searchInputRef }: {
+  query?: string; searchInputRef?: React.RefObject<HTMLInputElement | null>;
+  username: string; lang: string; isOnline: boolean; onOffline: () => void; onlineUsers?: string[];
   command: ActusCommand | null; showToast: (m: string) => void;
 }) {
   // A command that was already sent before this tab mounted must not run again.
@@ -100,7 +101,14 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const photoInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
   const storyPhotoInput = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState(0);
+  const [showViewers, setShowViewers] = useState(false);
   const [viewer, setViewer] = useState<null | { name: string; items: Story[]; idx: number }>(null);
+  const viewerRef = useRef(viewer);
+  viewerRef.current = viewer;
+  const [trace, setTrace] = useState<string[]>([]);
+  const [contacts, setContacts] = useState<string[]>([]);
+  const [lastAt, setLastAt] = useState<Record<string, string>>({});
   const [friends, setFriends] = useState<Set<string>>(new Set());
   const [profileOpen, setProfileOpen] = useState<string | null>(null);
   const [showFeed, setShowFeed] = useState(false);
@@ -121,6 +129,37 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     setPosts(p.posts ?? []);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // Near real-time: refresh stories/posts and the contacts row every 20s while the page is visible.
+  const refreshCircle = useCallback(() => {
+    if (!username) return;
+    fetch(api("/api/stories/circle"), { credentials: "include" }).then(r => r.ok ? r.json() : null)
+      .then(j => { if (j) { setContacts((j.contacts ?? []).map((c: { username: string }) => c.username)); setLastAt(Object.fromEntries((j.contacts ?? []).map((c: { username: string; lastAt: string }) => [c.username, c.lastAt]))); } }).catch(() => {});
+  }, [username]);
+  useEffect(() => {
+    const iv = setInterval(() => { if (document.visibilityState === "visible" && !viewerRef.current) { void load(); refreshCircle(); } }, 20000);
+    return () => clearInterval(iv);
+  }, [load, refreshCircle]);
+  // Search trace: load my past searches, and save new ones (debounced) so they feed the similarity score.
+  useEffect(() => {
+    if (!username) return;
+    fetch(api("/api/stories/trace"), { credentials: "include" }).then(r => r.ok ? r.json() : { terms: [] })
+      .then(j => setTrace(j.terms ?? [])).catch(() => {});
+  }, [username]);
+  useEffect(() => {
+    const term = query.trim().toLowerCase();
+    if (!username || term.length < 2) return;
+    const h = setTimeout(() => {
+      void fetch(api("/api/stories/trace"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ term }) }).catch(() => {});
+      setTrace(t => [term, ...t.filter(x => x !== term)].slice(0, 30));
+    }, 1500);
+    return () => clearTimeout(h);
+  }, [query, username]);
+  // Horizontal row = people I exchanged messages or calls with.
+  useEffect(() => {
+    if (!username) return;
+    fetch(api("/api/stories/circle"), { credentials: "include" }).then(r => r.ok ? r.json() : { contacts: [] })
+      .then(j => { setContacts((j.contacts ?? []).map((c: { username: string }) => c.username)); setLastAt(Object.fromEntries((j.contacts ?? []).map((c: { username: string; lastAt: string }) => [c.username, c.lastAt]))); }).catch(() => {});
+  }, [username]);
   // Friends = mutual follows. Used to personalise the profiles row.
   useEffect(() => {
     if (!username) return;
@@ -135,10 +174,10 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     if (!command || command.id === handledCmd.current) return;
     handledCmd.current = command.id;
     switch (command.name) {
-      case "search": scrollRef.current?.scrollTo({ top: 0 }); break;
-      case "compose": setProfileOpen(username); setTimeout(() => composeRef.current?.focus(), 150); break;
-      case "story": setStoryDraft(""); break;
-      case "publishSettings": setShowPubSettings(v => !v); break;
+      case "search": scrollRef.current?.scrollTo({ top: 0 }); setTimeout(() => searchInputRef?.current?.focus(), 60); break;
+      case "compose": setProfileOpen(username); setTimeout(() => composeRef.current?.focus(), 250); break;
+      case "story": setProfileOpen(username); setStoryDraft(""); break;
+      case "publishSettings": setProfileOpen(username); setShowPubSettings(true); break;
       case "deleteMode": setDeleteMode(v => { if (!v) showToast(t.deleteMode); return !v; }); break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,6 +185,33 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
 
   const needle = query.trim().toLowerCase();
   const myStories = stories.filter(s => s.username === username);
+  const byTime = (name: string) => stories.filter(s => s.username === name).sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+  // Auto-play: each story shows for a time based on its length, records one view, then moves on and
+  // closes by itself at the end, so nobody has to keep the screen open or tap through.
+  const viewerKey = viewer ? `${viewer.name}:${viewer.items[viewer.idx]?.id}` : "";
+  useEffect(() => {
+    if (!viewer) return;
+    const s = viewer.items[viewer.idx];
+    if (!s) { setViewer(null); return; }
+    setProgress(0); setShowViewers(s.username === username);
+    if (s.username !== username) {
+      void fetch(api(`/api/stories/${s.id}/view`), { method: "POST", credentials: "include" }).then(r => r.ok ? r.json() : null).then(j => {
+        if (j) setStories(list => list.map(x => x.id === s.id ? { ...x, viewCount: j.viewCount } : x));
+      }).catch(() => {});
+    }
+    const total = Math.min(15000, Math.max(5000, 3000 + (s.content?.length ?? 0) * 60));
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      const p = Math.min(1, (Date.now() - t0) / total);
+      setProgress(p);
+      if (p >= 1) {
+        clearInterval(iv);
+        setViewer(v => v && v.idx + 1 < v.items.length ? { ...v, idx: v.idx + 1 } : null);
+      }
+    }, 100);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewerKey]);
   const otherGroups = useMemo(() => {
     const m = new Map<string, Story[]>();
     for (const s of stories) {
@@ -160,23 +226,37 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   // same topics I do. Strangers with no shared topic are not shown. A brand-new account with no
   // friends and no topics yet sees everyone, so the row is never empty.
   const profiles = useMemo(() => {
-    const interests = new Set(posts.filter(po => po.username === username && po.domain && po.domain !== "general").map(po => po.domain as string));
-    for (const po of posts) if (likedPosts.has(po.id) && po.domain && po.domain !== "general") interests.add(po.domain);
-    const coldStart = friends.size === 0 && interests.size === 0;
-    const m = new Map<string, { name: string; stories: number; posts: number; friend: boolean; shared: boolean }>();
-    const get = (n: string) => m.get(n) ?? { name: n, stories: 0, posts: 0, friend: friends.has(n), shared: false };
-    for (const st of stories) if (st.username !== username) m.set(st.username, { ...get(st.username), stories: get(st.username).stories + 1 });
-    for (const po of posts) if (po.username !== username) {
-      const u = get(po.username);
-      m.set(po.username, { ...u, posts: u.posts + 1, shared: u.shared || (!!po.domain && interests.has(po.domain)) });
+    const stCount = (n: string) => stories.filter(x => x.username === n).length;
+    const poCount = (n: string) => posts.filter(x => x.username === n).length;
+    return contacts.filter(n => n !== username && (!needle || n.toLowerCase().includes(needle)))
+      .map(n => ({ name: n, stories: stCount(n), posts: poCount(n), friend: true, shared: false }));
+  }, [contacts, stories, posts, username, needle]);
+
+  // Vertical list = public people who are online right now (even if not in my contacts), plus people
+  // who post in the same topics I do.
+  const discover = useMemo(() => {
+    const topics = new Set(posts.filter(po => po.username === username && po.domain && po.domain !== "general").map(po => po.domain as string));
+    const likedTopics = new Set(posts.filter(po => likedPosts.has(po.id) && po.domain && po.domain !== "general").map(po => po.domain as string));
+    const inRow = new Set(contacts);
+    // Arcotime similarity = search trace + topics posted in + posts liked. Score = how many items
+    // I share with each person; the higher the score, the higher they sit in the list.
+    const byUser = new Map<string, { name: string; online: boolean; terms: Set<string>; topics: Set<string>; likes: Set<string> }>();
+    const get = (n: string) => { let u = byUser.get(n); if (!u) { u = { name: n, online: onlineUsers.includes(n), terms: new Set(), topics: new Set(), likes: new Set() }; byUser.set(n, u); } return u; };
+    for (const n of onlineUsers) if (n !== username && !inRow.has(n)) get(n);
+    for (const po of posts) {
+      if (po.username === username || inRow.has(po.username)) continue;
+      const text = po.content.toLowerCase();
+      const dom = (po.domain ?? "").toLowerCase();
+      for (const tm of trace) if (text.includes(tm) || dom === tm) get(po.username).terms.add(tm);
+      if (po.domain && topics.has(po.domain)) get(po.username).topics.add(po.domain);
+      if (po.domain && likedTopics.has(po.domain)) get(po.username).likes.add(po.domain);
+      if (likedPosts.has(po.id)) get(po.username).likes.add(`#${po.id}`);
     }
-    for (const n of onlineUsers) if (n !== username && !m.has(n)) m.set(n, get(n)); // online users show up in real time
-    const rank = (u: { name: string; friend: boolean; shared: boolean }) => (onlineUsers.includes(u.name) ? 4 : 0) + (u.friend ? 2 : 0) + (u.shared ? 1 : 0);
-    return [...m.values()]
-      .filter(u => coldStart || u.friend || u.shared)
+    return [...byUser.values()]
+      .map(u => ({ name: u.name, online: u.online, score: u.terms.size + u.topics.size + u.likes.size, shared: u.terms.size + u.topics.size + u.likes.size > 0 }))
       .filter(u => !needle || u.name.toLowerCase().includes(needle))
-      .sort((a, b) => rank(b) - rank(a));
-  }, [stories, posts, username, needle, onlineUsers, friends, likedPosts]);
+      .sort((x, y) => y.score - x.score || Number(y.online) - Number(x.online)).slice(0, 40);
+  }, [posts, username, onlineUsers, contacts, likedPosts, needle, trace]);
 
   const visiblePosts = useMemo(() => {
     const f = posts.filter(p => !needle || p.content.toLowerCase().includes(needle) || p.username.toLowerCase().includes(needle));
@@ -364,39 +444,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
 
   const chip = (active: boolean): React.CSSProperties => ({ ...noMin, padding: "6px 14px", borderRadius: 999, border: `1px solid ${GOLD_A(active ? 1 : 0.35)}`, background: active ? GOLD : "transparent", color: active ? "#000" : GOLD, fontSize: 13, fontWeight: 700, cursor: "pointer" });
 
-  const composeBox = (
-        <div ref={composeBoxRef} data-testid="compose-box" style={{ margin: "0 16px 16px", padding: 14, borderRadius: 18, border: `1px solid ${GOLD_A(0.45)}`, background: "#121212" }}>
-          <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-            <Avatar name={username} size={42} />
-            <textarea ref={composeRef} value={text} onChange={e => setText(e.target.value)} placeholder={t.write} rows={2} dir="auto" data-testid="compose-input"
-              style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 16, resize: "none", fontFamily: "inherit", lineHeight: 1.5, paddingTop: 8 }} />
-          </div>
-          <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
-            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
-          <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style={{ display: "none" }} data-testid="compose-video-input"
-            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("video"); setMediaUrl(url); } }} />
-          {mediaKind === "video" && mediaUrl.startsWith("/api/social/v2/media/") && (
-            <video src={mediaUrl} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: 260, borderRadius: 12, marginTop: 8, display: "block", background: "#000" }} />
-          )}
-          {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
-            <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
-          )}
-          {mediaKind && !mediaUrl.startsWith("/api/social/v2/media/") && (
-            <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} placeholder={t.mediaPh} dir="ltr" data-testid="compose-media-url"
-              style={{ width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: "0 12px", color: "#fff", fontSize: 14, outline: "none" }} />
-          )}
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-            {([
-              ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
-              ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), mediaKind === "video"],
-              ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
-            ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
-              <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
-            ))}
-          </div>
-        </div>
-  );
-
   return (
     <>
       <div ref={scrollRef} data-testid="actus-scroll" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
@@ -406,7 +453,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
             <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
               <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: myStories.length ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={username} size={72} /></span>
-              <span style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 24, height: 24, borderRadius: "50%", background: "#1a1a1a", border: "2px solid #000", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={14} style={{ color: "#fff" }} /></span>
+              <span data-testid="story-add" style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 24, height: 24, borderRadius: "50%", background: "#1a1a1a", border: "2px solid #000", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={14} style={{ color: "#fff" }} /></span>
             </span>
             <span style={{ fontSize: 12.5, color: "#ddd", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.addStory}</span>
           </button>
@@ -422,31 +469,30 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                   {fresh > 0 && <span style={{ position: "absolute", top: -2, insetInlineStart: -2, minWidth: 20, height: 20, borderRadius: 10, background: GOLD, color: "#000", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>{fresh}</span>}
                 </span>
                 <span style={{ fontSize: 12.5, color: "#ddd", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.name}</span>
+                {lastAt[u.name] && <span style={{ fontSize: 10.5, color: "#ffffff60", marginTop: -4 }}>{when(lastAt[u.name], lang)}</span>}
               </button>
             );
           })}
         </div>
 
-        {/* Publish settings */}
-        {showPubSettings && (
-          <div data-testid="publish-settings" style={{ margin: "0 16px 12px", padding: 12, borderRadius: 16, border: `1px solid ${GOLD_A(0.3)}`, background: "#121212" }}>
-            <p style={{ margin: "0 0 8px", color: GOLD, fontWeight: 800, fontSize: 14 }}>{t.pubSettings} · {t.domain}</p>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {DOMAINS.map(d => <button key={d} type="button" data-testid={`domain-${d}`} onClick={() => setDomain(d)} style={chip(domain === d)}>{t[d]}</button>)}
-            </div>
+        {/* Vertical list: online public users and people with the same interests */}
+        {discover.length > 0 && (
+          <div data-testid="discover-list" style={{ padding: "0 14px 10px", display: "flex", flexDirection: "column", gap: 2 }}>
+            {discover.map(u => (
+              <button key={u.name} type="button" data-testid={`discover-${u.name}`}
+                onClick={() => stories.some(x => x.username === u.name) ? setViewer({ name: u.name, items: byTime(u.name), idx: 0 }) : setProfileOpen(u.name)}
+                style={{ ...noMin, background: "none", border: 0, padding: "6px 0", display: "flex", alignItems: "center", gap: 12, cursor: "pointer", textAlign: "start" }}>
+                <span style={{ position: "relative", width: 48, height: 48, display: "block", flexShrink: 0 }}>
+                  <span style={{ display: "block", width: 48, height: 48, borderRadius: "50%", overflow: "hidden" }}><Avatar name={u.name} size={48} /></span>
+                  {u.online && <span style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 14, height: 14, borderRadius: "50%", background: "#22c55e", border: "2.5px solid #000" }} />}
+                </span>
+                <span style={{ flex: 1, color: "#fff", fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.name}</span>
+                <span style={{ fontSize: 12, color: u.online ? "#22c55e" : "#ffffff70" }}>{u.online ? "online" : ""}{u.shared ? (u.online ? " · " : "") + "#" : ""}</span>
+              </button>
+            ))}
           </div>
         )}
 
-        {/* Posts: hidden until the user asks; tapping a profile shows that person's posts */}
-        {visiblePosts.pinned && renderPost(visiblePosts.pinned, true)}
-        <button type="button" data-testid="feed-toggle" onClick={() => setShowFeed(v => !v)}
-          style={{ ...noMin, display: "block", margin: "0 auto 14px", padding: "8px 18px", borderRadius: 999, border: `1px solid ${GOLD_A(0.4)}`, background: "transparent", color: GOLD, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-          {showFeed ? t.hideFeed : `${t.showFeed} (${visiblePosts.rest.length})`}
-        </button>
-        {showFeed && visiblePosts.rest.map(p => renderPost(p, false))}
-        {!visiblePosts.pinned && visiblePosts.rest.length === 0 && (
-          <p style={{ color: "#666", textAlign: "center", marginTop: 24, fontSize: 14 }}>{t.noPosts}</p>
-        )}
       </div>
 
       {/* Profile sheet: opened by tapping a profile */}
@@ -472,7 +518,53 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                 style={{ ...noMin, width: 40, height: 40, padding: 0, borderRadius: "50%", border: 0, background: "#ffffff14", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={20} /></button>
             </div>
             <div style={{ flex: 1, overflowY: "auto", paddingTop: 12 }}>
-              {profileOpen === username && composeBox}
+              {profileOpen === username && (
+                <>
+                  <button type="button" data-testid="story-me-add" onClick={() => setStoryDraft("")} style={{ ...chip(true), margin: "0 16px 12px", display: "flex", alignItems: "center", gap: 6 }}><Plus size={16} />{t.addStory}</button>
+        {/* Publish settings */}
+            {showPubSettings && (
+              <div data-testid="publish-settings" style={{ margin: "0 16px 12px", padding: 12, borderRadius: 16, border: `1px solid ${GOLD_A(0.3)}`, background: "#121212" }}>
+                <p style={{ margin: "0 0 8px", color: GOLD, fontWeight: 800, fontSize: 14 }}>{t.pubSettings} · {t.domain}</p>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {DOMAINS.map(d => <button key={d} type="button" data-testid={`domain-${d}`} onClick={() => setDomain(d)} style={chip(domain === d)}>{t[d]}</button>)}
+                </div>
+              </div>
+            )}
+    
+            {/* Compose box */}
+            <div ref={composeBoxRef} data-testid="compose-box" style={{ margin: "0 16px 16px", padding: 14, borderRadius: 18, border: `1px solid ${GOLD_A(0.45)}`, background: "#121212" }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                <Avatar name={username} size={42} />
+                <textarea ref={composeRef} value={text} onChange={e => setText(e.target.value)} placeholder={t.write} rows={2} dir="auto" data-testid="compose-input"
+                  style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 16, resize: "none", fontFamily: "inherit", lineHeight: 1.5, paddingTop: 8 }} />
+              </div>
+              <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
+                onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
+              <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style={{ display: "none" }} data-testid="compose-video-input"
+                onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("video"); setMediaUrl(url); } }} />
+              {mediaKind === "video" && mediaUrl.startsWith("/api/social/v2/media/") && (
+                <video src={mediaUrl} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: 260, borderRadius: 12, marginTop: 8, display: "block", background: "#000" }} />
+              )}
+              {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
+                <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
+              )}
+              {mediaKind && !mediaUrl.startsWith("/api/social/v2/media/") && (
+                <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} placeholder={t.mediaPh} dir="ltr" data-testid="compose-media-url"
+                  style={{ width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: "0 12px", color: "#fff", fontSize: 14, outline: "none" }} />
+              )}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+                {([
+                  ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
+                  ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), mediaKind === "video"],
+                  ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
+                ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
+                  <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
+                ))}
+              </div>
+            </div>
+    
+                    </>
+              )}
               {ps.map(p => renderPost(p, false))}
               {ps.length === 0 && <p style={{ color: "#666", textAlign: "center", marginTop: 24, fontSize: 14 }}>{t.noPosts}</p>}
             </div>
@@ -508,7 +600,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           <div role="dialog" data-testid="story-viewer" onClick={() => viewer.idx + 1 < viewer.items.length ? setViewer({ ...viewer, idx: viewer.idx + 1 }) : setViewer(null)}
             style={{ position: "absolute", inset: 0, zIndex: 20, background: "#050505", display: "flex", flexDirection: "column", padding: 18 }}>
             <div style={{ display: "flex", gap: 4, marginBottom: 12 }}>
-              {viewer.items.map((_, i) => <span key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: i <= viewer.idx ? GOLD : "#ffffff30" }} />)}
+              {viewer.items.map((_, i) => <span key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: "#ffffff30", overflow: "hidden" }}><span style={{ display: "block", height: "100%", background: GOLD, width: `${i < viewer.idx ? 100 : i === viewer.idx ? progress * 100 : 0}%` }} /></span>)}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <Avatar name={viewer.name} size={40} />
@@ -537,6 +629,17 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
               style={{ ...noMin, alignSelf: "center", display: "flex", alignItems: "center", gap: 8, height: 44, padding: "0 22px", borderRadius: 999, border: `1px solid ${GOLD_A(0.5)}`, background: "transparent", color: GOLD, fontSize: 15, cursor: "pointer" }}>
               <Heart size={18} />{s.likes}
             </button>
+            <button type="button" data-testid="story-views" onClick={e => { e.stopPropagation(); if (s.username === username) setShowViewers(v => !v); }}
+              style={{ ...noMin, alignSelf: "center", marginTop: 10, background: "none", border: 0, color: "#ffffffb0", fontSize: 14, cursor: s.username === username ? "pointer" : "default" }}>
+              👁 {s.viewCount ?? 0}
+            </button>
+            {showViewers && s.username === username && (
+              <div data-testid="story-viewers" onClick={e => e.stopPropagation()} style={{ maxHeight: 160, overflowY: "auto", margin: "8px auto 0", width: "100%", background: "#ffffff0d", borderRadius: 12, padding: 10 }}>
+                <p style={{ margin: "0 0 6px", color: "#ffffff90", fontSize: 13 }}>{lang === "ar" ? "شوهد بواسطة" : lang === "fr" ? "Vu par" : "Seen by"}: {(s.viewers ?? []).join(", ") || "—"} · Total: {s.viewCount ?? 0}</p>
+                {(s.viewers ?? []).length === 0 ? null
+                  : (s.viewers ?? []).map(n => <div key={n} style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0", color: "#fff", fontSize: 14 }}><Avatar name={n} size={26} />{n}</div>)}
+              </div>
+            )}
           </div>
         );
       })()}
