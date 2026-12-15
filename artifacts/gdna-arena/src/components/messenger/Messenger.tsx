@@ -1506,6 +1506,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const chatSearchRef = useRef<HTMLInputElement>(null);
   // Page 3 (Actus): menu commands and the room to come back to with a right swipe.
   const [actusCmd, setActusCmd] = useState<ActusCommand | null>(null);
+  const [actusQuery, setActusQuery] = useState("");
+  const actusSearchRef = useRef<HTMLInputElement>(null);
   const sendActus = (name: ActusCommand["name"]) => { setTab("actus"); setActusCmd(c => ({ id: (c?.id ?? 0) + 1, name })); };
   const [callsCmd, setCallsCmd] = useState<CallsCommand | null>(null);
   const sendCalls = (name: CallsCommand["name"]) => { setTab("calls"); setCallsCmd(c => ({ id: (c?.id ?? 0) + 1, name })); };
@@ -3928,6 +3930,13 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <MoreVertical size={24} />
           </button>
+          {tab === "actus" && (
+            <div style={{ position: "absolute", insetInline: 56, top: 6, bottom: 6, display: "flex", alignItems: "center", background: "#1a1a1a", border: `1px solid ${GOLD}`, borderRadius: 999, overflow: "hidden" }}>
+              <Search size={18} style={{ margin: "0 10px", color: GOLD, flexShrink: 0 }} />
+              <input ref={actusSearchRef} value={actusQuery} onChange={e => setActusQuery(e.target.value)} dir="auto" data-testid="input-actus-search" placeholder={lang === "ar" ? "بحث" : lang === "fr" ? "Rechercher" : "Search"}
+                style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
+            </div>
+          )}
           {pageMenu && (() => {
             const close = () => setPageMenu(null);
             const goSettings = () => { setTab("settings"); activeRoomIdRef.current = null; setActiveRoom(null); };
@@ -4117,7 +4126,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         )}
 
         {tab === "actus" && user && (
-          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} />
+          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} query={actusQuery} searchInputRef={actusSearchRef} />
         )}
 
         {tab === "calls" && (

@@ -79,7 +79,8 @@ function when(iso: string, lang: string) {
 // The app has a global `button { min-height: 44px }` rule; small round buttons opt out.
 const noMin: React.CSSProperties = { minWidth: 0, minHeight: 0 };
 
-export default function ActusTab({ username, lang, isOnline, onOffline, command, showToast, onlineUsers = [] }: {
+export default function ActusTab({ username, lang, isOnline, onOffline, command, showToast, onlineUsers = [], query = "", searchInputRef }: {
+  query?: string; searchInputRef?: React.RefObject<HTMLInputElement | null>;
   username: string; lang: string; isOnline: boolean; onOffline: () => void; onlineUsers?: string[];
   command: ActusCommand | null; showToast: (m: string) => void;
 }) {
@@ -88,7 +89,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const t: Copy = (COPY as unknown as Record<string, Copy>)[lang] ?? COPY.ar;
   const [stories, setStories] = useState<Story[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
-  const [query, setQuery] = useState("");
   const [text, setText] = useState("");
   const [mediaKind, setMediaKind] = useState<null | "photo" | "video">(null);
   const [mediaUrl, setMediaUrl] = useState("");
@@ -108,6 +108,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   viewerRef.current = viewer;
   const [trace, setTrace] = useState<string[]>([]);
   const [contacts, setContacts] = useState<string[]>([]);
+  const [lastAt, setLastAt] = useState<Record<string, string>>({});
   const [friends, setFriends] = useState<Set<string>>(new Set());
   const [profileOpen, setProfileOpen] = useState<string | null>(null);
   const [showFeed, setShowFeed] = useState(false);
@@ -133,7 +134,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const refreshCircle = useCallback(() => {
     if (!username) return;
     fetch(api("/api/stories/circle"), { credentials: "include" }).then(r => r.ok ? r.json() : null)
-      .then(j => { if (j) setContacts((j.contacts ?? []).map((c: { username: string }) => c.username)); }).catch(() => {});
+      .then(j => { if (j) { setContacts((j.contacts ?? []).map((c: { username: string }) => c.username)); setLastAt(Object.fromEntries((j.contacts ?? []).map((c: { username: string; lastAt: string }) => [c.username, c.lastAt]))); } }).catch(() => {});
   }, [username]);
   useEffect(() => {
     const iv = setInterval(() => { if (document.visibilityState === "visible" && !viewerRef.current) { void load(); refreshCircle(); } }, 20000);
@@ -158,7 +159,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   useEffect(() => {
     if (!username) return;
     fetch(api("/api/stories/circle"), { credentials: "include" }).then(r => r.ok ? r.json() : { contacts: [] })
-      .then(j => setContacts((j.contacts ?? []).map((c: { username: string }) => c.username))).catch(() => {});
+      .then(j => { setContacts((j.contacts ?? []).map((c: { username: string }) => c.username)); setLastAt(Object.fromEntries((j.contacts ?? []).map((c: { username: string; lastAt: string }) => [c.username, c.lastAt]))); }).catch(() => {});
   }, [username]);
   // Friends = mutual follows. Used to personalise the profiles row.
   useEffect(() => {
@@ -174,10 +175,10 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     if (!command || command.id === handledCmd.current) return;
     handledCmd.current = command.id;
     switch (command.name) {
-      case "search": scrollRef.current?.scrollTo({ top: 0 }); setTimeout(() => searchRef.current?.focus(), 60); break;
-      case "compose": composeBoxRef.current?.scrollIntoView({ block: "center" }); setTimeout(() => composeRef.current?.focus(), 120); break;
-      case "story": setStoryDraft(""); break;
-      case "publishSettings": setShowPubSettings(v => !v); break;
+      case "search": scrollRef.current?.scrollTo({ top: 0 }); setTimeout(() => searchInputRef?.current?.focus(), 60); break;
+      case "compose": setProfileOpen(username); setTimeout(() => composeRef.current?.focus(), 250); break;
+      case "story": setProfileOpen(username); setStoryDraft(""); break;
+      case "publishSettings": setProfileOpen(username); setShowPubSettings(true); break;
       case "deleteMode": setDeleteMode(v => { if (!v) showToast(t.deleteMode); return !v; }); break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,7 +194,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     if (!viewer) return;
     const s = viewer.items[viewer.idx];
     if (!s) { setViewer(null); return; }
-    setProgress(0); setShowViewers(false);
+    setProgress(0); setShowViewers(s.username === username);
     if (s.username !== username) {
       void fetch(api(`/api/stories/${s.id}/view`), { method: "POST", credentials: "include" }).then(r => r.ok ? r.json() : null).then(j => {
         if (j) setStories(list => list.map(x => x.id === s.id ? { ...x, viewCount: j.viewCount } : x));
@@ -449,11 +450,11 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
       <div ref={scrollRef} data-testid="actus-scroll" style={{ flex: 1, overflowY: "auto", paddingBottom: 100 }}>
         {/* Profiles row, Messenger style: big round avatars, "+" on mine, green dot for online */}
         <div data-testid="stories-row" style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 14px 10px" }}>
-          <button type="button" data-testid="story-me" onClick={() => myStories.length ? setViewer({ name: username, items: byTime(username), idx: 0 }) : setStoryDraft("")}
+          <button type="button" data-testid="story-me" onClick={() => setProfileOpen(username)}
             style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
             <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
               <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: myStories.length ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={username} size={72} /></span>
-              <span data-testid="story-add" onClick={e => { e.stopPropagation(); setStoryDraft(""); }} style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 24, height: 24, borderRadius: "50%", background: "#1a1a1a", border: "2px solid #000", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={14} style={{ color: "#fff" }} /></span>
+              <span data-testid="story-add" style={{ position: "absolute", bottom: 0, insetInlineEnd: 0, width: 24, height: 24, borderRadius: "50%", background: "#1a1a1a", border: "2px solid #000", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={14} style={{ color: "#fff" }} /></span>
             </span>
             <span style={{ fontSize: 12.5, color: "#ddd", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.addStory}</span>
           </button>
@@ -461,7 +462,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             const online = onlineUsers.includes(u.name);
             const fresh = u.stories + u.posts;
             return (
-              <button key={u.name} type="button" data-testid={`profile-${u.name}`} onClick={() => u.stories > 0 ? setViewer({ name: u.name, items: byTime(u.name), idx: 0 }) : setProfileOpen(u.name)}
+              <button key={u.name} type="button" data-testid={`profile-${u.name}`} onClick={() => setProfileOpen(u.name)}
                 style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: "pointer", flexShrink: 0, width: 80 }}>
                 <span style={{ position: "relative", width: 72, height: 72, display: "block" }}>
                   <span style={{ display: "block", width: 72, height: 72, borderRadius: "50%", overflow: "hidden", border: fresh ? `2.5px solid ${GOLD}` : "none", boxSizing: "border-box" }}><Avatar name={u.name} size={72} /></span>
@@ -469,6 +470,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                   {fresh > 0 && <span style={{ position: "absolute", top: -2, insetInlineStart: -2, minWidth: 20, height: 20, borderRadius: 10, background: GOLD, color: "#000", fontSize: 11, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>{fresh}</span>}
                 </span>
                 <span style={{ fontSize: 12.5, color: "#ddd", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.name}</span>
+                {lastAt[u.name] && <span style={{ fontSize: 10.5, color: "#ffffff60", marginTop: -4 }}>{when(lastAt[u.name], lang)}</span>}
               </button>
             );
           })}
@@ -492,67 +494,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           </div>
         )}
 
-        {/* Search pill */}
-        <div style={{ padding: "8px 0 8px" }}>
-          <div style={{ width: "92%", margin: "0 auto", height: 48, background: "#1a1a1a", border: `1.5px solid ${GOLD}`, borderRadius: 4, display: "flex", alignItems: "center", overflow: "hidden" }}>
-            <Search size={20} style={{ margin: "0 12px", color: GOLD, flexShrink: 0 }} />
-            <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search} dir="auto" data-testid="input-actus-search"
-              style={{ flex: 1, minWidth: 0, height: "100%", background: "transparent", border: "none", padding: 0, color: "#fff", fontSize: 16, outline: "none" }} />
-          </div>
-        </div>
-
-        {/* Publish settings */}
-        {showPubSettings && (
-          <div data-testid="publish-settings" style={{ margin: "0 16px 12px", padding: 12, borderRadius: 16, border: `1px solid ${GOLD_A(0.3)}`, background: "#121212" }}>
-            <p style={{ margin: "0 0 8px", color: GOLD, fontWeight: 800, fontSize: 14 }}>{t.pubSettings} · {t.domain}</p>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {DOMAINS.map(d => <button key={d} type="button" data-testid={`domain-${d}`} onClick={() => setDomain(d)} style={chip(domain === d)}>{t[d]}</button>)}
-            </div>
-          </div>
-        )}
-
-        {/* Compose box */}
-        <div ref={composeBoxRef} data-testid="compose-box" style={{ margin: "0 16px 16px", padding: 14, borderRadius: 18, border: `1px solid ${GOLD_A(0.45)}`, background: "#121212" }}>
-          <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-            <Avatar name={username} size={42} />
-            <textarea ref={composeRef} value={text} onChange={e => setText(e.target.value)} placeholder={t.write} rows={2} dir="auto" data-testid="compose-input"
-              style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 16, resize: "none", fontFamily: "inherit", lineHeight: 1.5, paddingTop: 8 }} />
-          </div>
-          <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
-            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
-          <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style={{ display: "none" }} data-testid="compose-video-input"
-            onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("video"); setMediaUrl(url); } }} />
-          {mediaKind === "video" && mediaUrl.startsWith("/api/social/v2/media/") && (
-            <video src={mediaUrl} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: 260, borderRadius: 12, marginTop: 8, display: "block", background: "#000" }} />
-          )}
-          {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
-            <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
-          )}
-          {mediaKind && !mediaUrl.startsWith("/api/social/v2/media/") && (
-            <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} placeholder={t.mediaPh} dir="ltr" data-testid="compose-media-url"
-              style={{ width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: "0 12px", color: "#fff", fontSize: 14, outline: "none" }} />
-          )}
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-            {([
-              ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
-              ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), mediaKind === "video"],
-              ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
-            ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
-              <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
-            ))}
-          </div>
-        </div>
-
-        {/* Posts: hidden until the user asks; tapping a profile shows that person's posts */}
-        {visiblePosts.pinned && renderPost(visiblePosts.pinned, true)}
-        <button type="button" data-testid="feed-toggle" onClick={() => setShowFeed(v => !v)}
-          style={{ ...noMin, display: "block", margin: "0 auto 14px", padding: "8px 18px", borderRadius: 999, border: `1px solid ${GOLD_A(0.4)}`, background: "transparent", color: GOLD, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-          {showFeed ? t.hideFeed : `${t.showFeed} (${visiblePosts.rest.length})`}
-        </button>
-        {showFeed && visiblePosts.rest.map(p => renderPost(p, false))}
-        {!visiblePosts.pinned && visiblePosts.rest.length === 0 && (
-          <p style={{ color: "#666", textAlign: "center", marginTop: 24, fontSize: 14 }}>{t.noPosts}</p>
-        )}
       </div>
 
       {/* Profile sheet: opened by tapping a profile */}
@@ -575,6 +516,53 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                 style={{ ...noMin, width: 40, height: 40, padding: 0, borderRadius: "50%", border: 0, background: "#ffffff14", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={20} /></button>
             </div>
             <div style={{ flex: 1, overflowY: "auto", paddingTop: 12 }}>
+              {profileOpen === username && (
+                <>
+                  <button type="button" data-testid="story-me-add" onClick={() => setStoryDraft("")} style={{ ...chip(true), margin: "0 16px 12px", display: "flex", alignItems: "center", gap: 6 }}><Plus size={16} />{t.addStory}</button>
+        {/* Publish settings */}
+            {showPubSettings && (
+              <div data-testid="publish-settings" style={{ margin: "0 16px 12px", padding: 12, borderRadius: 16, border: `1px solid ${GOLD_A(0.3)}`, background: "#121212" }}>
+                <p style={{ margin: "0 0 8px", color: GOLD, fontWeight: 800, fontSize: 14 }}>{t.pubSettings} · {t.domain}</p>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {DOMAINS.map(d => <button key={d} type="button" data-testid={`domain-${d}`} onClick={() => setDomain(d)} style={chip(domain === d)}>{t[d]}</button>)}
+                </div>
+              </div>
+            )}
+    
+            {/* Compose box */}
+            <div ref={composeBoxRef} data-testid="compose-box" style={{ margin: "0 16px 16px", padding: 14, borderRadius: 18, border: `1px solid ${GOLD_A(0.45)}`, background: "#121212" }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                <Avatar name={username} size={42} />
+                <textarea ref={composeRef} value={text} onChange={e => setText(e.target.value)} placeholder={t.write} rows={2} dir="auto" data-testid="compose-input"
+                  style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 16, resize: "none", fontFamily: "inherit", lineHeight: 1.5, paddingTop: 8 }} />
+              </div>
+              <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
+                onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
+              <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style={{ display: "none" }} data-testid="compose-video-input"
+                onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("video"); setMediaUrl(url); } }} />
+              {mediaKind === "video" && mediaUrl.startsWith("/api/social/v2/media/") && (
+                <video src={mediaUrl} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: 260, borderRadius: 12, marginTop: 8, display: "block", background: "#000" }} />
+              )}
+              {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
+                <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
+              )}
+              {mediaKind && !mediaUrl.startsWith("/api/social/v2/media/") && (
+                <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} placeholder={t.mediaPh} dir="ltr" data-testid="compose-media-url"
+                  style={{ width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: "0 12px", color: "#fff", fontSize: 14, outline: "none" }} />
+              )}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+                {([
+                  ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
+                  ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), mediaKind === "video"],
+                  ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
+                ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
+                  <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
+                ))}
+              </div>
+            </div>
+    
+                    </>
+              )}
               {ps.map(p => renderPost(p, false))}
               {ps.length === 0 && <p style={{ color: "#666", textAlign: "center", marginTop: 24, fontSize: 14 }}>{t.noPosts}</p>}
             </div>
@@ -645,7 +633,8 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             </button>
             {showViewers && s.username === username && (
               <div data-testid="story-viewers" onClick={e => e.stopPropagation()} style={{ maxHeight: 160, overflowY: "auto", margin: "8px auto 0", width: "100%", background: "#ffffff0d", borderRadius: 12, padding: 10 }}>
-                {(s.viewers ?? []).length === 0 ? <p style={{ margin: 0, color: "#ffffff70", fontSize: 13, textAlign: "center" }}>—</p>
+                <p style={{ margin: "0 0 6px", color: "#ffffff90", fontSize: 13 }}>{lang === "ar" ? "شوهد بواسطة" : lang === "fr" ? "Vu par" : "Seen by"}: {(s.viewers ?? []).join(", ") || "—"} · Total: {s.viewCount ?? 0}</p>
+                {(s.viewers ?? []).length === 0 ? null
                   : (s.viewers ?? []).map(n => <div key={n} style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0", color: "#fff", fontSize: 14 }}><Avatar name={n} size={26} />{n}</div>)}
               </div>
             )}
