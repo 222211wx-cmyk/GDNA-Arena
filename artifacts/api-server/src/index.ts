@@ -1009,6 +1009,15 @@ async function ensureTables() {
         UNIQUE ("story_id", "viewer_name")
       )
     `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS "search_trace" (
+        "id" serial PRIMARY KEY,
+        "user_id" integer NOT NULL,
+        "term" text NOT NULL,
+        "created_at" timestamp DEFAULT now() NOT NULL
+      )
+    `);
+    await pool.query(`CREATE INDEX IF NOT EXISTS "search_trace_user_idx" ON "search_trace" ("user_id", "created_at" DESC)`);
     // Stories live 48h, then are deleted (with their likes and views), now and every 30 minutes.
     const purgeStories = async () => {
       try {

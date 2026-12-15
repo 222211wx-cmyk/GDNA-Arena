@@ -130,6 +130,23 @@ router.get("/stories/circle", async (req, res): Promise<void> => {
   res.json({ contacts: rows.map((r: { username: string; last_at: Date }) => ({ username: r.username, lastAt: r.last_at })) });
 });
 
+// ── Search trace: what the user searched in the Actus search box (part of the similarity signal) ──
+router.post("/stories/trace", async (req, res): Promise<void> => {
+  const userId = req.session?.userId;
+  const term = typeof req.body?.term === "string" ? req.body.term.trim().toLowerCase().slice(0, 60) : "";
+  if (!userId || term.length < 2) { res.status(400).json({ error: "Invalid" }); return; }
+  await pool.query(`INSERT INTO search_trace (user_id, term) VALUES ($1, $2)`, [userId, term]);
+  await pool.query(`DELETE FROM search_trace WHERE user_id = $1 AND id NOT IN (SELECT id FROM search_trace WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100)`, [userId]);
+  res.json({ ok: true });
+});
+
+router.get("/stories/trace", async (req, res): Promise<void> => {
+  const userId = req.session?.userId;
+  if (!userId) { res.json({ terms: [] }); return; }
+  const { rows } = await pool.query(`SELECT term FROM search_trace WHERE user_id = $1 GROUP BY term ORDER BY MAX(created_at) DESC LIMIT 30`, [userId]);
+  res.json({ terms: rows.map((r: { term: string }) => r.term) });
+});
+
 // ── GET /stories/stats ────────────────────────────────────────────────────────
 router.get("/stories/stats", async (_req, res): Promise<void> => {
   const now  = new Date();

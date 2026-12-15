@@ -106,6 +106,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const [viewer, setViewer] = useState<null | { name: string; items: Story[]; idx: number }>(null);
   const viewerRef = useRef(viewer);
   viewerRef.current = viewer;
+  const [trace, setTrace] = useState<string[]>([]);
   const [contacts, setContacts] = useState<string[]>([]);
   const [friends, setFriends] = useState<Set<string>>(new Set());
   const [profileOpen, setProfileOpen] = useState<string | null>(null);
@@ -138,6 +139,21 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     const iv = setInterval(() => { if (document.visibilityState === "visible" && !viewerRef.current) { void load(); refreshCircle(); } }, 20000);
     return () => clearInterval(iv);
   }, [load, refreshCircle]);
+  // Search trace: load my past searches, and save new ones (debounced) so they feed the similarity score.
+  useEffect(() => {
+    if (!username) return;
+    fetch(api("/api/stories/trace"), { credentials: "include" }).then(r => r.ok ? r.json() : { terms: [] })
+      .then(j => setTrace(j.terms ?? [])).catch(() => {});
+  }, [username]);
+  useEffect(() => {
+    const term = query.trim().toLowerCase();
+    if (!username || term.length < 2) return;
+    const h = setTimeout(() => {
+      void fetch(api("/api/stories/trace"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ term }) }).catch(() => {});
+      setTrace(t => [term, ...t.filter(x => x !== term)].slice(0, 30));
+    }, 1500);
+    return () => clearTimeout(h);
+  }, [query, username]);
   // Horizontal row = people I exchanged messages or calls with.
   useEffect(() => {
     if (!username) return;
@@ -222,15 +238,17 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     const interests = new Set(posts.filter(po => po.username === username && po.domain && po.domain !== "general").map(po => po.domain as string));
     for (const po of posts) if (likedPosts.has(po.id) && po.domain && po.domain !== "general") interests.add(po.domain);
     const inRow = new Set(contacts);
+    // Similarity from three signals: topics I posted in, posts I liked, and my search trace.
+    const matchesTrace = (po: Post) => trace.some(tm => po.content.toLowerCase().includes(tm) || (po.domain ?? "").toLowerCase() === tm);
     const m = new Map<string, { name: string; online: boolean; shared: boolean }>();
     for (const n of onlineUsers) if (n !== username && !inRow.has(n)) m.set(n, { name: n, online: true, shared: false });
-    for (const po of posts) if (po.username !== username && !inRow.has(po.username) && po.domain && interests.has(po.domain)) {
+    for (const po of posts) if (po.username !== username && !inRow.has(po.username) && ((po.domain && interests.has(po.domain)) || matchesTrace(po))) {
       const u = m.get(po.username) ?? { name: po.username, online: onlineUsers.includes(po.username), shared: false };
       m.set(po.username, { ...u, shared: true });
     }
     return [...m.values()].filter(u => !needle || u.name.toLowerCase().includes(needle))
       .sort((x, y) => Number(y.online) - Number(x.online) || Number(y.shared) - Number(x.shared)).slice(0, 40);
-  }, [posts, username, onlineUsers, contacts, likedPosts, needle]);
+  }, [posts, username, onlineUsers, contacts, likedPosts, needle, trace]);
 
   const visiblePosts = useMemo(() => {
     const f = posts.filter(p => !needle || p.content.toLowerCase().includes(needle) || p.username.toLowerCase().includes(needle));
