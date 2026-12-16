@@ -49,6 +49,21 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
         type text NOT NULL, title text NOT NULL, description text NOT NULL,
         price numeric(12,2) NOT NULL, city text, created_at timestamptz NOT NULL DEFAULT now()
       );
+      ALTER TABLE citizen_listings ADD COLUMN IF NOT EXISTS gate text;
+      ALTER TABLE citizen_listings ADD COLUMN IF NOT EXISTS delivery_days integer;
+      ALTER TABLE citizen_listings ADD COLUMN IF NOT EXISTS guarantee text;
+      CREATE TABLE IF NOT EXISTS service_live_drops (
+        id serial PRIMARY KEY, requester_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        gate text NOT NULL, title text NOT NULL, description text NOT NULL DEFAULT '', budget numeric(12,2),
+        status text NOT NULL DEFAULT 'pending', accepted_by integer, accepted_service_id integer,
+        created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS service_live_drop_targets (
+        drop_id integer NOT NULL REFERENCES service_live_drops(id) ON DELETE CASCADE,
+        expert_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        service_id integer NOT NULL, status text NOT NULL DEFAULT 'pending',
+        PRIMARY KEY (drop_id, expert_id)
+      );
     `);
   } catch (err) {
     logger.error({ err }, "ensureCitizenTablesAdditive failed (continuing)");
@@ -254,6 +269,7 @@ async function prepareDevelopmentDatabase(): Promise<void> {
   }
 
   await ensureTables();
+  await ensureCitizenTablesAdditive();
   await ensureNeuralTables();
   await ensureGenomeTables();
   await ensureMissionsTables();

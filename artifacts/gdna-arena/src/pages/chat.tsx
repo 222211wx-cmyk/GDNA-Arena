@@ -35,6 +35,7 @@ import GdnaMemoryPanel from "@/components/gdna/GdnaMemoryPanel";
 import GdnaEvolutionPanel from "@/components/gdna/GdnaEvolutionPanel";
 import GdnaReviewDialog from "@/components/gdna/GdnaReviewDialog";
 import { GdnaCitations, GdnaSuggestions } from "@/components/gdna/GdnaCitations";
+import ServiceOrderChat from "@/components/citizen/ServiceOrderChat";
 
 interface ChatMessage {
   id: string;
@@ -47,6 +48,11 @@ let idCounter = 0;
 const nextId = () => `m${++idCounter}`;
 
 export default function ChatPage() {
+  const orderSearch = new URLSearchParams(useSearch());
+  return orderSearch.has("discussionId") ? <ServiceOrderChat /> : <GdnaChatPage />;
+}
+
+function GdnaChatPage() {
   const { lang } = useLang();
   const c = gdnaCopy(lang);
   const search = useSearch();

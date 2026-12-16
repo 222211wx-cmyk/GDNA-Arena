@@ -24,5 +24,8 @@ export const citizenListingsTable = pgTable("citizen_listings", {
   description: text("description").notNull(),
   price: numeric("price", { precision: 12, scale: 2 }).notNull(),
   city: text("city"),
+  gate: text("gate"),
+  deliveryDays: integer("delivery_days"),
+  guarantee: text("guarantee"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
