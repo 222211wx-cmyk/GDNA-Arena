@@ -4113,7 +4113,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         )}
 
         {tab === "actus" && user && (
-          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} query={actusQuery} searchInputRef={topSearchRef} />
+          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} query={actusQuery} searchInputRef={topSearchRef} onShareToUser={(to, body) => { void openDmWith(to).then(() => setText(body)); }} />
         )}
 
         {tab === "calls" && (
