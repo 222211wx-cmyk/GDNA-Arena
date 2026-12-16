@@ -68,6 +68,16 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
   } catch (err) {
     logger.error({ err }, "ensureCitizenTablesAdditive failed (continuing)");
   }
+  // search_trace is created in ensureTables(), which production skips; Actus search history and Arcotime need it.
+  try {
+    await pool.query(`CREATE TABLE IF NOT EXISTS search_trace (
+      id serial PRIMARY KEY, user_id integer NOT NULL, term text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS search_trace_user_idx ON search_trace (user_id, created_at DESC)`);
+  } catch (err) {
+    logger.error({ err }, "ensure search_trace failed (continuing)");
+  }
   // Messenger columns added after the first Railway schema snapshot (drizzle 0016 etc.).
   // Production skips full DDL, so without this every dm_messages read/send fails with
   // `column "expires_at" does not exist`. ADD COLUMN IF NOT EXISTS only: nothing is dropped or rewritten.
