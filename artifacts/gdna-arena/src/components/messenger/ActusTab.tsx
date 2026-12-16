@@ -222,41 +222,23 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     return [...m.entries()];
   }, [stories, username, needle]);
 
-  // Profiles row, personalised per user (a "circle"): online friends plus people who post in the
-  // same topics I do. Strangers with no shared topic are not shown. A brand-new account with no
-  // friends and no topics yet sees everyone, so the row is never empty.
+  // Top row = people who posted (post or story) plus people online right now.
   const profiles = useMemo(() => {
+    const names = new Set<string>(onlineUsers);
+    for (const x of stories) names.add(x.username);
+    for (const x of posts) names.add(x.username);
     const stCount = (n: string) => stories.filter(x => x.username === n).length;
     const poCount = (n: string) => posts.filter(x => x.username === n).length;
-    return contacts.filter(n => n !== username && (!needle || n.toLowerCase().includes(needle)))
-      .map(n => ({ name: n, stories: stCount(n), posts: poCount(n), friend: true, shared: false }));
-  }, [contacts, stories, posts, username, needle]);
+    return [...names].filter(n => n && n !== username && !n.endsWith("@guest.invalid") && (!needle || n.toLowerCase().includes(needle)))
+      .map(n => ({ name: n, stories: stCount(n), posts: poCount(n), friend: contacts.includes(n), shared: false }))
+      .sort((x, y) => (y.stories + y.posts) - (x.stories + x.posts) || Number(onlineUsers.includes(y.name)) - Number(onlineUsers.includes(x.name)));
+  }, [contacts, stories, posts, username, needle, onlineUsers]);
 
-  // Vertical list = public people who are online right now (even if not in my contacts), plus people
-  // who post in the same topics I do.
-  const discover = useMemo(() => {
-    const topics = new Set(posts.filter(po => po.username === username && po.domain && po.domain !== "general").map(po => po.domain as string));
-    const likedTopics = new Set(posts.filter(po => likedPosts.has(po.id) && po.domain && po.domain !== "general").map(po => po.domain as string));
-    const inRow = new Set(contacts);
-    // Arcotime similarity = search trace + topics posted in + posts liked. Score = how many items
-    // I share with each person; the higher the score, the higher they sit in the list.
-    const byUser = new Map<string, { name: string; online: boolean; terms: Set<string>; topics: Set<string>; likes: Set<string> }>();
-    const get = (n: string) => { let u = byUser.get(n); if (!u) { u = { name: n, online: onlineUsers.includes(n), terms: new Set(), topics: new Set(), likes: new Set() }; byUser.set(n, u); } return u; };
-    for (const n of onlineUsers) if (n !== username && !inRow.has(n)) get(n);
-    for (const po of posts) {
-      if (po.username === username || inRow.has(po.username)) continue;
-      const text = po.content.toLowerCase();
-      const dom = (po.domain ?? "").toLowerCase();
-      for (const tm of trace) if (text.includes(tm) || dom === tm) get(po.username).terms.add(tm);
-      if (po.domain && topics.has(po.domain)) get(po.username).topics.add(po.domain);
-      if (po.domain && likedTopics.has(po.domain)) get(po.username).likes.add(po.domain);
-      if (likedPosts.has(po.id)) get(po.username).likes.add(`#${po.id}`);
-    }
-    return [...byUser.values()]
-      .map(u => ({ name: u.name, online: u.online, score: u.terms.size + u.topics.size + u.likes.size, shared: u.terms.size + u.topics.size + u.likes.size > 0 }))
-      .filter(u => !needle || u.name.toLowerCase().includes(needle))
-      .sort((x, y) => y.score - x.score || Number(y.online) - Number(x.online)).slice(0, 40);
-  }, [posts, username, onlineUsers, contacts, likedPosts, needle, trace]);
+  // Vertical list = my friends (Messenger contacts), online ones first.
+  const discover = useMemo(() => contacts
+    .filter(n => n !== username && (!needle || n.toLowerCase().includes(needle)))
+    .map(n => ({ name: n, online: onlineUsers.includes(n), shared: false }))
+    .sort((x, y) => Number(y.online) - Number(x.online)), [contacts, username, onlineUsers, needle]);
 
   const visiblePosts = useMemo(() => {
     const f = posts.filter(p => !needle || p.content.toLowerCase().includes(needle) || p.username.toLowerCase().includes(needle));
