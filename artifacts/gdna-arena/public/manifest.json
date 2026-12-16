@@ -35,5 +35,14 @@
   ],
   "lang": "en",
   "dir": "auto",
-  "id": "./"
+  "id": "./",
+  "share_target": {
+    "action": "./messages",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }
