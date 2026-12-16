@@ -1,3 +1,6 @@
+// Always start at the top on load: never restore a previous scroll position.
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const rawRoute = window.location.pathname.slice(base.length) || "/";

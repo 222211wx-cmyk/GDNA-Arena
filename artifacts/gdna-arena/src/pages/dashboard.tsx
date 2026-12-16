@@ -1,4 +1,5 @@
 import { useLocation, Link } from "wouter";
+import { DisplaySettingsCard } from "@/components/layout/display-settings-card";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Card, CardContent } from "@workspace/gdna-ds/components/ui/card";
@@ -970,6 +971,7 @@ export default function Dashboard() {
 
       {/* Settings — change password directly (no email codes) */}
       <div id="account-settings" className="scroll-mt-32" />
+      <DisplaySettingsCard />
       <RecoveryPhoneSettings key={user.id} />
       <RecoveryCodeSettings key={`code-${user.id}`} showPageLink />
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
