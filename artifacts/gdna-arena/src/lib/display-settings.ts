@@ -3,7 +3,8 @@ export const DISPLAY_SAVED_EVENT = "gdna:display-saved";
 
 /** Default OFF. Stored in localStorage only. */
 export function getShowIndexOnOpen(): boolean {
-  try { return localStorage.getItem(KEY) === "1"; } catch { return false; }
+  try { const v = localStorage.getItem(KEY);
+    return v === "1" || v === "true"; } catch { return false; }
 }
 
 export function setShowIndexOnOpen(value: boolean) {
