@@ -28,6 +28,7 @@ import {
   MapPin, Link2, Share2, Menu, Newspaper, Pin, Archive, Forward, Download,
 } from "lucide-react";
 import SolidarityRelay from "./SolidarityRelay";
+import { readIncomingShare } from "../../lib/share-targets";
 import ActusTab, { type ActusCommand } from "./ActusTab";
 import { MessengerAssistant } from "./MessengerAssistant";
 import { MessengerCitizenDrawer } from "../citizen/MessengerCitizenDrawer";
@@ -1484,7 +1485,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   const [tab,         setTab]         = useState<BottomTab>(() => {
     if (typeof window === "undefined") return "chats";
-    { const q = new URLSearchParams(window.location.search).get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : "chats"; }
+    { const sp = new URLSearchParams(window.location.search); if (readIncomingShare(window.location.search)) return "actus"; const q = sp.get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : "chats"; }
   });
   const [rooms,       setRooms]       = useState<DmRoom[]>([]);
   const [roomQuery,   setRoomQuery]   = useState("");
