@@ -250,9 +250,6 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   async function uploadPhoto(file: File | undefined): Promise<string | null> {
     if (!file) return null;
     if (!isOnline) { onOffline(); return null; }
-    const isVideo = file.type.startsWith("video/");
-    if (isVideo && file.size > 50 * 1024 * 1024) { showToast(t.tooBigVideo); return null; }
-    if (!isVideo && file.size > 5 * 1024 * 1024) { showToast(t.tooBigImage); return null; }
     const form = new FormData();
     form.append("image", file);
     setBusy(true);
