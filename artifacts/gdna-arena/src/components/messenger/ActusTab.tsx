@@ -80,7 +80,8 @@ function when(iso: string, lang: string) {
 // The app has a global `button { min-height: 44px }` rule; small round buttons opt out.
 const noMin: React.CSSProperties = { minWidth: 0, minHeight: 0 };
 
-export default function ActusTab({ username, lang, isOnline, onOffline, command, showToast, onlineUsers = [], query = "", searchInputRef }: {
+export default function ActusTab({ username, lang, isOnline, onOffline, command, showToast, onlineUsers = [], query = "", searchInputRef, onShareToUser }: {
+  onShareToUser?: (username: string, text: string) => void;
   query?: string; searchInputRef?: React.RefObject<HTMLInputElement | null>;
   username: string; lang: string; isOnline: boolean; onOffline: () => void; onlineUsers?: string[];
   command: ActusCommand | null; showToast: (m: string) => void;
@@ -333,6 +334,13 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const [shareFor, setShareFor] = useState<Post | null>(null);
   const shareUrl = (p: Post) => `${window.location.origin}/social?post=${p.id}`;
   function share(p: Post) { setShareFor(p); }
+  function shareToGdna(p: Post, to: string) {
+    const media = p.imageUrl ? (p.imageUrl.startsWith("http") ? p.imageUrl : `${window.location.origin}${p.imageUrl}`) : "";
+    const body = [`@${p.username}: ${p.content}`.trim(), media, `${window.location.origin}/messages?tab=actus`].filter(Boolean).join("\n");
+    setShareFor(null);
+    onShareToUser?.(to, body);
+  }
+  const gdnaPeople = Array.from(new Set([...friends, ...contacts])).filter(u => u && u !== username);
   async function nativeShare(p: Post) {
     try { await navigator.share({ title: p.username, text: p.content, url: shareUrl(p) }); setShareFor(null); } catch { /* cancelled */ }
   }
@@ -573,6 +581,17 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           style={{ position: "absolute", inset: 0, zIndex: 30, background: "#000000b3", display: "flex", alignItems: "flex-end" }}>
           <div onClick={e => e.stopPropagation()} style={{ width: "100%", background: "#121212", borderTop: `1px solid ${GOLD_A(0.45)}`, borderRadius: "20px 20px 0 0", padding: 16, paddingBottom: 24 }}>
             <p style={{ margin: "0 0 12px", color: GOLD, fontWeight: 800, textAlign: "center" }}>{t.share}</p>
+            {onShareToUser && gdnaPeople.length > 0 && (
+              <div data-testid="share-gdna" style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 12, marginBottom: 12, borderBottom: "1px solid #ffffff14" }}>
+                {gdnaPeople.map(u => (
+                  <button key={u} type="button" data-testid={`share-user-${u}`} onClick={() => shareToGdna(shareFor, u)}
+                    style={{ ...noMin, background: "none", border: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, cursor: "pointer", flexShrink: 0, width: 62 }}>
+                    <Avatar name={u} size={46} />
+                    <span style={{ fontSize: 11.5, color: "#ddd", maxWidth: 62, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
               {SHARE_TARGETS.map(tg => (
                 <a key={tg.id} href={tg.href(shareFor.content.slice(0, 200), shareUrl(shareFor))} target="_blank" rel="noopener noreferrer" data-testid={`share-${tg.id}`}
