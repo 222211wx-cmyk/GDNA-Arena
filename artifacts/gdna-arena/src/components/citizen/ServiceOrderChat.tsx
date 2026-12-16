@@ -48,7 +48,7 @@ export default function ServiceOrderChat() {
     enabled: !!roomId, refetchInterval: 4000,
   });
   const messages = history.data?.messages ?? [];
-  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
+  useEffect(() => { if (messages.length > 0) bottom.current?.scrollIntoView({ block: "nearest" }); }, [messages.length]);
   useEffect(() => {
     if (valid && service.data && !draft && history.isSuccess && messages.length === 0) setDraft(`مرحبا، أريد طلب الخدمة: ${service.data.title}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps

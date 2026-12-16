@@ -342,7 +342,6 @@ function CommsTab({ legend }: { legend: Legend }) {
     const t = setInterval(() => void loadChat(true), 6000);
     return () => clearInterval(t);
   }, [loadChat]);
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [debates.length]);
 
   const sendMessage = async () => {
     if (!message.trim() || sending) return;
@@ -356,6 +355,7 @@ function CommsTab({ legend }: { legend: Legend }) {
     if (!res.ok) { alert(data.error ?? s.error); setSending(false); return; }
     setMessage("");
     void loadChat();
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 400);
     if (data.xpEarned) {
       setChatToast(`+${formatNumber(data.xpEarned, lang)} XP +${formatNumber(data.coinsEarned, lang)} ${s.coins} 🔥`);
       setTimeout(() => setChatToast(null), 3000);

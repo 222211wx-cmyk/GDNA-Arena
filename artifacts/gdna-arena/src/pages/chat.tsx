@@ -97,7 +97,8 @@ function GdnaChatPage() {
   }, [search]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Never scroll the page on open; only follow the conversation once the user has written.
+    if (messages.length > 1 || ask.isPending) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages, ask.isPending]);
 
   const submit = useCallback(

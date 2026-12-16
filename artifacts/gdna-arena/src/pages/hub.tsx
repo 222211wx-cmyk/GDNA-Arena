@@ -49,7 +49,8 @@ function TheOracle() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+  // Never scroll the page on open; only follow the conversation once the user has written.
+  useEffect(() => { if (messages.length > 1) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [messages]);
   useEffect(() => {
     setMessages(current => current.length === 1 && current[0].role === "ai" ? [{ role: "ai", text: s.oracleGreeting }] : current);
   }, [lang]);
