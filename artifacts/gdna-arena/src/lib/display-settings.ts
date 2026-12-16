@@ -8,5 +8,6 @@ export function getShowIndexOnOpen(): boolean {
 
 export function setShowIndexOnOpen(value: boolean) {
   try { localStorage.setItem(KEY, value ? "1" : "0"); } catch { /* storage blocked */ }
-  window.dispatchEvent(new Event(DISPLAY_SAVED_EVENT));
+  const message = value ? "تم تشغيل إظهار الفهرس" : "تم إيقاف إظهار الفهرس - الصفحة ستبقى واضحة";
+  window.dispatchEvent(new CustomEvent<string>(DISPLAY_SAVED_EVENT, { detail: message }));
 }
