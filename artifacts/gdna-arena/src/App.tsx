@@ -2,7 +2,7 @@ import { Switch, Route, Redirect, Router as WouterRouter, useLocation, useSearch
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@workspace/gdna-ds/components/ui/toaster";
 import { TooltipProvider } from "@workspace/gdna-ds/components/ui/tooltip";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { BackButton } from "@/components/layout/back-button";
 import { isMessagesEntryPath, MESSAGES_ENTRY_PATH, messagesReturnPath } from "@/lib/messages-entry";
 
@@ -171,6 +171,13 @@ function ArenaDocumentTitle() {
 
 function PageWrapper() {
   const [location] = useLocation();
+  // Every page opens at its top, never at the previous page's scroll offset (e.g. the footer).
+  useLayoutEffect(() => {
+    if (window.location.hash) return;
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [location]);
   return (
     <main key={location} className="flex-1 page-transition">
       <ErrorBoundary key={location}>
