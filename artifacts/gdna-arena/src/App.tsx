@@ -81,6 +81,7 @@ import FortressPage from "@/pages/fortress";
 import SearchPage from "@/pages/search";
 import AmisPage from "@/pages/amis";
 import { Footer } from "@/components/layout/footer";
+import { DisplaySavedToast } from "@/components/layout/display-saved-toast";
 import { ProfileMiniHeader } from "@/components/citizen/ProfileMiniHeader";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import CinemaPage   from "@/pages/cinema";
@@ -286,6 +287,7 @@ function Router() {
         <ProfileMiniHeader />
         <PageWrapper />
         <CookieBanner />
+      <DisplaySavedToast />
         <AgeGate />
         <GeoBlock />
       </div>

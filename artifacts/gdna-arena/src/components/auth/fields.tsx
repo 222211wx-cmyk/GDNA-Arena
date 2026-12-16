@@ -38,7 +38,7 @@ export function PhoneField({ dial, local, onDial, onLocal, label, codeLabel, req
 }
 
 /** Six boxes, auto-advance, backspace goes back, paste fills all. */
-export function OtpInput({ value, onChange, onComplete, autoFocus = true }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void; autoFocus?: boolean }) {
+export function OtpInput({ value, onChange, onComplete, autoFocus = false }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void; autoFocus?: boolean }) {
   const refs = useRef<Array<HTMLInputElement | null>>([]);
   useEffect(() => { if (autoFocus) refs.current[0]?.focus(); }, [autoFocus]);
   const digits = Array.from({ length: 6 }, (_, i) => value[i] ?? "");

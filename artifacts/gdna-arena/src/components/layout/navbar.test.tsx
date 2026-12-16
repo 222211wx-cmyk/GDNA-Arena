@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Navbar } from "./navbar";
 import { UI_TEXT } from "@/config/platform-directory";
 import type { Lang } from "@/contexts/LangContext";
@@ -23,12 +23,13 @@ describe("horizontal platform utilities", () => {
   it.each(["ar", "en", "fr", "es", "de"] as const)("names icon controls in %s and links real settings", lang => {
     state.lang = lang;
     render(<Navbar />);
-    expect(screen.getByRole("button", { name: UI_TEXT.tools[lang] })).toBeTruthy();
+    expect(screen.queryByTestId("index-drawer")).toBeNull();
+    fireEvent.click(screen.getByTestId("nav-directory"));
+    expect(screen.getByTestId("nav-tools")).toBeTruthy();
     expect(screen.getByRole("link", { name: UI_TEXT.settings[lang] }).getAttribute("href"))
       .toBe("/dashboard#account-settings");
     const brand = screen.getByTestId("link-brand-home");
     expect(brand.textContent).toContain("ARENA");
-    expect(brand.textContent).toContain("QAISYPRO");
     expect(brand.closest("header")?.getAttribute("dir")).toBe(lang === "ar" ? "rtl" : "ltr");
   });
 });

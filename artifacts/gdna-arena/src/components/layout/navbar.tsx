@@ -1,29 +1,25 @@
-import { Link, useLocation, useSearch } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useEffect, useState } from "react";
 import { LayoutList, Search, Settings, Wrench, Download } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
-import { Input } from "@workspace/gdna-ds/components/ui/input";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@workspace/gdna-ds/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@workspace/gdna-ds/components/ui/sheet";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { InstallHeaderButton } from "@/components/AutoInstallBanner";
 import { CertificationsButton } from "@/components/layout/certifications-button";
 import { AuthHeaderControls } from "@/components/layout/auth-header-controls";
 import { installText, requestSectionInstall, type InstallSection } from "@/lib/section-install";
-import { SEARCH_ROUTE, SETTINGS_ROUTE, UI_TEXT } from "@/config/platform-directory";
+import { getShowIndexOnOpen } from "@/lib/display-settings";
+import { DIRECTORY, SEARCH_ROUTE, SETTINGS_ROUTE, UI_TEXT } from "@/config/platform-directory";
 
-/** Shared header: brand + horizontal utilities (directory, tools, settings, language). */
+/** Shared slim header (48px phone / 56px desktop). The sections index is a right-hand drawer, closed by default. */
 export function Navbar() {
   const [location, setLocation] = useLocation();
   const { lang } = useLang();
   const [installHelp, setInstallHelp] = useState<string | null>(null);
-  const onHome = location === "/";
-  const search = useSearch();
-  const urlQuery = location === SEARCH_ROUTE ? new URLSearchParams(search).get("q") ?? "" : "";
-  const [searchQuery, setSearchQuery] = useState(urlQuery);
-  useEffect(() => { setSearchQuery(urlQuery); }, [urlQuery, location]);
+  const [indexOpen, setIndexOpen] = useState(getShowIndexOnOpen);
+  // Navigating to another tab closes the index.
+  useEffect(() => { setIndexOpen(false); }, [location]);
 
   const install = (section: InstallSection) => {
     setInstallHelp(null);
@@ -32,80 +28,63 @@ export function Navbar() {
 
   return (
     <header dir={lang === "ar" ? "rtl" : "ltr"} className="sticky top-0 z-50 border-b border-border bg-background text-foreground">
-      <div className="mx-auto flex max-w-2xl flex-col gap-2 px-3 py-2">
-        {/* LTR: logo left, language centre, auth right. RTL: the grid mirrors by itself. */}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2" data-testid="header-top-row">
-          <div className="justify-self-start">
-            <Link href="/" dir="ltr" data-testid="link-brand-home" aria-label={UI_TEXT.home[lang]}
-              className="inline-flex items-center gap-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md">
-              <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={44} height={44} className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
-              <span className="hidden flex-col items-start leading-none min-[420px]:flex">
-                <span className="text-lg font-black tracking-widest text-primary sm:text-xl">ARENA</span>
-                <span className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground sm:text-xs">QAISYPRO</span>
-              </span>
-            </Link>
-          </div>
-          <div className="justify-self-center" data-testid="header-language"><LanguageSwitcher /></div>
-          <div className="flex items-center gap-2 justify-self-end"><InstallHeaderButton /><AuthHeaderControls /></div>
-        </div>
-        <form role="search" aria-label={UI_TEXT.search[lang]} className="relative w-full"
-          onSubmit={event => {
-            event.preventDefault();
-            const query = searchQuery.trim();
-            setLocation(query ? `${SEARCH_ROUTE}?q=${encodeURIComponent(query)}` : SEARCH_ROUTE);
-          }}>
-          <Input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
-            placeholder={UI_TEXT.search[lang]} aria-label={UI_TEXT.search[lang]}
-            className="pe-12" />
-          <div className="absolute inset-y-0 end-1 flex items-center">
-            <Button type="submit" variant="ghost" size="icon" aria-label={UI_TEXT.search[lang]} title={UI_TEXT.search[lang]}>
-              <Search className="h-5 w-5" aria-hidden="true" />
+      <div className="mx-auto flex h-12 max-w-2xl items-center gap-2 px-3 sm:h-14" data-testid="header-top-row">
+        <Sheet open={indexOpen} onOpenChange={setIndexOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" data-testid="nav-directory"
+              aria-label={UI_TEXT.sections[lang]} title={UI_TEXT.sections[lang]}>
+              <LayoutList className="h-5 w-5" aria-hidden="true" />
             </Button>
-          </div>
-        </form>
-        <nav aria-label={UI_TEXT.utilities[lang]} className="flex items-center justify-center gap-1">
-          {!onHome && (
-            <Button variant="ghost" size="sm" asChild>
-              <Link href="/" data-testid="nav-directory" aria-label={UI_TEXT.sections[lang]}>
-                <LayoutList aria-hidden="true" />
-                <span className="hidden sm:inline">{UI_TEXT.sections[lang]}</span>
-              </Link>
-            </Button>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" data-testid="nav-tools" aria-label={UI_TEXT.tools[lang]}>
-                <Wrench aria-hidden="true" />
-                <span>{UI_TEXT.tools[lang]}</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem data-testid="tool-search" onSelect={() => setLocation(SEARCH_ROUTE)}>
-                <Search aria-hidden="true" /> {UI_TEXT.search[lang]}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {(["messages", "clips"] as const).map(section => (
-                <DropdownMenuItem key={section} data-testid={`install-${section}`} onSelect={() => install(section)}>
-                  <Download aria-hidden="true" />
-                  {installText(lang, section === "clips" ? "clipsButton" : "messagesButton")}
-                </DropdownMenuItem>
+          </SheetTrigger>
+          <SheetContent side="right" dir={lang === "ar" ? "rtl" : "ltr"} data-testid="index-drawer"
+            className="w-72 max-w-[85vw] overflow-y-auto p-4 pt-12 sm:max-w-xs"
+            onOpenAutoFocus={event => event.preventDefault()}>
+            <SheetTitle className="mb-3 text-base">{UI_TEXT.directory[lang]}</SheetTitle>
+            <SheetDescription className="sr-only">{UI_TEXT.directory[lang]}</SheetDescription>
+            <nav aria-label={UI_TEXT.directory[lang]} className="flex flex-col gap-1">
+              {DIRECTORY.map(entry => (
+                <Link key={entry.id} href={entry.route} data-testid={`index-link-${entry.id}`}
+                  className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent">
+                  <entry.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  {entry.names[lang]}
+                </Link>
               ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href={SETTINGS_ROUTE} data-testid="nav-settings" aria-label={UI_TEXT.settings[lang]}
-              onClick={() => {
-                if (location === "/dashboard") {
-                  document.getElementById("account-settings")?.scrollIntoView({ block: "start" });
-                }
-              }}
-              aria-current={location === "/dashboard" ? "page" : undefined}>
-              <Settings aria-hidden="true" />
-              <span>{UI_TEXT.settings[lang]}</span>
-            </Link>
-          </Button>
-          <CertificationsButton />
-        </nav>
+            </nav>
+            <nav aria-label={UI_TEXT.utilities[lang]} className="mt-4 flex flex-col gap-1 border-t border-border pt-3">
+              <span className="px-2 text-xs font-bold text-muted-foreground" data-testid="nav-tools">{UI_TEXT.tools[lang]}</span>
+              <Link href={SEARCH_ROUTE} data-testid="tool-search" className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent">
+                <Search className="h-4 w-4" aria-hidden="true" /> {UI_TEXT.search[lang]}
+              </Link>
+              {(["messages", "clips"] as const).map(section => (
+                <button key={section} type="button" data-testid={`install-${section}`} onClick={() => install(section)}
+                  className="flex items-center gap-2 rounded-md px-2 py-2 text-start text-sm hover:bg-accent">
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  {installText(lang, section === "clips" ? "clipsButton" : "messagesButton")}
+                </button>
+              ))}
+              <Link href={SETTINGS_ROUTE} data-testid="nav-settings" aria-label={UI_TEXT.settings[lang]}
+                onClick={() => {
+                  if (location === "/dashboard") {
+                    document.getElementById("account-settings")?.scrollIntoView({ block: "start" });
+                  }
+                }}
+                aria-current={location === "/dashboard" ? "page" : undefined}
+                className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent">
+                <Settings className="h-4 w-4" aria-hidden="true" /> {UI_TEXT.settings[lang]}
+              </Link>
+              <CertificationsButton />
+            </nav>
+          </SheetContent>
+        </Sheet>
+        <Link href="/" dir="ltr" data-testid="link-brand-home" aria-label={UI_TEXT.home[lang]}
+          className="inline-flex items-center gap-1.5 rounded-md text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={28} height={28} className="h-7 w-7 shrink-0" />
+          <span className="text-sm font-black tracking-widest text-primary">ARENA</span>
+        </Link>
+        <div className="ms-auto flex min-w-0 items-center gap-1 max-sm:[&_[data-testid=auth-buttons]]:gap-1 max-sm:[&_[data-testid=auth-buttons]_button]:h-7 max-sm:[&_[data-testid=auth-buttons]_button]:px-2 max-sm:[&_[data-testid=auth-buttons]_button]:text-xs">
+          <div data-testid="header-language"><LanguageSwitcher /></div>
+          <span className="hidden sm:contents"><InstallHeaderButton /></span><AuthHeaderControls />
+        </div>
       </div>
       {installHelp && (
         <div role="status" className="mx-auto flex max-w-7xl items-center gap-2 px-3 pb-2 text-sm">
