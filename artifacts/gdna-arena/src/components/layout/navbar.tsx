@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LayoutList, Search, Settings, Wrench, Download } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
@@ -19,7 +19,12 @@ export function Navbar() {
   const [installHelp, setInstallHelp] = useState<string | null>(null);
   const [indexOpen, setIndexOpen] = useState(getShowIndexOnOpen);
   // Navigating to another tab closes the index.
-  useEffect(() => { setIndexOpen(false); }, [location]);
+  const lastLocation = useRef(location);
+  useEffect(() => {
+    if (lastLocation.current === location) return;
+    lastLocation.current = location;
+    setIndexOpen(false);
+  }, [location]);
 
   const install = (section: InstallSection) => {
     setInstallHelp(null);
