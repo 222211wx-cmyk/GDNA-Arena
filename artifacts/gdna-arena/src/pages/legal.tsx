@@ -95,8 +95,12 @@ export default function LegalPage() {
       de: german,
     }[lang];
   };
-  const [tab, setTab] = useState<Tab>(() =>
-    new URLSearchParams(window.location.search).get("tab") === "terms" ? "terms" : "country");
+  const [tab, setTab] = useState<Tab>(() => {
+    const tabs: Tab[] = ["country", "terms", "privacy", "cookies", "rights"];
+    const fromPath = window.location.pathname.split("/")[2] === "gdpr" ? "rights" : window.location.pathname.split("/")[2];
+    const requested = fromPath || new URLSearchParams(window.location.search).get("tab");
+    return tabs.includes(requested as Tab) ? (requested as Tab) : "country";
+  });
   const [search, setSearch] = useState("");
 
   const filtered = COUNTRIES.filter(c =>
