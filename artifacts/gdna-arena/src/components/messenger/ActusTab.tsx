@@ -540,6 +540,10 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                   <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
                 ))}
               </div>
+              <button type="button" onClick={() => void publishPost()} disabled={!canPublish || busy} data-testid="compose-publish"
+                style={{ ...noMin, width: "100%", marginTop: 12, height: 46, borderRadius: 999, border: 0, background: canPublish ? GOLD : "#222", color: canPublish ? "#000" : "#666", fontWeight: 900, fontSize: 16, cursor: canPublish && !busy ? "pointer" : "default" }}>
+                {busy ? "…" : t.publish}
+              </button>
             </div>
     
                     </>
