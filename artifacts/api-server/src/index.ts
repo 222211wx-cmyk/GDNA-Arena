@@ -68,6 +68,27 @@ async function ensureCitizenTablesAdditive(): Promise<void> {
   } catch (err) {
     logger.error({ err }, "ensureCitizenTablesAdditive failed (continuing)");
   }
+  // Additive, idempotent: tables/columns declared in lib/db schema that production never received.
+  // Each statement is isolated so one failure cannot affect the others or startup.
+  const missingSchemaStatements: Array<[string, string]> = [
+    ["gs_news", `CREATE TABLE IF NOT EXISTS gs_news (
+      id serial PRIMARY KEY, title text NOT NULL, summary text NOT NULL, domain text NOT NULL, source text NOT NULL,
+      published_at timestamp NOT NULL DEFAULT now(), image_url text, is_breaking boolean NOT NULL DEFAULT false,
+      created_at timestamp NOT NULL DEFAULT now())`],
+    ["gs_traditions", `CREATE TABLE IF NOT EXISTS gs_traditions (
+      id serial PRIMARY KEY, name text NOT NULL, country text NOT NULL, category text NOT NULL, description text NOT NULL,
+      image_url text, period text NOT NULL, is_archaeological boolean NOT NULL DEFAULT false,
+      created_at timestamp NOT NULL DEFAULT now())`],
+    ["archon_directives", `CREATE TABLE IF NOT EXISTS archon_directives (
+      id serial PRIMARY KEY, user_id integer NOT NULL, session_id integer, dimension text, directive text NOT NULL,
+      completed boolean NOT NULL DEFAULT false, created_at timestamp DEFAULT now())`],
+    ["archon_sessions.answers", `ALTER TABLE archon_sessions ADD COLUMN IF NOT EXISTS answers jsonb`],
+  ];
+  for (const [name, ddl] of missingSchemaStatements) {
+    try { await pool.query(ddl); } catch (err) {
+      logger.error({ err }, `ensure ${name} failed (continuing)`);
+    }
+  }
   // search_trace is created in ensureTables(), which production skips; Actus search history and Arcotime need it.
   try {
     await pool.query(`CREATE TABLE IF NOT EXISTS search_trace (
