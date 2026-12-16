@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Heart, MapPin, MessageCircle, Plus, Search, Share2, Trash2, Video, X, Send } from "lucide-react";
 import Avatar from "../social/Avatar";
+import { SHARE_TARGETS, readIncomingShare } from "../../lib/share-targets";
 import { GOLD, GOLD_A, api } from "../social/social-i18n";
 
 export type ActusCommand = { id: number; name: "search" | "compose" | "story" | "publishSettings" | "deleteMode" };
@@ -25,7 +26,7 @@ const COPY = {
     newPost: "نشر جديد", you: "أنت", addStory: "قصة", storyPh: "اكتب قصتك (48 ساعة)", storyPublish: "نشر القصة",
     mediaPh: "رابط صورة أو فيديو (https أو يوتيوب)", pinned: "مثبت", noPosts: "ما كاين حتى منشور", showFeed: "عرض كل المنشورات", hideFeed: "إخفاء المنشورات",
     commentPh: "اكتب تعليقا", like: "إعجاب", comment: "تعليق", share: "مشاركة",
-    copied: "تم نسخ الرابط", liked: "سبق وأعجبك", posted: "تم النشر", storyPosted: "تم نشر القصة",
+    copyLink: "نسخ الرابط", copied: "تم نسخ الرابط", liked: "سبق وأعجبك", posted: "تم النشر", storyPosted: "تم نشر القصة",
     login: "سجل الدخول أولا", deleteQ: "حذف هذا المنشور؟", deleted: "تم الحذف",
     domain: "المجال", general: "عام", sport: "رياضة", tech: "تقنية", music: "موسيقى", business: "أعمال",
     deleteMode: "وضع الحذف مفعل: اضغط على سلة منشوراتك", locFail: "تعذر تحديد الموقع", close: "إغلاق",
@@ -38,7 +39,7 @@ const COPY = {
     newPost: "Nouveau post", you: "Toi", addStory: "Story", storyPh: "Écris ta story (48 h)", storyPublish: "Publier la story",
     mediaPh: "Lien image ou vidéo (https ou YouTube)", pinned: "Épinglé", noPosts: "Aucune publication", showFeed: "Voir toutes les publications", hideFeed: "Masquer les publications",
     commentPh: "Écrire un commentaire", like: "J'aime", comment: "Commenter", share: "Partager",
-    copied: "Lien copié", liked: "Déjà aimé", posted: "Publié", storyPosted: "Story publiée",
+    copyLink: "Copier le lien", copied: "Lien copié", liked: "Déjà aimé", posted: "Publié", storyPosted: "Story publiée",
     login: "Connecte-toi d'abord", deleteQ: "Supprimer ce post ?", deleted: "Supprimé",
     domain: "Domaine", general: "Général", sport: "Sport", tech: "Tech", music: "Musique", business: "Business",
     deleteMode: "Mode suppression : touche la corbeille de tes posts", locFail: "Position indisponible", close: "Fermer",
@@ -51,7 +52,7 @@ const COPY = {
     newPost: "New post", you: "You", addStory: "Story", storyPh: "Write your story (48h)", storyPublish: "Post story",
     mediaPh: "Image or video link (https or YouTube)", pinned: "Pinned", noPosts: "No posts yet", showFeed: "Show all posts", hideFeed: "Hide posts",
     commentPh: "Write a comment", like: "Like", comment: "Comment", share: "Share",
-    copied: "Link copied", liked: "Already liked", posted: "Posted", storyPosted: "Story posted",
+    copyLink: "Copy link", copied: "Link copied", liked: "Already liked", posted: "Posted", storyPosted: "Story posted",
     login: "Log in first", deleteQ: "Delete this post?", deleted: "Deleted",
     domain: "Topic", general: "General", sport: "Sport", tech: "Tech", music: "Music", business: "Business",
     deleteMode: "Delete mode on: tap the bin on your posts", locFail: "Location unavailable", close: "Close",
@@ -329,14 +330,26 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     }
   }
 
-  async function share(p: Post) {
-    const url = `${window.location.origin}/social?post=${p.id}`;
-    try {
-      if (navigator.share) { await navigator.share({ title: p.username, text: p.content, url }); return; }
-      await navigator.clipboard.writeText(`${p.content}\n${url}`);
-      showToast(t.copied);
-    } catch { /* user cancelled */ }
+  const [shareFor, setShareFor] = useState<Post | null>(null);
+  const shareUrl = (p: Post) => `${window.location.origin}/social?post=${p.id}`;
+  function share(p: Post) { setShareFor(p); }
+  async function nativeShare(p: Post) {
+    try { await navigator.share({ title: p.username, text: p.content, url: shareUrl(p) }); setShareFor(null); } catch { /* cancelled */ }
   }
+  async function copyShare(p: Post) {
+    try { await navigator.clipboard.writeText(`${p.content}\n${shareUrl(p)}`); showToast(t.copied); setShareFor(null); } catch { /* blocked */ }
+  }
+
+  // Content shared INTO the site from other apps (Web Share Target) opens the composer prefilled.
+  const incomingDone = useRef(false);
+  useEffect(() => {
+    if (incomingDone.current || !username) return;
+    const incoming = readIncomingShare(window.location.search);
+    if (!incoming) return;
+    incomingDone.current = true;
+    setText(incoming); setProfileOpen(username);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [username]);
 
   async function remove(p: Post) {
     if (!window.confirm(t.deleteQ)) return;
@@ -554,6 +567,26 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           </div>
         );
       })()}
+
+      {shareFor && (
+        <div role="dialog" data-testid="share-sheet" onClick={() => setShareFor(null)}
+          style={{ position: "absolute", inset: 0, zIndex: 30, background: "#000000b3", display: "flex", alignItems: "flex-end" }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: "100%", background: "#121212", borderTop: `1px solid ${GOLD_A(0.45)}`, borderRadius: "20px 20px 0 0", padding: 16, paddingBottom: 24 }}>
+            <p style={{ margin: "0 0 12px", color: GOLD, fontWeight: 800, textAlign: "center" }}>{t.share}</p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+              {SHARE_TARGETS.map(tg => (
+                <a key={tg.id} href={tg.href(shareFor.content.slice(0, 200), shareUrl(shareFor))} target="_blank" rel="noopener noreferrer" data-testid={`share-${tg.id}`}
+                  onClick={() => setShareFor(null)}
+                  style={{ textDecoration: "none", textAlign: "center", padding: "12px 6px", borderRadius: 14, background: "#1c1c1c", border: `1px solid ${tg.color}55`, color: tg.color, fontWeight: 700, fontSize: 13.5 }}>{tg.label}</a>
+              ))}
+              <button type="button" data-testid="share-copy" onClick={() => void copyShare(shareFor)} style={{ ...noMin, padding: "12px 6px", borderRadius: 14, background: "#1c1c1c", border: `1px solid ${GOLD_A(0.5)}`, color: GOLD, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>{t.copyLink}</button>
+              {typeof navigator !== "undefined" && "share" in navigator && (
+                <button type="button" data-testid="share-native" onClick={() => void nativeShare(shareFor)} style={{ ...noMin, padding: "12px 6px", borderRadius: 14, background: "#1c1c1c", border: "1px solid #ffffff30", color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>•••</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Story composer */}
       {storyDraft !== null && (
