@@ -53,7 +53,8 @@ export default function GdnAiTerminal({ compact = false }: GdnAiTerminalProps) {
   }, [lang]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Never scroll the page on open; only follow the conversation once the user has written.
+    if (messages.length > 1) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages]);
 
   const sendMessage = useCallback(async (text?: string) => {
