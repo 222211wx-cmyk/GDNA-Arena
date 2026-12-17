@@ -15,6 +15,7 @@ import {
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/gdna-ds/components/ui/card";
 import { Input } from "@workspace/gdna-ds/components/ui/input";
+import { CITIZEN_COPY } from "@/i18n/citizen-copy";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 import { useCallContext } from "@/contexts/CallContext";
@@ -887,7 +888,7 @@ export default function CitizenPage() {
                 </Button>
                  {isSelf && !citizen.royalVerified && (
                    <Button asChild size="sm">
-                     <Link href="/royal-verification"><Shield className="h-4 w-4" />{lang==="ar"?"توثيق المنتج الملكي":"Producer verification"}</Link>
+                     <Link href="/royal-verification"><Shield className="h-4 w-4" />{CITIZEN_COPY.producer_verif[lang]}</Link>
                    </Button>
                  )}
               </div>
