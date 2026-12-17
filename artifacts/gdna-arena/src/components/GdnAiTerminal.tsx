@@ -88,76 +88,26 @@ export default function GdnAiTerminal({ compact = false }: GdnAiTerminalProps) {
     abortRef.current = new AbortController();
 
     try {
-      const res = await fetch("/api/chat/stream", {
+      const res = await fetch("/api/ai/dispatch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         signal: abortRef.current.signal,
-        body: JSON.stringify({ message: msg, history }),
+        body: JSON.stringify({ botId: "gdna-ai", message: msg }),
       });
-
-      if (!res.ok || !res.body) {
-        throw new Error("Stream unavailable");
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const raw = line.slice(6).trim();
-          if (raw === "[DONE]") break;
-
-          try {
-            const parsed = JSON.parse(raw) as { delta?: string; error?: string };
-            if (parsed.error) {
-              setError(parsed.error);
-              break;
-            }
-            if (parsed.delta) {
-              setMessages((prev) => {
-                const next = [...prev];
-                const last = next[next.length - 1];
-                if (last?.streaming) {
-                  next[next.length - 1] = { ...last, content: last.content + parsed.delta };
-                }
-                return next;
-              });
-            }
-          } catch {
-            // ignore parse errors
-          }
-        }
-      }
+      const data = await res.json().catch(() => ({})) as { reply?: string; error?: string };
+      if (!res.ok || !data.reply) throw new Error(data.error ?? "AI unavailable");
+      const reply = data.reply;
+      setMessages((prev) => {
+        const next = [...prev];
+        const last = next[next.length - 1];
+        if (last?.streaming) next[next.length - 1] = { ...last, content: reply, streaming: false };
+        return next;
+      });
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
-      // Fallback to non-streaming
       try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ message: msg, history }),
-        });
-        const data = await res.json() as { reply?: string; error?: string };
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last?.streaming) {
-            next[next.length - 1] = { ...last, content: data.reply ?? ({ ar: "خطأ عصبي — حاول مجدداً.", fr: "Erreur neuronale — réessayez.", es: "Error neuronal; inténtalo de nuevo.", en: "Neural error — try again.", de: "Neural error — try again." }[lang]), streaming: false };
-          }
-          return next;
-        });
-        return;
+        throw err;
       } catch {
         setError(({ ar: "تعطل في الشبكة العصبية — حاول مجدداً.", fr: "Perturbation de la grille neuronale — réessayez.", es: "Interrupción de la red neuronal; inténtalo de nuevo.", en: "Neural grid disruption — try again.", de: "Neural grid disruption — try again." }[lang]));
       }
