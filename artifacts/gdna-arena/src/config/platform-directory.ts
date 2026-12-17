@@ -12,13 +12,14 @@ export type DirectoryEntry = { id: string; route: string; icon: LucideIcon; name
 const n = (ar: string, en: string, fr: string, es: string, de: string): Record<Lang, string> => ({ ar, en, fr, es, de });
 
 /**
- * Flat citizen directory. Order is owner-mandated: Calls & Messages, then Clips.
+ * Flat citizen directory. Order is owner-mandated: Services, then Clips, then Calls & Messages.
  * Excluded on purpose: aliases (/clip, /souk, /messagerie...), detail routes (/u/:x, /games/*),
  * admin/finance routes, auth/recovery flows, /dashboard (= Settings), /search (= Tools).
  */
 export const DIRECTORY: DirectoryEntry[] = [
-  { id: "messages", route: "/messages", icon: Phone, names: n("المكالمات والرسائل", "Calls & Messages", "Appels et messages", "Llamadas y mensajes", "Anrufe & Nachrichten") },
+  { id: "services", route: "/services", icon: Wrench, names: n("الخدمات", "Services", "Services", "Servicios", "Dienste") },
   { id: "clips", route: "/clips", icon: Clapperboard, names: n("كليبسز", "Clips", "Clips", "Clips", "Clips") },
+  { id: "messages", route: "/messages", icon: Phone, names: n("المكالمات والرسائل", "Calls & Messages", "Appels et messages", "Llamadas y mensajes", "Anrufe & Nachrichten") },
   { id: "arena", route: "/games", icon: Gamepad2, names: n("الساحة", "Arena", "Arène", "Arena", "Arena") },
   { id: "shop", route: "/shop", icon: ShoppingBag, names: n("المتجر", "Shop", "Boutique", "Tienda", "Shop") },
   { id: "missions", route: "/growth", icon: Target, names: n("المهام", "Missions", "Missions", "Misiones", "Missionen") },
@@ -33,7 +34,6 @@ export const DIRECTORY: DirectoryEntry[] = [
   { id: "citizens", route: "/citizens", icon: Users, names: n("المواطنون", "Citizens", "Citoyens", "Ciudadanos", "Bürger") },
   { id: "friends", route: "/friends", icon: UserPlus, names: n("الأصدقاء", "Friends", "Amis", "Amigos", "Freunde") },
   { id: "market", route: "/market", icon: Store, names: n("السوق", "Market", "Marché", "Mercado", "Markt") },
-  { id: "services", route: "/services", icon: Wrench, names: n("الخدمات", "Services", "Services", "Servicios", "Dienste") },
   { id: "map", route: "/map", icon: MapPin, names: n("الخريطة", "Map", "Carte", "Mapa", "Karte") },
   { id: "events", route: "/events", icon: CalendarDays, names: n("الفعاليات", "Events", "Événements", "Eventos", "Events") },
   { id: "stories", route: "/stories", icon: BookOpen, names: n("القصص", "Stories", "Histoires", "Historias", "Geschichten") },

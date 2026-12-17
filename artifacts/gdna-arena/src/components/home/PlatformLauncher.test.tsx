@@ -36,8 +36,9 @@ describe("platform directory", () => {
   it("lists Calls & Messages first and Clips second", () => {
     render(<PlatformLauncher />);
     const links = screen.getAllByRole("link");
-    expect(links[0].getAttribute("href")).toMatch(/\/messages$/);
+    expect(links[0].getAttribute("href")).toMatch(/\/services$/);
     expect(links[1].getAttribute("href")).toMatch(/\/clips$/);
+    expect(links[2].getAttribute("href")).toMatch(/\/messages$/);
   });
 
   it("has no duplicate routes and no admin routes", () => {
