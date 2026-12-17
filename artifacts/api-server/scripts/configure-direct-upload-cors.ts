@@ -27,6 +27,12 @@ async function main() {
   console.log("Direct upload CORS rule saved; other rules preserved.");
 }
 main().catch(error => {
-  console.error("CORS configuration failed:", error.name, error.$metadata?.httpStatusCode ?? "");
+  const status = error.$metadata?.httpStatusCode;
+  if (error.name === "AccessDenied" || error.name === "Forbidden" || status === 403) {
+    console.warn("CORS configuration skipped: storage credentials lack CORS admin permission (AccessDenied 403). Configure bucket CORS manually.");
+    process.exitCode = 0;
+    return;
+  }
+  console.error("CORS configuration failed:", error.name, status ?? "");
   process.exitCode = 1;
 });
