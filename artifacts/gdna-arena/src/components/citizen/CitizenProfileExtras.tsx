@@ -13,9 +13,11 @@ import { useOptionalCallContext } from "@/contexts/CallContext";
 import { citizenMediaSrc, citizenProfileHref } from "@/lib/citizen";
 import { apiPath } from "@/lib/network";
 import type { CitizenProfile } from "@/hooks/use-citizen";
+import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 
 /** Hosting invite to a registered citizen (never a guest). Accepting adds both sides as contacts. Not shown on your own profile. */
 export function HostButton({ citizen, size = "default", iconOnly = false }: { citizen: Pick<CitizenProfile, "username" | "isSelf">; size?: "default" | "sm" | "icon"; iconOnly?: boolean }) {
+  const ct = useCt();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   if (citizen.isSelf) return null;
@@ -28,38 +30,40 @@ export function HostButton({ citizen, size = "default", iconOnly = false }: { ci
       });
       const j = await r.json().catch(() => ({}));
       toast({
-        title: r.status === 401 ? "سجّل الدخول للاستضافة"
-          : r.ok ? (j.accepted ? "تمت الإضافة إلى جهات اتصالك" : j.pending ? "دعوة الاستضافة مرسلة من قبل" : "تم إرسال دعوة الاستضافة")
-          : (j.error ?? "تعذّرت الاستضافة"),
+        title: r.status === 401 ? ct("host_login")
+          : r.ok ? (j.accepted ? ct("host_added") : j.pending ? ct("host_already") : ct("host_sent"))
+          : (j.error ?? ct("host_failed")),
         variant: r.ok ? undefined : "destructive",
       });
     } finally { setBusy(false); }
   }
   return (
     <Button type="button" variant="outline" size={iconOnly ? "icon" : size} className={iconOnly ? undefined : "gap-1.5"}
-      onClick={() => void host()} disabled={busy} aria-label="استضافة" title="استضافة" data-testid="button-host">
-      {busy ? <Loader2 className="size-4 animate-spin" /> : <HousePlus className="size-4" />}{!iconOnly && " استضافة"}
+      onClick={() => void host()} disabled={busy} aria-label={ct("host")} title={ct("host")} data-testid="button-host">
+      {busy ? <Loader2 className="size-4 animate-spin" /> : <HousePlus className="size-4" />}{!iconOnly && ` ${ct("host")}`}
     </Button>
   );
 }
 
 /** Share a profile (or a post of it): native share sheet when available, otherwise copy the link. */
 export function ShareButton({ username, iconOnly = true }: { username: string; iconOnly?: boolean }) {
+  const ct = useCt();
   const { toast } = useToast();
   const url = typeof window === "undefined" ? "" : `${window.location.origin}${citizenProfileHref(username)}`;
   const share = async () => {
     if (navigator.share) { try { await navigator.share({ url }); return; } catch { return; } }
-    try { await navigator.clipboard.writeText(url); toast({ title: "تم نسخ الرابط" }); } catch { toast({ title: url }); }
+    try { await navigator.clipboard.writeText(url); toast({ title: ct("link_copied") }); } catch { toast({ title: url }); }
   };
   return (
-    <Button type="button" variant="ghost" size={iconOnly ? "icon" : "sm"} onClick={() => void share()} aria-label="مشاركة" title="مشاركة" data-testid="button-share">
-      <Share2 className="size-4" />{!iconOnly && " مشاركة"}
+    <Button type="button" variant="ghost" size={iconOnly ? "icon" : "sm"} onClick={() => void share()} aria-label={ct("share")} title={ct("share")} data-testid="button-share">
+      <Share2 className="size-4" />{!iconOnly && ` ${ct("share")}`}
     </Button>
   );
 }
 
 /** Actions that belong to THIS profile only: call menu, add friend, invite, and the profile's own ⋮ / ☰ menus. */
 export function ProfileToolbar({ citizen, onMessage, showMenus = true }: { citizen: CitizenProfile; onMessage: (c: CitizenProfile) => void; showMenus?: boolean }) {
+  const ct = useCt();
   const call = useOptionalCallContext();
   const { toast } = useToast();
   const [, navigate] = useLocation();
@@ -80,14 +84,14 @@ export function ProfileToolbar({ citizen, onMessage, showMenus = true }: { citiz
       });
       const j = await r.json().catch(() => ({}));
       toast({
-        title: r.ok ? (j.accepted ? "تمت الإضافة إلى جهات اتصالك" : j.pending ? "الدعوة مرسلة من قبل" : "تم إرسال الدعوة") : (j.error ?? "تعذّر إرسال الدعوة"),
+        title: r.ok ? (j.accepted ? ct("host_added") : j.pending ? ct("invite_already") : ct("invite_sent")) : (j.error ?? ct("invite_failed")),
         variant: r.ok ? undefined : "destructive",
       });
     } finally { setInviting(false); }
   }
 
   const copyLink = async () => {
-    try { await navigator.clipboard.writeText(url); toast({ title: "تم نسخ رابط الملف" }); }
+    try { await navigator.clipboard.writeText(url); toast({ title: ct("profile_link_copied") }); }
     catch { toast({ title: url }); }
   };
   const share = async () => {
@@ -100,47 +104,47 @@ export function ProfileToolbar({ citizen, onMessage, showMenus = true }: { citiz
     <div className="flex flex-wrap items-center gap-2" data-testid="profile-toolbar">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button className="gap-1.5" data-testid="button-call-menu"><Phone className="size-4" /> اتصال</Button>
+          <Button className="gap-1.5" data-testid="button-call-menu"><Phone className="size-4" /> {ct("call")}</Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={() => onMessage(citizen)} data-testid="call-menu-message"><MessageCircle className="size-4" /> مراسلة</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onMessage(citizen)} data-testid="call-menu-text"><MessageSquareText className="size-4" /> رسالة نصية</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onMessage(citizen)} data-testid="call-menu-audio"><Mic className="size-4" /> رسالة صوتية</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onMessage(citizen)} data-testid="call-menu-message"><MessageCircle className="size-4" /> {ct("message")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onMessage(citizen)} data-testid="call-menu-text"><MessageSquareText className="size-4" /> {ct("text_message")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onMessage(citizen)} data-testid="call-menu-audio"><Mic className="size-4" /> {ct("voice_message")}</DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => startCall(false)} data-testid="call-menu-voice"><Phone className="size-4" /> مكالمة صوتية</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => startCall(true)} data-testid="call-menu-video"><Video className="size-4" /> مكالمة فيديو</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => startCall(false)} data-testid="call-menu-voice"><Phone className="size-4" /> {ct("voice_call")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => startCall(true)} data-testid="call-menu-video"><Video className="size-4" /> {ct("video_call")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
       <Button variant="outline" className="gap-1.5" onClick={() => onMessage(citizen)} data-testid="button-message">
-        <MessageCircle className="size-4" /> رسالة
+        <MessageCircle className="size-4" /> {ct("msg")}
       </Button>
       <Button variant="outline" className="gap-1.5" onClick={() => navigate("/messages?contacts=add")} data-testid="button-add-friend">
-        <UserPlus className="size-4" /> إضافة صديق
+        <UserPlus className="size-4" /> {ct("add_friend")}
       </Button>
       <HostButton citizen={citizen} />
       <Button variant="outline" className="gap-1.5" onClick={() => void invite()} disabled={inviting} data-testid="button-invite">
-        {inviting ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} دعوة
+        {inviting ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {ct("invite")}
       </Button>
 
       {showMenus && <><DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="المزيد" data-testid="button-profile-more"><MoreVertical className="size-4" /></Button>
+          <Button variant="ghost" size="icon" aria-label={ct("more")} data-testid="button-profile-more"><MoreVertical className="size-4" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => void copyLink()}><Link2 className="size-4" /> نسخ رابط الملف</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void share()}><Share2 className="size-4" /> مشاركة الملف</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void copyLink()}><Link2 className="size-4" /> {ct("copy_profile_link")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void share()}><Share2 className="size-4" /> {ct("share_profile")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="قائمة الملف" data-testid="button-profile-menu"><Menu className="size-4" /></Button>
+          <Button variant="ghost" size="icon" aria-label={ct("profile_menu")} data-testid="button-profile-menu"><Menu className="size-4" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => jump("profile-posts")}><Newspaper className="size-4" /> المنشورات</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => jump("profile-gallery")}><Images className="size-4" /> المعرض</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => jump("profile-videos")}><Video className="size-4" /> المقاطع</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => jump("profile-posts")}><Newspaper className="size-4" /> {ct("posts")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => jump("profile-gallery")}><Images className="size-4" /> {ct("gallery")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => jump("profile-videos")}><Video className="size-4" /> {ct("f_videos")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu></>}
     </div>
@@ -171,8 +175,9 @@ const PrivateNote = ({ text }: { text: string }) => (
 
 /** Every post carries Share and Host next to each other; Host targets the profile owner (hidden on your own). */
 export function PostsList({ posts, owner, hidden }: { posts: ProfilePost[]; owner: Pick<CitizenProfile, "username" | "isSelf">; hidden?: boolean }) {
-  if (hidden) return <PrivateNote text="المنشورات خاصة." />;
-  if (posts.length === 0) return <p className="rounded-md border bg-card px-3 py-4 text-center text-xs text-muted-foreground" data-testid="profile-posts-empty">لا توجد منشورات.</p>;
+  const ct = useCt();
+  if (hidden) return <PrivateNote text={ct("posts_private")} />;
+  if (posts.length === 0) return <p className="rounded-md border bg-card px-3 py-4 text-center text-xs text-muted-foreground" data-testid="profile-posts-empty">{ct("no_posts")}</p>;
   return (
     <ul className="space-y-2">
       {posts.map(p => (
@@ -191,10 +196,11 @@ export function PostsList({ posts, owner, hidden }: { posts: ProfilePost[]; owne
   );
 }
 
-export function MediaGrid({ posts, owner, hidden, emptyText = "لا توجد صور أو فيديوهات." }: { posts: ProfilePost[]; owner: Pick<CitizenProfile, "username" | "isSelf">; hidden?: boolean; emptyText?: string }) {
-  if (hidden) return <PrivateNote text="المعرض خاص." />;
+export function MediaGrid({ posts, owner, hidden, emptyText }: { posts: ProfilePost[]; owner: Pick<CitizenProfile, "username" | "isSelf">; hidden?: boolean; emptyText?: string }) {
+  const ct = useCt();
+  if (hidden) return <PrivateNote text={ct("gallery_private")} />;
   const media = posts.filter(p => p.imageUrl);
-  if (media.length === 0) return <p className="rounded-md border bg-card px-3 py-4 text-center text-xs text-muted-foreground" data-testid="profile-gallery-empty">{emptyText}</p>;
+  if (media.length === 0) return <p className="rounded-md border bg-card px-3 py-4 text-center text-xs text-muted-foreground" data-testid="profile-gallery-empty">{emptyText ?? ct("no_media")}</p>;
   return (
     <div className="grid grid-cols-3 gap-2">
       {media.map(p => (
@@ -211,17 +217,18 @@ export function MediaGrid({ posts, owner, hidden, emptyText = "لا توجد ص�
 
 /** Posts + gallery stacked (used by the compact drawer). */
 export function ProfilePosts({ citizen }: { citizen: Pick<CitizenProfile, "username" | "isSelf"> }) {
+  const ct = useCt();
   const data = useProfilePosts(citizen.username);
   if (data === null) return <div className="flex justify-center py-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>;
   const { posts, hidden } = data;
   return (
     <div className="space-y-4" data-testid="profile-posts-section">
       <section id="profile-posts">
-        <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium"><Newspaper className="size-4" /> المنشورات ({posts.length})</p>
+        <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium"><Newspaper className="size-4" /> {ct("posts_n", { n: posts.length })}</p>
         <PostsList posts={posts} owner={citizen} hidden={hidden.posts} />
       </section>
       <section id="profile-gallery">
-        <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium"><Images className="size-4" /> المعرض ({posts.filter(p => p.imageUrl).length})</p>
+        <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium"><Images className="size-4" /> {ct("gallery_n", { n: posts.filter(p => p.imageUrl).length })}</p>
         <MediaGrid posts={posts} owner={citizen} hidden={hidden.gallery} />
       </section>
     </div>
@@ -246,6 +253,7 @@ export function useProfileFriends(username: string, version = 0): { friends: { i
 export type PrivacyValue = "public" | "private";
 /** The owner's own per-section choice (posts, gallery, friends). Stored in profile_privacy, not citizen_profiles. */
 export function OwnerPrivacyPanel({ onChanged }: { onChanged?: () => void }) {
+  const ct = useCt();
   const { toast } = useToast();
   const [priv, setPriv] = useState<Record<"posts" | "gallery" | "friends", PrivacyValue> | null>(null);
   useEffect(() => {
@@ -253,24 +261,24 @@ export function OwnerPrivacyPanel({ onChanged }: { onChanged?: () => void }) {
       .then(r => (r.ok ? r.json() : null)).then(j => { if (j) setPriv(j.privacy); }).catch(() => {});
   }, []);
   if (!priv) return null;
-  const labels = { posts: "المنشورات", gallery: "المعرض", friends: "الأصدقاء" } as const;
+  const labels = { posts: ct("posts"), gallery: ct("gallery"), friends: ct("friends") } as const;
   async function set(k: keyof typeof labels, v: PrivacyValue) {
     const r = await fetch(apiPath("/api/social/v2/profile-privacy/me"), {
       method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [k]: v }),
     });
-    if (!r.ok) { toast({ title: "تعذّر الحفظ", variant: "destructive" }); return; }
+    if (!r.ok) { toast({ title: ct("save_failed2"), variant: "destructive" }); return; }
     setPriv((await r.json()).privacy); onChanged?.();
   }
   return (
     <div className="space-y-2 rounded-md border bg-card p-3" data-testid="owner-privacy-panel">
-      <p className="flex items-center gap-1.5 text-sm font-medium"><Lock className="size-4" /> خصوصية ملفي (أنت الحرّ)</p>
+      <p className="flex items-center gap-1.5 text-sm font-medium"><Lock className="size-4" /> {ct("my_privacy")}</p>
       {(Object.keys(labels) as (keyof typeof labels)[]).map(k => (
         <div key={k} className="flex items-center justify-between text-sm">
           <span>{labels[k]}</span>
           <div className="flex overflow-hidden rounded-md border">
             {(["public", "private"] as PrivacyValue[]).map(v => (
               <button key={v} type="button" onClick={() => void set(k, v)} data-testid={`privacy-${k}-${v}`}
-                className={`px-3 py-1 text-xs ${priv[k] === v ? "bg-primary text-primary-foreground" : "bg-background"}`}>{v === "public" ? "عام" : "خاص"}</button>
+                className={`px-3 py-1 text-xs ${priv[k] === v ? "bg-primary text-primary-foreground" : "bg-background"}`}>{v === "public" ? ct("public") : ct("st_private")}</button>
             ))}
           </div>
         </div>

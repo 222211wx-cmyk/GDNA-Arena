@@ -34,28 +34,30 @@ import {
   useCitizenMeta,
   type CitizenProfile, type CitizenStatus, type CitizenVisibility, type CitizenField,
 } from "@/hooks/use-citizen";
+import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 
-const STATUS_LABELS: { value: CitizenStatus; label: string }[] = [
-  { value: "available", label: "متاح للتعارف" },
-  { value: "busy", label: "مشغول" },
-  { value: "private", label: "خاص" },
+const STATUS_LABELS: { value: CitizenStatus; label: CitizenKey }[] = [
+  { value: "available", label: "st_available" },
+  { value: "busy", label: "st_busy" },
+  { value: "private", label: "st_private" },
 ];
-const VIS_LABELS: { value: CitizenVisibility; label: string }[] = [
-  { value: "everyone", label: "الجميع" },
-  { value: "friends", label: "الأصدقاء" },
-  { value: "private", label: "خاص" },
+const VIS_LABELS: { value: CitizenVisibility; label: CitizenKey }[] = [
+  { value: "everyone", label: "everyone" },
+  { value: "friends", label: "friends" },
+  { value: "private", label: "st_private" },
 ];
-const PRIVACY_FIELDS: { key: CitizenField; label: string }[] = [
-  { key: "city", label: "المدينة" },
-  { key: "age", label: "العمر" },
-  { key: "bio", label: "النبذة" },
-  { key: "interests", label: "الاهتمامات" },
-  { key: "avatarUrl", label: "الصورة" },
-  { key: "coverUrl", label: "الغلاف" },
-  { key: "videos", label: "المقاطع" },
+const PRIVACY_FIELDS: { key: CitizenField; label: CitizenKey }[] = [
+  { key: "city", label: "f_city" },
+  { key: "age", label: "f_age" },
+  { key: "bio", label: "f_bio" },
+  { key: "interests", label: "f_interests" },
+  { key: "avatarUrl", label: "f_avatar" },
+  { key: "coverUrl", label: "f_cover" },
+  { key: "videos", label: "f_videos" },
 ];
 
 export default function CitizenProfilePage() {
+  const ct = useCt();
   const params = useParams<{ username: string }>();
   const { user, loading: authLoading } = useAuth();
   const isMeRoute = !params.username || params.username === "me";
@@ -85,17 +87,17 @@ export default function CitizenProfilePage() {
             <EmptyMedia variant="icon">
               <LogIn className="size-6" />
             </EmptyMedia>
-            <EmptyTitle>سجّل الدخول لعرض ملفك</EmptyTitle>
+            <EmptyTitle>{ct("p_login_title")}</EmptyTitle>
             <EmptyDescription>
-              أنشئ حساباً أو سجّل الدخول لإنشاء ملفك الاجتماعي والتعارف مع المواطنين.
+              {ct("p_login_desc")}
             </EmptyDescription>
           </EmptyHeader>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Link href="/login">
-              <Button className="gap-1.5" data-testid="link-login"><LogIn className="size-4" /> تسجيل الدخول</Button>
+              <Button className="gap-1.5" data-testid="link-login"><LogIn className="size-4" /> {ct("login")}</Button>
             </Link>
             <Link href="/register">
-              <Button variant="outline" data-testid="link-register">إنشاء حساب</Button>
+              <Button variant="outline" data-testid="link-register">{ct("register")}</Button>
             </Link>
           </div>
         </Empty>
@@ -108,13 +110,13 @@ export default function CitizenProfilePage() {
       <CitizenShell activeTab={isMeRoute ? "profile" : undefined}>
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>الملف غير متاح</EmptyTitle>
+            <EmptyTitle>{ct("p_unavailable")}</EmptyTitle>
             <EmptyDescription>
-              {isMeRoute ? "أنشئ ملفك الاجتماعي للبدء." : "قد يكون الملف خاصاً أو غير موجود."}
+              {isMeRoute ? ct("p_create_own") : ct("p_private_or_missing")}
             </EmptyDescription>
           </EmptyHeader>
           <Link href={isMeRoute ? "/citizens" : "/citizens"}>
-            <Button variant="outline">تصفّح المواطنين</Button>
+            <Button variant="outline">{ct("browse_citizens")}</Button>
           </Link>
         </Empty>
       </CitizenShell>
@@ -136,6 +138,7 @@ export default function CitizenProfilePage() {
 // /u/:username renders the SAME shared CitizenProfileDrawer component in
 // fullscreen mode, keeping the page's existing AI/GDNA tools intact.
 function PublicProfile({ profile }: { profile: CitizenProfile; username: string }) {
+  const ct = useCt();
   const [, navigate] = useLocation();
 
   const onMessage = async (citizen: CitizenProfile) => {
@@ -153,11 +156,11 @@ function PublicProfile({ profile }: { profile: CitizenProfile; username: string 
       onMessage={onMessage}
       tools={
         <div className="flex flex-wrap items-center gap-2">
-          <CitizenAssistant section="matchmaking" username={profile.username} triggerLabel="توافق" />
+          <CitizenAssistant section="matchmaking" username={profile.username} triggerLabel={ct("compat")} />
           <GdnaAssistButton
             section="hisn"
             label="GDNA"
-            prompt={`ساعدني بخصوص ملف المواطن @${profile.username}. راجع النص قبل الإرسال.`}
+            prompt={ct("p_ai_prompt", { u: profile.username })}
           />
         </div>
       }
@@ -167,6 +170,7 @@ function PublicProfile({ profile }: { profile: CitizenProfile; username: string 
 
 // ── Owner (editable) profile ──────────────────────────────────────────────────
 function OwnProfile({ profile }: { profile: CitizenProfile }) {
+  const ct = useCt();
   const { toast } = useToast();
   const { user, refreshUser } = useAuth();
   const meta = useCitizenMeta();
@@ -219,22 +223,22 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
     if (!file) return;
     const invalid = validateProfileImage(file);
     if (invalid) {
-      toast({ title: "تعذّر رفع الصورة", description: invalid, variant: "destructive" });
+      toast({ title: ct("upload_failed"), description: invalid, variant: "destructive" });
       return;
     }
     upload.mutate({ kind, file }, {
       onSuccess: () => {
         if (kind === "avatar") void refreshUser(); // header and Clips read the avatar from the session user
-        toast({ title: kind === "avatar" ? "تم حفظ الصورة الشخصية" : "تم حفظ صورة الغلاف", description: "الصورة محفوظة وستبقى ظاهرة في ملفك." });
+        toast({ title: kind === "avatar" ? ct("saved_avatar") : ct("saved_cover"), description: ct("image_kept") });
       },
-      onError: (e) => toast({ title: "فشل الرفع", description: profileErrorMessage(e), variant: "destructive" }),
+      onError: (e) => toast({ title: ct("upload_fail"), description: profileErrorMessage(e), variant: "destructive" }),
     });
   };
 
   const save = () => {
     const invalid = validateProfileFields({ displayName, bio });
     if (invalid) {
-      toast({ title: "تحقق من البيانات", description: invalid, variant: "destructive" });
+      toast({ title: ct("check_data"), description: invalid, variant: "destructive" });
       return;
     }
     update.mutate(
@@ -250,8 +254,8 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
         fieldVisibility,
       },
       {
-        onSuccess: () => { setEditing(false); toast({ title: "تم حفظ الملف", description: "تم تحديث معلوماتك وستظهر في ملفك." }); },
-        onError: (e) => toast({ title: "فشل الحفظ", description: profileErrorMessage(e), variant: "destructive" }),
+        onSuccess: () => { setEditing(false); toast({ title: ct("profile_saved"), description: ct("profile_updated") }); },
+        onError: (e) => toast({ title: ct("save_failed"), description: profileErrorMessage(e), variant: "destructive" }),
       },
     );
   };
@@ -264,10 +268,10 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
     update.mutate(
       { visibility: nextVisibility },
       {
-        onSuccess: () => toast({ title: "تم تحديث الخصوصية" }),
+        onSuccess: () => toast({ title: ct("privacy_updated") }),
         onError: (e) => {
           setVisibility(profile.visibility); // revert to the server value on failure
-          toast({ title: "تعذّر تحديث الخصوصية", description: profileErrorMessage(e), variant: "destructive" });
+          toast({ title: ct("privacy_update_failed"), description: profileErrorMessage(e), variant: "destructive" });
         },
       },
     );
@@ -289,9 +293,9 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
         tools={
           <div className="flex flex-wrap gap-2">
             <Button className="gap-1.5" onClick={() => setEditing(true)} data-testid="button-edit-profile">
-              <Pencil className="size-4" /> تعديل الملف
+              <Pencil className="size-4" /> {ct("edit_profile")}
             </Button>
-            <CitizenAssistant section="profile" username={profile.username} triggerLabel="تحسين النبذة" defaultPrompt={profile.bio ?? ""} />
+            <CitizenAssistant section="profile" username={profile.username} triggerLabel={ct("improve_bio")} defaultPrompt={profile.bio ?? ""} />
           </div>
         }
       />
@@ -311,7 +315,7 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
             disabled={upload.isPending}
             data-testid="button-upload-cover"
           >
-            {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />} الغلاف
+            {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />} {ct("f_cover")}
           </Button>
           <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { handleUpload("cover", e.target.files?.[0]); e.target.value = ""; }} />
         </div>
@@ -341,33 +345,33 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
       <Card className="border bg-card">
         <CardContent className="space-y-4 p-4">
           <div>
-            <Label className="mb-1 block text-sm">الاسم المعروض</Label>
+            <Label className="mb-1 block text-sm">{ct("display_name")}</Label>
             <Input value={displayName} maxLength={80} onChange={(e) => setDisplayName(e.target.value)} data-testid="input-display-name" />
           </div>
           <div>
-            <Label className="mb-1 block text-sm">النبذة</Label>
+            <Label className="mb-1 block text-sm">{ct("f_bio")}</Label>
             <Textarea value={bio} maxLength={1000} onChange={(e) => setBio(e.target.value)} className="min-h-24" data-testid="input-bio" />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <Label className="mb-1 block text-sm">المدينة</Label>
+              <Label className="mb-1 block text-sm">{ct("f_city")}</Label>
               <Select value={city || NONE} onValueChange={(v) => setCity(v === NONE ? "" : v)}>
-                <SelectTrigger data-testid="select-edit-city"><SelectValue placeholder="اختر مدينة" /></SelectTrigger>
+                <SelectTrigger data-testid="select-edit-city"><SelectValue placeholder={ct("choose_city")} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>غير محدد</SelectItem>
+                  <SelectItem value={NONE}>{ct("unspecified")}</SelectItem>
                   {(meta.data?.cities ?? []).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label className="mb-1 block text-sm">الحالة</Label>
+              <Label className="mb-1 block text-sm">{ct("f_status")}</Label>
               <Select value={status} onValueChange={(v) => setStatus(v as CitizenStatus)}>
                 <SelectTrigger data-testid="select-status"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {STATUS_LABELS.map((s) => (
                     // "متاح للتعارف" is adults-only; never offered to minors/unknown.
                     <SelectItem key={s.value} value={s.value} disabled={s.value === "available" && !isAdult}>
-                      {s.label}{s.value === "available" && !isAdult ? " (18+)" : ""}
+                      {ct(s.label)}{s.value === "available" && !isAdult ? " (18+)" : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -375,7 +379,7 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
             </div>
           </div>
           <div>
-            <Label className="mb-1 block text-sm">الاهتمامات ({interests.length}/12)</Label>
+            <Label className="mb-1 block text-sm">{ct("interests_n", { n: interests.length })}</Label>
             <div className="flex flex-wrap gap-1.5">
               {(meta.data?.interests ?? []).map((i) => {
                 const active = interests.includes(i);
@@ -399,29 +403,29 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
       {/* Privacy */}
       <Card className="border bg-card">
         <CardContent className="space-y-4 p-4">
-          <h3 className="flex items-center gap-2 font-semibold"><Lock className="size-4" /> الخصوصية</h3>
+          <h3 className="flex items-center gap-2 font-semibold"><Lock className="size-4" /> {ct("privacy")}</h3>
           <div>
-            <Label className="mb-1 block text-sm">من يرى ملفي</Label>
+            <Label className="mb-1 block text-sm">{ct("who_sees")}</Label>
             <Select value={visibility} onValueChange={(v) => setVisibility(v as CitizenVisibility)}>
               <SelectTrigger data-testid="select-visibility"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {VIS_LABELS.map((v) => <SelectItem key={v.value} value={v.value}>{v.label}</SelectItem>)}
+                {VIS_LABELS.map((v) => <SelectItem key={v.value} value={v.value}>{ct(v.label)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <Separator />
           <div className="space-y-2">
-            <span className="text-sm text-muted-foreground">خصوصية كل حقل</span>
+            <span className="text-sm text-muted-foreground">{ct("per_field")}</span>
             {PRIVACY_FIELDS.map((f) => (
               <div key={f.key} className="flex items-center justify-between gap-2">
-                <span className="text-sm">{f.label}</span>
+                <span className="text-sm">{ct(f.label)}</span>
                 <Select
                   value={fieldVisibility[f.key] ?? "everyone"}
                   onValueChange={(v) => setFieldVisibility((prev) => ({ ...prev, [f.key]: v as CitizenVisibility }))}
                 >
                   <SelectTrigger className="w-32" data-testid={`select-field-${f.key}`}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {VIS_LABELS.map((v) => <SelectItem key={v.value} value={v.value}>{v.label}</SelectItem>)}
+                    {VIS_LABELS.map((v) => <SelectItem key={v.value} value={v.value}>{ct(v.label)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -434,14 +438,14 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
       {dobUnknown && (
         <Card className="border bg-card">
           <CardContent className="space-y-3 p-4">
-            <h3 className="flex items-center gap-2 font-semibold"><CalendarClock className="size-4" /> تفعيل التعارف (اختياري)</h3>
+            <h3 className="flex items-center gap-2 font-semibold"><CalendarClock className="size-4" /> {ct("dating_activate")}</h3>
             <p className="text-xs text-muted-foreground">
-              يمكنك امتلاك ملف اجتماعي في أي عمر. لتفعيل وضع «متاح للتعارف» (18+) أضف تاريخ ميلادك مرة واحدة.
-              لن نطلب هذا لاستخدام باقي الميزات.
+              {ct("dating_note1")}
+              {ct("dating_note2")}
             </p>
             <div className="flex flex-wrap items-end gap-2">
               <div>
-                <Label className="mb-1 block text-sm">تاريخ الميلاد</Label>
+                <Label className="mb-1 block text-sm">{ct("birth_date")}</Label>
                 <Input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className="max-w-[12rem]" data-testid="input-birth-date" />
               </div>
               <Button
@@ -450,8 +454,8 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
                   captureDob.mutate(
                     { birthDate },
                     {
-                      onSuccess: () => toast({ title: "تم حفظ تاريخ الميلاد" }),
-                      onError: (e) => toast({ title: "تعذّر الحفظ", description: (e as Error).message, variant: "destructive" }),
+                      onSuccess: () => toast({ title: ct("birth_saved") }),
+                      onError: (e) => toast({ title: ct("save_failed2"), description: (e as Error).message, variant: "destructive" }),
                     },
                   )
                 }
@@ -459,7 +463,7 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
                 className="gap-1.5"
                 data-testid="button-save-birth-date"
               >
-                {captureDob.isPending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} حفظ
+                {captureDob.isPending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} {ct("save")}
               </Button>
             </div>
           </CardContent>
@@ -473,18 +477,18 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
         <CardContent className="space-y-4 p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <Label htmlFor="ai-consent" className="flex items-center gap-1.5 text-sm"><Sparkles className="size-4" /> السماح بمساعد الذكاء الاصطناعي</Label>
+              <Label htmlFor="ai-consent" className="flex items-center gap-1.5 text-sm"><Sparkles className="size-4" /> {ct("allow_ai")}</Label>
               <p className="text-xs text-muted-foreground">
-                إذن لاستخدام أدوات الذكاء الاصطناعي (اقتراح النبذة، الترجمة، مسوّدات الردود التي تراجعها أنت).
-                لا يقوم بالرد أو الانتحال نيابةً عنك تلقائياً.
+                {ct("allow_ai_note1")}
+                {ct("allow_ai_note2")}
               </p>
             </div>
             <Switch id="ai-consent" checked={aiConsent} onCheckedChange={setAiConsent} data-testid="switch-ai-consent" />
           </div>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <Label htmlFor="map-opt" className="flex items-center gap-1.5 text-sm"><MapPin className="size-4" /> الظهور على الخريطة</Label>
-              <p className="text-xs text-muted-foreground">تُعرض مدينتك فقط، وليس موقعك الدقيق.</p>
+              <Label htmlFor="map-opt" className="flex items-center gap-1.5 text-sm"><MapPin className="size-4" /> {ct("show_on_map")}</Label>
+              <p className="text-xs text-muted-foreground">{ct("map_city_only")}</p>
             </div>
             <Switch id="map-opt" checked={mapDiscoverable} onCheckedChange={setMapDiscoverable} data-testid="switch-map-opt" />
           </div>
@@ -493,10 +497,10 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
 
       <div className="flex items-center gap-2">
         <Button onClick={save} disabled={update.isPending} className="gap-1.5" data-testid="button-save-profile">
-          {update.isPending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} حفظ
+          {update.isPending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} {ct("save")}
         </Button>
         <Button variant="outline" onClick={() => setEditing(false)} className="gap-1.5" data-testid="button-cancel-edit">
-          <X className="size-4" /> إلغاء
+          <X className="size-4" /> {ct("cancel")}
         </Button>
       </div>
     </div>

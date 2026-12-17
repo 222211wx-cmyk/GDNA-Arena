@@ -12,8 +12,9 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { citizenMediaSrc } from "@/lib/citizen";
 import { useFollowCitizen, useUploadProfileMedia, type CitizenProfile } from "@/hooks/use-citizen";
 import { ProfileToolbar, useProfilePosts, PostsList, MediaGrid, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
+import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 
-const STATUS: Record<string, string> = { available: "متاح للتعارف", busy: "مشغول", private: "خاص" };
+const STATUS: Record<string, CitizenKey> = { available: "st_available", busy: "st_busy", private: "st_private" };
 
 /**
  * Facebook-style profile page. The profile comes first and alone: cover, photo, name, counts, actions, tabs.
@@ -23,6 +24,7 @@ const STATUS: Record<string, string> = { available: "متاح للتعارف", b
 export function FacebookProfile({
   citizen, onMessage, tools,
 }: { citizen: CitizenProfile; onMessage: (c: CitizenProfile) => void; tools?: React.ReactNode }) {
+  const ct = useCt();
   const [menuOpen, setMenuOpen] = useState(false);
   // A profile always opens at its top (cover first), never at the scroll position of the previous list.
   useEffect(() => { window.scrollTo(0, 0); }, [citizen.username]);
@@ -40,10 +42,10 @@ export function FacebookProfile({
     <div className="min-h-[100dvh] bg-white pb-20" data-testid="fb-profile">
       {/* Top bar */}
       <div className="flex items-center justify-between px-2 py-1">
-        <Button variant="ghost" size="icon" aria-label="رجوع" onClick={() => window.history.back()} data-testid="fb-back"><ArrowRight className="size-5" /></Button>
+        <Button variant="ghost" size="icon" aria-label={ct("back")} onClick={() => window.history.back()} data-testid="fb-back"><ArrowRight className="size-5" /></Button>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label="المزيد" onClick={() => setMenuOpen(true)} data-testid="fb-dots"><MoreHorizontal className="size-5" /></Button>
-          <Button variant="ghost" size="icon" aria-label="قائمة الملف" onClick={() => setMenuOpen(true)} data-testid="fb-menu"><Menu className="size-5" /></Button>
+          <Button variant="ghost" size="icon" aria-label={ct("more")} onClick={() => setMenuOpen(true)} data-testid="fb-dots"><MoreHorizontal className="size-5" /></Button>
+          <Button variant="ghost" size="icon" aria-label={ct("profile_menu")} onClick={() => setMenuOpen(true)} data-testid="fb-menu"><Menu className="size-5" /></Button>
         </div>
       </div>
 
@@ -65,8 +67,8 @@ export function FacebookProfile({
         <p className="text-sm text-muted-foreground">@{citizen.username}</p>
         {tagline && <p className="text-sm" data-testid="fb-tagline">{tagline}</p>}
         <p className="text-sm text-muted-foreground" data-testid="fb-counts">
-          <b className="text-foreground">{(citizen.stats?.followers ?? 0)}</b> متابِع · <b className="text-foreground">{(citizen.stats?.following ?? 0)}</b> متابَع
-          {citizen.isFriend && " · صديق"}
+          <b className="text-foreground">{(citizen.stats?.followers ?? 0)}</b> {ct("fb_followers")} · <b className="text-foreground">{(citizen.stats?.following ?? 0)}</b> {ct("fb_following")}
+          {citizen.isFriend && ` · ${ct("fb_friend")}`}
         </p>
       </div>
 
@@ -76,7 +78,7 @@ export function FacebookProfile({
           <Button variant={citizen.isFollowing ? "outline" : "default"} className="gap-1.5" disabled={follow.isPending}
             onClick={() => follow.mutate({ username: citizen.username, follow: !citizen.isFollowing })} data-testid="button-follow">
             {follow.isPending ? <Loader2 className="size-4 animate-spin" /> : citizen.isFollowing ? <UserCheck className="size-4" /> : <UserPlus className="size-4" />}
-            {citizen.isFollowing ? "متابَع" : "أتابع"}
+            {citizen.isFollowing ? ct("following") : ct("follow_me")}
           </Button>
         </div>
       )}
@@ -87,37 +89,37 @@ export function FacebookProfile({
 
       <Tabs defaultValue="all" className="mx-3 mt-4">
         <TabsList className="grid w-full grid-cols-3" data-testid="fb-tabs">
-          <TabsTrigger value="all" data-testid="fb-tab-all">الكل</TabsTrigger>
+          <TabsTrigger value="all" data-testid="fb-tab-all">{ct("all")}</TabsTrigger>
           <TabsTrigger value="clips" data-testid="fb-tab-clips">Clips</TabsTrigger>
-          <TabsTrigger value="more" data-testid="fb-tab-more">المزيد</TabsTrigger>
+          <TabsTrigger value="more" data-testid="fb-tab-more">{ct("more")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="all" className="space-y-5 pt-3">
           <section data-testid="fb-glance">
-            <h3 className="mb-2 font-semibold">لمحة سريعة</h3>
+            <h3 className="mb-2 font-semibold">{ct("glance")}</h3>
             <ul className="space-y-1.5 text-sm">
               {citizen.city && <li className="flex items-center gap-2"><MapPin className="size-4 text-muted-foreground" /> {citizen.city}</li>}
-              {citizen.age != null && <li className="flex items-center gap-2"><Cake className="size-4 text-muted-foreground" /> {citizen.age} سنة</li>}
-              <li className="flex items-center gap-2"><Heart className="size-4 text-muted-foreground" /> {STATUS[citizen.status] ?? citizen.status}</li>
+              {citizen.age != null && <li className="flex items-center gap-2"><Cake className="size-4 text-muted-foreground" /> {ct("years_old", { n: citizen.age })}</li>}
+              <li className="flex items-center gap-2"><Heart className="size-4 text-muted-foreground" /> {STATUS[citizen.status] ? ct(STATUS[citizen.status]) : citizen.status}</li>
               {(citizen.interests ?? []).length > 0 && <li className="flex flex-wrap gap-1.5 pt-1">{(citizen.interests ?? []).map(i => <span key={i} className="rounded-full bg-secondary px-2 py-0.5 text-xs">{i}</span>)}</li>}
-              {!citizen.city && citizen.age == null && (citizen.interests ?? []).length === 0 && <li className="text-xs text-muted-foreground">لا توجد معلومات عامة.</li>}
+              {!citizen.city && citizen.age == null && (citizen.interests ?? []).length === 0 && <li className="text-xs text-muted-foreground">{ct("no_public_info")}</li>}
             </ul>
           </section>
 
           <section data-testid="fb-featured">
-            <h3 className="mb-2 flex items-center gap-1.5 font-semibold"><Pin className="size-4" /> المميّز</h3>
-            {posts === null ? <Loader2 className="size-4 animate-spin" /> : <MediaGrid posts={media.slice(0, 3)} owner={citizen} hidden={hidden?.gallery} emptyText="لا يوجد محتوى مثبّت." />}
+            <h3 className="mb-2 flex items-center gap-1.5 font-semibold"><Pin className="size-4" /> {ct("featured")}</h3>
+            {posts === null ? <Loader2 className="size-4 animate-spin" /> : <MediaGrid posts={media.slice(0, 3)} owner={citizen} hidden={hidden?.gallery} emptyText={ct("no_pinned")} />}
           </section>
 
           <section id="profile-posts" data-testid="fb-posts">
-            <h3 className="mb-2 font-semibold">كل المنشورات</h3>
+            <h3 className="mb-2 font-semibold">{ct("all_posts")}</h3>
             {posts === null ? <Loader2 className="size-4 animate-spin" /> : <PostsList posts={posts} owner={citizen} hidden={hidden?.posts} />}
           </section>
         </TabsContent>
 
         <TabsContent value="clips" className="pt-3" id="profile-videos">
           {(citizen.videos ?? []).length === 0 && media.filter(p => p.mediaType === "video").length === 0
-            ? <p className="rounded-md border bg-card px-3 py-6 text-center text-sm text-muted-foreground" data-testid="fb-clips-empty">لا توجد Clips.</p>
+            ? <p className="rounded-md border bg-card px-3 py-6 text-center text-sm text-muted-foreground" data-testid="fb-clips-empty">{ct("no_clips")}</p>
             : <div className="grid grid-cols-3 gap-2">
                 {(citizen.videos ?? []).map(v => (
                   <a key={v.id} href={v.url} className="block overflow-hidden rounded-md border bg-muted" data-testid={`citizen-video-${v.id}`}>
@@ -134,14 +136,14 @@ export function FacebookProfile({
 
         <TabsContent value="more" className="space-y-5 pt-3">
           <section id="profile-gallery" data-testid="fb-gallery">
-            <h3 className="mb-2 font-semibold">المعرض ({media.length})</h3>
+            <h3 className="mb-2 font-semibold">{ct("gallery_n", { n: media.length })}</h3>
             {posts === null ? <Loader2 className="size-4 animate-spin" /> : <MediaGrid posts={posts} owner={citizen} hidden={hidden?.gallery} />}
           </section>
           <section data-testid="fb-friends">
-            <h3 className="mb-2 font-semibold">الأصدقاء</h3>
+            <h3 className="mb-2 font-semibold">{ct("friends")}</h3>
             {friends === null ? <Loader2 className="size-4 animate-spin" />
-              : friends.hidden ? <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="fb-friends-private"><Lock className="size-3.5" /> لائحة الأصدقاء خاصة.</p>
-              : friends.friends.length === 0 ? <p className="text-xs text-muted-foreground">لا يوجد أصدقاء بعد.</p>
+              : friends.hidden ? <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="fb-friends-private"><Lock className="size-3.5" /> {ct("friends_private")}</p>
+              : friends.friends.length === 0 ? <p className="text-xs text-muted-foreground">{ct("no_friends")}</p>
               : <ul className="flex flex-wrap gap-2">{friends.friends.map(f => <li key={f.id}><Link href={`/u/${f.username}`} className="rounded-full bg-secondary px-3 py-1 text-xs" data-testid={`fb-friend-${f.username}`}>@{f.username}</Link></li>)}</ul>}
           </section>
           {citizen.isSelf && <OwnerPrivacyPanel onChanged={() => setVer(v => v + 1)} />}
@@ -156,6 +158,7 @@ export function FacebookProfile({
 
 /** Tools and settings of THIS profile only. Site settings and phone settings are separate screens. */
 function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenChange: (v: boolean) => void; citizen: CitizenProfile }) {
+  const ct = useCt();
   const [, navigate] = useLocation();
   const upload = useUploadProfileMedia();
   const avatarInput = useRef<HTMLInputElement>(null);
@@ -176,11 +179,11 @@ function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenCha
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md" data-testid="fb-profile-menu">
         <SheetHeader>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" aria-label="رجوع" onClick={() => window.history.back()}><ArrowRight className="size-4" /></Button>
-            <Button variant="ghost" size="icon" aria-label="أمام" onClick={() => window.history.forward()}><ArrowLeft className="size-4" /></Button>
+            <Button variant="ghost" size="icon" aria-label={ct("back")} onClick={() => window.history.back()}><ArrowRight className="size-4" /></Button>
+            <Button variant="ghost" size="icon" aria-label={ct("forward")} onClick={() => window.history.forward()}><ArrowLeft className="size-4" /></Button>
           </div>
           <SheetTitle>{citizen.displayName}</SheetTitle>
-          <SheetDescription>أدوات وإعدادات هذا الملف فقط.</SheetDescription>
+          <SheetDescription>{ct("profile_tools")}</SheetDescription>
         </SheetHeader>
         <div className="mt-2 space-y-1">
           {citizen.isSelf && (<>
@@ -188,17 +191,17 @@ function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenCha
             <input ref={coverInput} type="file" accept="image/*" hidden onChange={pick("cover")} data-testid="fb-input-cover" />
             <button type="button" disabled={upload.isPending} onClick={() => avatarInput.current?.click()} data-testid="fb-menu-avatar"
               className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-muted">
-              <Camera className="size-5 text-muted-foreground" /><span className="flex-1">تغيير صورة الملف</span>
+              <Camera className="size-5 text-muted-foreground" /><span className="flex-1">{ct("change_photo")}</span>
             </button>
             <button type="button" disabled={upload.isPending} onClick={() => coverInput.current?.click()} data-testid="fb-menu-cover"
               className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-muted">
-              <ImageIcon className="size-5 text-muted-foreground" /><span className="flex-1">تغيير صورة الغلاف</span>
+              <ImageIcon className="size-5 text-muted-foreground" /><span className="flex-1">{ct("change_cover")}</span>
             </button>
           </>)}
-          {item(<Users className="size-5" />, "الأصدقاء وجهات الاتصال", "/messages?contacts=add", "fb-menu-friends")}
-          {citizen.isSelf && item(<LayoutDashboard className="size-5" />, "لوحة المنشئ", "/dashboard", "fb-menu-dashboard")}
-          {citizen.isSelf && item(<Settings2 className="size-5" />, "الإعدادات والخصوصية (ملفي)", "/u/me", "fb-menu-settings")}
-          {item(<HelpCircle className="size-5" />, "المساعدة والدعم", "/legal", "fb-menu-help")}
+          {item(<Users className="size-5" />, ct("friends_contacts"), "/messages?contacts=add", "fb-menu-friends")}
+          {citizen.isSelf && item(<LayoutDashboard className="size-5" />, ct("creator_dash"), "/dashboard", "fb-menu-dashboard")}
+          {citizen.isSelf && item(<Settings2 className="size-5" />, ct("settings_privacy"), "/u/me", "fb-menu-settings")}
+          {item(<HelpCircle className="size-5" />, ct("help_support"), "/legal", "fb-menu-help")}
         </div>
       </SheetContent>
     </Sheet>
@@ -206,13 +209,14 @@ function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenCha
 }
 
 function BottomNav() {
+  const ct = useCt();
   const tabs: { href: string; label: string; Icon: typeof Home }[] = [
-    { href: "/", label: "الرئيسية", Icon: Home },
+    { href: "/", label: ct("nav_home"), Icon: Home },
     { href: "/clips", label: "Clips", Icon: Clapperboard },
-    { href: "/messages", label: "الأصدقاء", Icon: Users },
+    { href: "/messages", label: ct("friends"), Icon: Users },
     { href: "/market", label: "Marketplace", Icon: Store },
-    { href: "/social", label: "الإشعارات", Icon: Bell },
-    { href: "/u/me", label: "الملف", Icon: UserRound },
+    { href: "/social", label: ct("nav_notifications"), Icon: Bell },
+    { href: "/u/me", label: ct("nav_profile"), Icon: UserRound },
   ];
   // Portaled to <body>: an ancestor transform in the site shell would otherwise anchor "fixed" to the page, not the screen.
   return createPortal(

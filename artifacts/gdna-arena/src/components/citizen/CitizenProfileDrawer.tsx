@@ -19,14 +19,15 @@ import { useFollowCitizen, type CitizenProfile, type CitizenVisibility } from "@
 import CitizenAssistant from "./CitizenAssistant";
 import { ProfileToolbar, ProfilePosts, HostButton } from "./CitizenProfileExtras";
 import { FacebookProfile } from "./FacebookProfile";
+import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 
 // The drawer is rendered against the dark arena theme (never the citizen-light
 // skin). It composes design-system primitives + tokens only.
 
-const VIS_META: Record<CitizenVisibility, { label: string; Icon: typeof Globe }> = {
-  everyone: { label: "عام", Icon: Globe },
-  friends: { label: "الأصدقاء", Icon: Users },
-  private: { label: "خاص", Icon: Lock },
+const VIS_META: Record<CitizenVisibility, { label: CitizenKey; Icon: typeof Globe }> = {
+  everyone: { label: "public", Icon: Globe },
+  friends: { label: "friends", Icon: Users },
+  private: { label: "st_private", Icon: Lock },
 };
 
 export interface CitizenProfileDrawerProps {
@@ -62,6 +63,7 @@ export function CitizenProfileDrawer({
   citizen, isOpen, onClose, onMessage, fullscreen = false, isLoading = false, tools, standalone = false,
   onVisibilityChange, visibilityPending = false,
 }: CitizenProfileDrawerProps) {
+  const ct = useCt();
   const body = (
     <CitizenProfileView
       citizen={citizen}
@@ -87,8 +89,8 @@ export function CitizenProfileDrawer({
         data-testid="citizen-profile-drawer"
       >
         <SheetHeader className="sr-only">
-          <SheetTitle>{citizen?.displayName ?? "ملف المواطن"}</SheetTitle>
-          <SheetDescription>بطاقة المواطن العامة والإجراءات المتاحة.</SheetDescription>
+          <SheetTitle>{citizen?.displayName ?? ct("citizen_profile")}</SheetTitle>
+          <SheetDescription>{ct("public_card_desc")}</SheetDescription>
         </SheetHeader>
         <ScrollArea className="min-h-0 flex-1">
           <div className="p-4 pt-12">{body}</div>
@@ -111,6 +113,7 @@ function CitizenProfileView({
   onVisibilityChange?: (visibility: CitizenVisibility) => void;
   visibilityPending?: boolean;
 }) {
+  const ct = useCt();
   if (isLoading) {
     return (
       <div className="space-y-4" data-testid="citizen-profile-loading">
@@ -133,8 +136,8 @@ function CitizenProfileView({
         <div className="flex size-12 items-center justify-center rounded-full bg-muted">
           <Lock className="size-5 text-muted-foreground" />
         </div>
-        <p className="text-sm font-medium">الملف غير متاح</p>
-        <p className="text-xs text-muted-foreground">قد يكون الملف خاصاً أو غير موجود.</p>
+        <p className="text-sm font-medium">{ct("p_unavailable")}</p>
+        <p className="text-xs text-muted-foreground">{ct("p_private_or_missing")}</p>
       </div>
     );
   }
@@ -166,6 +169,7 @@ function CitizenProfileHeader({
   onVisibilityChange?: (visibility: CitizenVisibility) => void;
   visibilityPending?: boolean;
 }) {
+  const ct = useCt();
   const initials = (citizen.displayName || citizen.username).slice(0, 2).toUpperCase();
   const vis = VIS_META[citizen.visibility];
   return (
@@ -194,14 +198,14 @@ function CitizenProfileHeader({
                 <span className="inline-flex items-center gap-1" data-testid="text-citizen-city">
                   <MapPin className="size-3.5" /> {citizen.city}
                 </span>
-                <span data-testid="text-citizen-coordinates-approximate">إحداثيات تقريبية</span>
+                <span data-testid="text-citizen-coordinates-approximate">{ct("approx_coords")}</span>
               </>
             ) : (
               <span className="inline-flex items-center gap-1" data-testid="text-citizen-city-unavailable">
-                <MapPin className="size-3.5" /> الإحداثيات غير متاحة
+                <MapPin className="size-3.5" /> {ct("no_coords")}
               </span>
             )}
-            {citizen.age != null && <span>{citizen.age} سنة</span>}
+            {citizen.age != null && <span>{ct("years_old", { n: citizen.age })}</span>}
           </div>
         </div>
       </div>
@@ -210,8 +214,8 @@ function CitizenProfileHeader({
         <span className="inline-flex items-center gap-1 text-muted-foreground" data-testid="stat-views">
           <Eye className="size-4" /> {citizen.stats.views}
         </span>
-        <span data-testid="stat-followers"><b>{citizen.stats.followers}</b> <span className="text-muted-foreground">متابِع</span></span>
-        <span data-testid="stat-following"><b>{citizen.stats.following}</b> <span className="text-muted-foreground">متابَع</span></span>
+        <span data-testid="stat-followers"><b>{citizen.stats.followers}</b> <span className="text-muted-foreground">{ct("followers")}</span></span>
+        <span data-testid="stat-following"><b>{citizen.stats.following}</b> <span className="text-muted-foreground">{ct("following")}</span></span>
         <span className="inline-flex items-center gap-1 text-muted-foreground" data-testid="stat-videos">
           <Video className="size-4" /> {citizen.videos.length}
         </span>
@@ -228,7 +232,7 @@ function CitizenProfileHeader({
           />
         ) : (
           <Badge variant="outline" className="gap-1.5 font-normal" data-testid="badge-own-visibility">
-            <vis.Icon className="size-3.5" /> ظهور ملفي: {vis.label}
+            <vis.Icon className="size-3.5" /> {ct("my_visibility")} {ct(vis.label)}
           </Badge>
         )
       )}
@@ -245,10 +249,11 @@ function OwnVisibilityControl({
   pending?: boolean;
   onChange: (visibility: CitizenVisibility) => void;
 }) {
+  const ct = useCt();
   return (
     <div className="flex items-center justify-between gap-2 rounded-md border bg-card px-3 py-2" data-testid="own-visibility-control">
       <span className="inline-flex items-center gap-1.5 text-sm font-medium">
-        <Lock className="size-4" /> الحرية الشخصية
+        <Lock className="size-4" /> {ct("personal_freedom")}
       </span>
       <div className="flex items-center gap-2">
         {pending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
@@ -261,7 +266,7 @@ function OwnVisibilityControl({
               const meta = VIS_META[key];
               return (
                 <SelectItem key={key} value={key} data-testid={`option-visibility-${key}`}>
-                  <span className="inline-flex items-center gap-1.5"><meta.Icon className="size-3.5" /> {meta.label}</span>
+                  <span className="inline-flex items-center gap-1.5"><meta.Icon className="size-3.5" /> {ct(meta.label)}</span>
                 </SelectItem>
               );
             })}
@@ -278,6 +283,7 @@ function CitizenProfileActions({
   citizen: CitizenProfile;
   onMessage: (citizen: CitizenProfile) => void;
 }) {
+  const ct = useCt();
   const follow = useFollowCitizen();
   const toggleFollow = () => follow.mutate({ username: citizen.username, follow: !citizen.isFollowing });
 
@@ -285,7 +291,7 @@ function CitizenProfileActions({
   if (citizen.isSelf) {
     return (
       <div className="flex items-center gap-1.5 rounded-md border bg-card px-3 py-2 text-xs text-muted-foreground" data-testid="own-profile-note">
-        <ShieldCheck className="size-4" /> هذه بطاقتك العامة كما يراها الآخرون.
+        <ShieldCheck className="size-4" /> {ct("this_is_your_card")}
       </div>
     );
   }
@@ -299,7 +305,7 @@ function CitizenProfileActions({
           onClick={() => onMessage(citizen)}
           data-testid="button-message"
         >
-          <MessageCircle className="size-4" /> مراسلة
+          <MessageCircle className="size-4" /> {ct("message")}
         </Button>
       )}
 
@@ -313,7 +319,7 @@ function CitizenProfileActions({
         {follow.isPending
           ? <Loader2 className="size-4 animate-spin" />
           : citizen.isFollowing ? <UserCheck className="size-4" /> : <UserPlus className="size-4" />}
-        {citizen.isFollowing ? "متابَع" : "متابعة"}
+        {citizen.isFollowing ? ct("following") : ct("follow")}
       </Button>
       <HostButton citizen={citizen} />
 
@@ -322,7 +328,7 @@ function CitizenProfileActions({
         <CitizenAssistant
           section="matchmaking"
           username={citizen.username}
-          triggerLabel="تعارف"
+          triggerLabel={ct("tab_discover")}
           className="h-10"
         />
       )}
@@ -339,6 +345,7 @@ function StandaloneCitizenActions({
   citizen: CitizenProfile;
   onMessage: (citizen: CitizenProfile) => void;
 }) {
+  const ct = useCt();
   const [following, setFollowing] = useState(citizen.isFollowing);
   const [busy, setBusy] = useState(false);
 
@@ -360,7 +367,7 @@ function StandaloneCitizenActions({
   if (citizen.isSelf) {
     return (
       <div className="flex items-center gap-1.5 rounded-md border bg-card px-3 py-2 text-xs text-muted-foreground">
-        <ShieldCheck className="size-4" /> هذه بطاقتك العامة كما يراها الآخرون.
+        <ShieldCheck className="size-4" /> {ct("this_is_your_card")}
       </div>
     );
   }
@@ -375,11 +382,11 @@ function StandaloneCitizenActions({
         data-testid="button-follow"
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : following ? <UserCheck className="size-4" /> : <UserPlus className="size-4" />}
-        {following ? "متابَع" : "متابعة"}
+        {following ? ct("following") : ct("follow")}
       </Button>
       {citizen.canMessage && (
         <Button variant="outline" className="gap-1.5" onClick={() => onMessage(citizen)} data-testid="button-message">
-          <MessageCircle className="size-4" /> مراسلة
+          <MessageCircle className="size-4" /> {ct("message")}
         </Button>
       )}
     </div>
@@ -387,6 +394,7 @@ function StandaloneCitizenActions({
 }
 
 function CitizenProfileDetails({ citizen }: { citizen: CitizenProfile }) {
+  const ct = useCt();
   // Never invent fields: only render bio/interests/videos the server actually returned.
   const hasBio = !!citizen.bio;
   const hasInterests = citizen.interests.length > 0;
@@ -397,7 +405,7 @@ function CitizenProfileDetails({ citizen }: { citizen: CitizenProfile }) {
   if (!hasBio && !hasInterests && !hasVideos && !compat) {
     return (
       <p className="rounded-md border bg-card px-3 py-6 text-center text-sm text-muted-foreground" data-testid="citizen-profile-empty">
-        لا توجد تفاصيل عامة لعرضها.
+        {ct("no_public_details")}
       </p>
     );
   }
@@ -422,7 +430,7 @@ function CitizenProfileDetails({ citizen }: { citizen: CitizenProfile }) {
       {compat && (
         <div className="rounded-md border bg-card p-3" data-testid="citizen-compatibility">
           <div className="flex items-center justify-between text-sm">
-            <span className="inline-flex items-center gap-1.5 font-medium"><Heart className="size-4" /> توافق</span>
+            <span className="inline-flex items-center gap-1.5 font-medium"><Heart className="size-4" /> {ct("compat")}</span>
             <b>{compat.percent}%</b>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">{compat.explanation}</p>
@@ -432,7 +440,7 @@ function CitizenProfileDetails({ citizen }: { citizen: CitizenProfile }) {
       {hasVideos && (
         <div id="profile-videos">
           <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium">
-            <Video className="size-4" /> المقاطع ({citizen.videos.length})
+            <Video className="size-4" /> {ct("videos_n", { n: citizen.videos.length })}
           </p>
           <div className="grid grid-cols-3 gap-2">
             {citizen.videos.map((video) => (
