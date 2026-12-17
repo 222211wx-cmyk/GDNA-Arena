@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { cn } from "@workspace/gdna-ds/lib/utils";
 import { CITIZEN_LIGHT_CLASS } from "@/lib/citizen";
+import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 
 interface CitizenShellProps {
   children: ReactNode;
@@ -11,12 +12,12 @@ interface CitizenShellProps {
   activeTab?: "discover" | "market" | "services" | "map" | "profile";
 }
 
-const TABS: { key: NonNullable<CitizenShellProps["activeTab"]>; label: string; href: string }[] = [
-  { key: "discover", label: "تعارف", href: "/citizens" },
-  { key: "market", label: "السوق", href: "/market" },
-  { key: "services", label: "خدمات", href: "/services" },
-  { key: "map", label: "الخريطة", href: "/map" },
-  { key: "profile", label: "ملفي", href: "/u/me" },
+const TABS: { key: NonNullable<CitizenShellProps["activeTab"]>; label: CitizenKey; href: string }[] = [
+  { key: "discover", label: "tab_discover", href: "/citizens" },
+  { key: "market", label: "tab_market", href: "/market" },
+  { key: "services", label: "tab_services", href: "/services" },
+  { key: "map", label: "tab_map", href: "/map" },
+  { key: "profile", label: "tab_profile", href: "/u/me" },
 ];
 
 /**
@@ -24,6 +25,7 @@ const TABS: { key: NonNullable<CitizenShellProps["activeTab"]>; label: string; h
  * (social-style white cards), separate from the imperial dark main theme.
  */
 export function CitizenShell({ children, className, activeTab, bare }: CitizenShellProps) {
+  const ct = useCt();
   return (
     <div className={cn(CITIZEN_LIGHT_CLASS, "min-h-[100dvh] bg-background text-foreground")}>
       {!bare && <div className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur">
@@ -40,7 +42,7 @@ export function CitizenShell({ children, className, activeTab, bare }: CitizenSh
               )}
               data-testid={`tab-citizen-${tab.key}`}
             >
-              {tab.label}
+              {ct(tab.label)}
             </Link>
           ))}
         </nav>

@@ -6,6 +6,7 @@ import { cn } from "@workspace/gdna-ds/lib/utils";
 import { citizenMediaSrc } from "@/lib/citizen";
 import { CitizenProfileDrawer } from "./CitizenProfileDrawer";
 import { useCitizenProfile, type CitizenProfile } from "@/hooks/use-citizen";
+import { useCt } from "@/i18n/citizen-copy";
 
 // Minimal fields the compact card can render without the full profile payload.
 export interface CitizenCardSummary {
@@ -71,6 +72,7 @@ export function CitizenCardVisual({
   onOpen: () => void;
   className?: string;
 }) {
+  const ct = useCt();
   const initials = (citizen.displayName || citizen.username).slice(0, 2).toUpperCase();
   const videoCount = "videos" in citizen ? citizen.videos.length : citizen.videoCount ?? 0;
   const city = "city" in citizen ? citizen.city : undefined;
@@ -95,7 +97,7 @@ export function CitizenCardVisual({
             {city ? (
               <span className="inline-flex items-center gap-1"><MapPin className="size-3" /> {city}</span>
             ) : (
-              <span className="inline-flex items-center gap-1"><MapPin className="size-3" /> الإحداثيات غير متاحة</span>
+              <span className="inline-flex items-center gap-1"><MapPin className="size-3" /> {ct("no_coords")}</span>
             )}
             {videoCount > 0 && <span className="inline-flex items-center gap-1"><Video className="size-3" /> {videoCount}</span>}
           </div>
