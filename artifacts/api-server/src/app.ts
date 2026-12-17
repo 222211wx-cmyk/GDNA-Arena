@@ -254,7 +254,7 @@ const aiLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "طلبات كثيرة على النظام الذكي — انتظر قليلاً" },
 });
-app.use(["/api/smart", "/api/archon", "/api/chat", "/api/neural", "/api/ameeq", "/api/stars"], aiLimiter);
+app.use(["/api/smart", "/api/archon", "/api/chat", "/api/neural", "/api/ameeq", "/api/ai", "/api/stars"], aiLimiter);
 
 // General safety net for the whole API: 600 requests / 5 min per IP.
 const globalLimiter = rateLimit({
