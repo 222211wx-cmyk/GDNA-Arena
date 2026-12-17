@@ -14,11 +14,24 @@ const BOT_PERSONAS: Record<string, string> = {
   "gdn-arena": "أنت GDN-ARENA، خبير الألعاب التنافسية واستراتيجيات الفوز في الساحة.",
 };
 
+// 15 requests/minute per session user or socket IP (in-memory).
+const hits = new Map<string, { n: number; t: number }>();
+function limited(key: string): boolean {
+  const now = Date.now();
+  const e = hits.get(key);
+  if (!e || now - e.t > 60_000) { hits.set(key, { n: 1, t: now }); return false; }
+  return ++e.n > 15;
+}
+setInterval(() => { const n = Date.now(); for (const [k, v] of hits) if (n - v.t > 120_000) hits.delete(k); }, 60_000).unref();
+
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
 // Mounted under /api → POST /api/ai/dispatch
 router.post("/ai/dispatch", async (req, res) => {
   try {
+    if (limited(req.session?.userId ? `u:${req.session.userId}` : `ip:${req.socket.remoteAddress ?? "?"}`)) {
+      return res.status(429).json({ error: "طلبات كثيرة، حاول بعد قليل" });
+    }
     const { botId = "gdna-ai", message, userContext = "" } = req.body ?? {};
     const apiKey = process.env.OPENAI_API_KEY;
 

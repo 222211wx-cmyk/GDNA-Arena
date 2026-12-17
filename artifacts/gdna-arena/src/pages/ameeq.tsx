@@ -61,11 +61,11 @@ export default function AmeeqPage() {
     setInput("");
     setBusy(true);
     try {
-      const res = await fetch(api("/api/ameeq"), {
+      const res = await fetch(api("/api/ai/dispatch"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ command: cmd }),
+        body: JSON.stringify({ botId: "ameeq-ai", message: cmd }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -76,10 +76,7 @@ export default function AmeeqPage() {
         ...m,
         {
           from: "ai",
-          text: data.response ?? "…",
-          empireNote: Boolean(data.empireNote),
-          ownerDomain: data.ownerDomain,
-          signature: data.signature,
+          text: data.reply ?? "…",
         },
       ]);
     } catch {
