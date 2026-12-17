@@ -14,14 +14,13 @@ const BOT_PERSONAS: Record<string, string> = {
   "gdn-arena": "أنت GDN-ARENA، خبير الألعاب التنافسية واستراتيجيات الفوز في الساحة.",
 };
 
-const GEMINI_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
 // Mounted under /api → POST /api/ai/dispatch
 router.post("/ai/dispatch", async (req, res) => {
   try {
     const { botId = "gdna-ai", message, userContext = "" } = req.body ?? {};
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.OPENAI_API_KEY;
 
     if (!apiKey) {
       return res.status(503).json({ error: "مفتاح الذكاء الاصطناعي غير مفعّل في الخادم" });
@@ -35,28 +34,26 @@ router.post("/ai/dispatch", async (req, res) => {
       BOT_PERSONAS["gdna-ai"];
     const ctx = typeof userContext === "string" ? userContext.slice(0, 1000) : "";
 
-    const response = await fetch(GEMINI_URL, {
+    const response = await fetch(OPENAI_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: persona }] },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: `${ctx ? `معلومات المستخدم: ${ctx}\n` : ""}${message}` }],
-          },
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: persona },
+          { role: "user", content: `${ctx ? `معلومات المستخدم: ${ctx}\n` : ""}${message}` },
         ],
       }),
     });
 
     if (!response.ok) {
-      console.error("[AI Hub] Gemini error", response.status, await response.text());
+      console.error("[AI Hub] OpenAI error", response.status, await response.text());
       return res.status(502).json({ error: "فشل الاتصال بخدمة الذكاء الاصطناعي" });
     }
 
     const data: any = await response.json();
     const reply =
-      data?.candidates?.[0]?.content?.parts?.[0]?.text || "عذراً، لم أتمكن من معالجة الطلب حالياً.";
+      data?.choices?.[0]?.message?.content || "عذراً، لم أتمكن من معالجة الطلب حالياً.";
 
     return res.status(200).json({ success: true, botId, reply });
   } catch (error) {
