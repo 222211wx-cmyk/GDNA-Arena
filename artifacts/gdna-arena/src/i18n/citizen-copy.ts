@@ -256,6 +256,27 @@ export const CITIZEN_COPY = {
   fb_friend: r("صديق", "ami", "friend", "amigo", "Freund"),
   years_old: r("{n} سنة", "{n} ans", "{n} years old", "{n} años", "{n} Jahre"),
   producer_verif: r("توثيق المنتج الملكي", "Vérification producteur royal", "Producer verification", "Verificación de productor", "Produzentenverifizierung"),
+  m_search_chat: r("بحث داخل المحادثة", "Rechercher dans la conversation", "Search in chat", "Buscar en el chat", "Im Chat suchen"),
+  m_mute: r("كتم", "Mettre en sourdine", "Mute", "Silenciar", "Stummschalten"),
+  m_unmute: r("إلغاء الكتم", "Réactiver le son", "Unmute", "Activar sonido", "Stummschaltung aufheben"),
+  m_block: r("حظر", "Bloquer", "Block", "Bloquear", "Blockieren"),
+  m_unblock: r("إلغاء الحظر", "Débloquer", "Unblock", "Desbloquear", "Blockierung aufheben"),
+  m_user_info: r("معلومات المستخدم", "Infos de l'utilisateur", "User info", "Info del usuario", "Nutzerinfo"),
+  m_group_info: r("معلومات المجموعة", "Infos du groupe", "Group info", "Info del grupo", "Gruppeninfo"),
+  m_edit_profile: r("تعديل البروفايل · الاسم · الصورة · الحالة · البايو", "Modifier le profil · nom · photo · statut · bio", "Edit profile · name · photo · status · bio", "Editar perfil · nombre · foto · estado · bio", "Profil bearbeiten · Name · Foto · Status · Bio"),
+  m_lang_translate: r("اللغة والترجمة", "Langue et traduction", "Language and translation", "Idioma y traducción", "Sprache und Übersetzung"),
+  m_privacy_auto: r("الخصوصية والحذف التلقائي", "Confidentialité et suppression automatique", "Privacy and auto-delete", "Privacidad y borrado automático", "Datenschutz und Autolöschung"),
+  m_chat_settings: r("إعدادات المحادثة", "Réglages de la conversation", "Chat settings", "Ajustes del chat", "Chat-Einstellungen"),
+  m_delete_chat: r("حذف المحادثة", "Supprimer la conversation", "Delete chat", "Eliminar chat", "Chat löschen"),
+  m_view_card: r("عرض البطاقة", "Voir la fiche", "View card", "Ver tarjeta", "Karte ansehen"),
+  m_chat_tools: r("أدوات المحادثة", "Outils de la conversation", "Chat tools", "Herramientas del chat", "Chat-Werkzeuge"),
+  m_search: r("بحث", "Rechercher", "Search", "Buscar", "Suchen"),
+  m_stop_rec: r("إيقاف التسجيل", "Arrêter l'enregistrement", "Stop recording", "Detener grabación", "Aufnahme stoppen"),
+  m_audio: r("أوديو", "Audio", "Audio", "Audio", "Audio"),
+  m_new_post: r("إنشاء منشور", "Créer une publication", "Create post", "Crear publicación", "Beitrag erstellen"),
+  m_my_story: r("قصتي", "Ma story", "My story", "Mi historia", "Meine Story"),
+  m_publish_settings: r("إعدادات النشر", "Réglages de publication", "Publishing settings", "Ajustes de publicación", "Veröffentlichungseinstellungen"),
+  m_delete_posts: r("حذف منشوراتي", "Supprimer mes publications", "Delete my posts", "Eliminar mis publicaciones", "Meine Beiträge löschen"),
 } satisfies Record<string, Row>;
 
 export type CitizenKey = keyof typeof CITIZEN_COPY;
@@ -268,4 +289,10 @@ export function useCt() {
     const text = row[lang] ?? row.fr;
     return vars ? text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? "")) : text;
   }, [lang]);
+}
+
+/** Non-hook lookup for code that already has the language (e.g. big components). */
+export function citizenText(lang: Lang | string, key: CitizenKey): string {
+  const row = CITIZEN_COPY[key] as Row;
+  return row[lang as Lang] ?? row.fr;
 }

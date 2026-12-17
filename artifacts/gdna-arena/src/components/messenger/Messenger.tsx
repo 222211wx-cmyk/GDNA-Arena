@@ -43,6 +43,7 @@ import { GOLD, GOLD_A, timeAgo, api, SOCIAL_T } from "../social/social-i18n";
 import { useCallContext } from "../../contexts/CallContext";
 import { useGroupCallContext } from "../../contexts/GroupCallContext";
 import { useAuth, type AuthUser } from "../../contexts/AuthContext";
+import { citizenText, type CitizenKey } from "@/i18n/citizen-copy";
 import { useLang } from "../../contexts/LangContext";
 import { useConnectivity } from "@/contexts/ConnectivityContext";
 import { contactRequestCopy, crOnly } from "@/i18n/contact-requests-copy";
@@ -1469,6 +1470,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const { loading: authLoading } = useAuth();
   const { lang, choice } = useLang();
   const ht = (k: HomeKey) => homeText(lang, k);
+  const mt = (k: CitizenKey) => citizenText(lang, k);
   const [bgThemeId, setBgThemeId] = useState<BgThemeId>(() => {
     try { const v = localStorage.getItem("amis-bg-theme"); if (BG_THEMES.some(t => t.id === v)) return v as BgThemeId; } catch { /* ignore */ }
     return "night";
@@ -3473,19 +3475,19 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             };
             const openCard = () => { if (isDirectRoom) setDrawerUsername(peer); else setShowSettings(true); };
             const tools: Array<[string, string, () => void]> = [
-              ["search", "بحث داخل المحادثة", () => setTimeout(() => chatSearchRef.current?.focus(), 50)],
-              ["mute", activeRoom.muted ? "إلغاء الكتم" : "كتم", () => void doMute()],
+              ["search", mt("m_search_chat"), () => setTimeout(() => chatSearchRef.current?.focus(), 50)],
+              ["mute", activeRoom.muted ? mt("m_unmute") : mt("m_mute"), () => void doMute()],
               ["archive", roomFlags.archived.includes(activeRoom.id) ? st.unarchive_chat : st.archive_chat, () => void toggleRoomFlag(activeRoom.id, "archive")],
               ["recording", roomFlags.recorded.includes(activeRoom.id) ? st.unrecord_chat : st.record_chat, () => void toggleRoomFlag(activeRoom.id, "recording")],
-              ...(isDirectRoom ? [["block", activeRoom.blockedByMe ? "إلغاء الحظر" : "حظر", () => void doBlock()] as [string, string, () => void]] : []),
-              ["info", isDirectRoom ? "معلومات المستخدم" : "معلومات المجموعة", openCard],
+              ...(isDirectRoom ? [["block", activeRoom.blockedByMe ? mt("m_unblock") : mt("m_block"), () => void doBlock()] as [string, string, () => void]] : []),
+              ["info", isDirectRoom ? mt("m_user_info") : mt("m_group_info"), openCard],
             ];
             const dots: Array<[string, string, () => void]> = [
-              ["profile", "تعديل البروفايل · الاسم · الصورة · الحالة · البايو", openCard],
-              ["language", "اللغة والترجمة", () => setChatExtra(v => v === "lang" ? null : "lang")],
-              ["privacy", "الخصوصية والحذف التلقائي", () => setChatExtra(v => v === "privacy" ? null : "privacy")],
-              ["settings", "إعدادات المحادثة", () => setShowSettings(true)],
-              ["delete", "حذف المحادثة", () => void doDelete()],
+              ["profile", mt("m_edit_profile"), openCard],
+              ["language", mt("m_lang_translate"), () => setChatExtra(v => v === "lang" ? null : "lang")],
+              ["privacy", mt("m_privacy_auto"), () => setChatExtra(v => v === "privacy" ? null : "privacy")],
+              ["settings", mt("m_chat_settings"), () => setShowSettings(true)],
+              ["delete", mt("m_delete_chat"), () => void doDelete()],
             ];
             const items = chatMenu === "tools" ? tools : dots;
             const iconBtn = (key: string, label: string, icon: React.ReactNode, onClick: () => void, disabled = false, active = false): React.ReactNode => (
@@ -3504,7 +3506,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                   <div
                     role={isDirectRoom ? "button" : undefined}
                     tabIndex={isDirectRoom ? 0 : undefined}
-                    aria-label={isDirectRoom ? `${peer} — عرض البطاقة` : undefined}
+                    aria-label={isDirectRoom ? `${peer} — ${mt("m_view_card")}` : undefined}
                     data-testid={isDirectRoom ? "open-active-citizen-card" : undefined}
                     onClick={isDirectRoom ? () => setDrawerUsername(peer) : undefined}
                     onKeyDown={isDirectRoom ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDrawerUsername(peer); } } : undefined}
@@ -3529,11 +3531,11 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                       </span>
                     </p>
                   </div>
-                  <button onClick={() => setChatMenu(m => m === "tools" ? null : "tools")} aria-label="أدوات المحادثة" aria-expanded={chatMenu === "tools"} data-testid="button-chat-tools"
+                  <button onClick={() => setChatMenu(m => m === "tools" ? null : "tools")} aria-label={mt("m_chat_tools")} aria-expanded={chatMenu === "tools"} data-testid="button-chat-tools"
                     style={{ width: 38, height: 38, minWidth: 0, minHeight: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: GOLD_A(0.25), color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, padding: 0 }}>
                     <Menu size={19} />
                   </button>
-                  <button onClick={() => setChatMenu(m => m === "dots" ? null : "dots")} aria-label="إعدادات المحادثة" aria-expanded={chatMenu === "dots"} data-testid="button-chat-dots"
+                  <button onClick={() => setChatMenu(m => m === "dots" ? null : "dots")} aria-label={mt("m_chat_settings")} aria-expanded={chatMenu === "dots"} data-testid="button-chat-dots"
                     style={{ width: 34, height: 38, border: "none", cursor: "pointer", background: "transparent", color: chatMenu === "dots" ? GOLD : "#999", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     <MoreVertical size={20} />
                   </button>
@@ -3542,14 +3544,14 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 <div style={{ padding: "4px 12px 8px", display: "flex", alignItems: "center", gap: 5 }}>
                   <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
                     <Search size={15} style={{ position: "absolute", top: 11, insetInlineStart: 11, color: GOLD }} />
-                    <input ref={chatSearchRef} value={chatQuery} onChange={e => setChatQuery(e.target.value)} placeholder="بحث" dir="auto" data-testid="input-chat-search"
+                    <input ref={chatSearchRef} value={chatQuery} onChange={e => setChatQuery(e.target.value)} placeholder={mt("m_search")} dir="auto" data-testid="input-chat-search"
                       style={{ width: "100%", boxSizing: "border-box", height: 34, background: "#0d0d0d", border: `1.5px solid ${GOLD_A(0.6)}`, borderRadius: 999, padding: "0 10px", paddingInlineStart: 32, color: "#fff", fontSize: 14, outline: "none" }} />
                   </div>
-                  {iconBtn("text", "رسالة نصية", <MessageSquare size={17} />, () => textRef.current?.focus(), !!isRoomBlocked)}
-                  {iconBtn("video", "مكالمة فيديو", <Video size={17} />, () => isDirectRoom ? startDirectCall(peer, true) : void groupCall.startCall(activeRoom.id, "video"), !callsOk || !isOnline || groupCall.busy || (!isDirectRoom && call.callStatus !== "idle"))}
-                  {iconBtn("voice-call", "مكالمة صوتية", <Phone size={17} />, () => isDirectRoom ? startDirectCall(peer, false) : void groupCall.startCall(activeRoom.id, "audio"), !callsOk || !isOnline || groupCall.busy || (!isDirectRoom && call.callStatus !== "idle"))}
-                  {iconBtn("voice-note", recording ? "إيقاف التسجيل" : "رسالة صوتية", recording ? <Square size={15} /> : <Mic size={17} />, () => recording ? stopVoiceNote() : void startVoiceNote(), !!isRoomBlocked || !isOnline, recording)}
-                  {iconBtn("audio", "أوديو", <Paperclip size={17} />, () => audioRef.current?.click(), !!isRoomBlocked || uploading)}
+                  {iconBtn("text", mt("text_message"), <MessageSquare size={17} />, () => textRef.current?.focus(), !!isRoomBlocked)}
+                  {iconBtn("video", mt("video_call"), <Video size={17} />, () => isDirectRoom ? startDirectCall(peer, true) : void groupCall.startCall(activeRoom.id, "video"), !callsOk || !isOnline || groupCall.busy || (!isDirectRoom && call.callStatus !== "idle"))}
+                  {iconBtn("voice-call", mt("voice_call"), <Phone size={17} />, () => isDirectRoom ? startDirectCall(peer, false) : void groupCall.startCall(activeRoom.id, "audio"), !callsOk || !isOnline || groupCall.busy || (!isDirectRoom && call.callStatus !== "idle"))}
+                  {iconBtn("voice-note", recording ? mt("m_stop_rec") : mt("voice_message"), recording ? <Square size={15} /> : <Mic size={17} />, () => recording ? stopVoiceNote() : void startVoiceNote(), !!isRoomBlocked || !isOnline, recording)}
+                  {iconBtn("audio", mt("m_audio"), <Paperclip size={17} />, () => audioRef.current?.click(), !!isRoomBlocked || uploading)}
                 </div>
                 {chatMenu && (
                   <>
@@ -3940,15 +3942,15 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             const items: Array<[string, string, () => void]> = tab === "actus"
               ? (pageMenu === "tools"
                 ? [
-                    ["search", "بحث", () => { sendActus("search"); focusTopSearch(); }],
-                    ["new-post", "إنشاء منشور", () => sendActus("compose")],
-                    ["my-story", "قصتي", () => sendActus("story")],
+                    ["search", mt("m_search"), () => { sendActus("search"); focusTopSearch(); }],
+                    ["new-post", mt("m_new_post"), () => sendActus("compose")],
+                    ["my-story", mt("m_my_story"), () => sendActus("story")],
                     ["settings", ht("settings"), goSettings],
                   ]
                 : [
-                    ["publish-settings", "إعدادات النشر", () => sendActus("publishSettings")],
+                    ["publish-settings", mt("m_publish_settings"), () => sendActus("publishSettings")],
                     ["privacy", ht("privacy"), goSettings],
-                    ["delete-mode", "حذف منشوراتي", () => sendActus("deleteMode")],
+                    ["delete-mode", mt("m_delete_posts"), () => sendActus("deleteMode")],
                   ])
               : tab === "calls"
               ? (pageMenu === "tools"
