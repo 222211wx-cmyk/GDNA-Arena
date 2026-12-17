@@ -7,6 +7,7 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "@workspace/gdn
 import { CitizenShell } from "@/components/citizen/CitizenShell";
 import CitizenCard from "@/components/citizen/CitizenCard";
 import { useCitizenMap, type CitizenProfile } from "@/hooks/use-citizen";
+import { useCt } from "@/i18n/citizen-copy";
 
 // Approximate normalized (0..100) plot points for major Moroccan cities.
 // Used only to place a city marker — never an individual's precise location.
@@ -26,6 +27,7 @@ const CITY_POINTS: Record<string, { x: number; y: number }> = {
 };
 
 export default function CitizenMapPage() {
+  const ct = useCt();
   const { data, isLoading, isError, refetch } = useCitizenMap();
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
   const profiles = data?.profiles ?? [];
@@ -62,12 +64,12 @@ export default function CitizenMapPage() {
     <CitizenShell activeTab="map">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h1 className="flex items-center gap-2 text-xl font-bold">
-          <MapPin className="size-5 text-primary" /> خريطة المواطنين
+          <MapPin className="size-5 text-primary" /> {ct("map_title")}
         </h1>
       </div>
       <div className="mb-4 flex items-start gap-1.5 rounded-md bg-muted p-3 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" />
-        تُعرض المدن فقط لمن اختار الظهور على الخريطة — لا مواقع دقيقة ولا خصوصية منتهكة.
+        {ct("map_privacy")}
       </div>
 
       {isLoading ? (
@@ -75,16 +77,16 @@ export default function CitizenMapPage() {
       ) : isError ? (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>تعذّر تحميل الخريطة</EmptyTitle>
-            <EmptyDescription>حدث خطأ أثناء الجلب.</EmptyDescription>
+            <EmptyTitle>{ct("map_load_failed")}</EmptyTitle>
+            <EmptyDescription>{ct("load_error")}</EmptyDescription>
           </EmptyHeader>
-          <Button onClick={() => refetch()}>إعادة المحاولة</Button>
+          <Button onClick={() => refetch()}>{ct("retry")}</Button>
         </Empty>
       ) : (
         <>
           <Card className="mb-4 border bg-card">
             <CardContent className="p-3">
-              <svg viewBox="0 0 100 110" className="mx-auto block h-80 w-full max-w-md" role="img" aria-label="خريطة المغرب">
+              <svg viewBox="0 0 100 110" className="mx-auto block h-80 w-full max-w-md" role="img" aria-label={ct("map_aria")}>
                 {/* Stylized Morocco outline (approximate) */}
                 <path
                   d="M20 8 L48 6 L66 20 L70 32 L58 40 L44 44 L38 58 L28 70 L20 84 L6 96 L2 100 L6 82 L12 60 L14 40 L14 20 Z"
@@ -110,11 +112,11 @@ export default function CitizenMapPage() {
                 })}
               </svg>
               {markers.length === 0 && (
-                <p className="py-4 text-center text-sm text-muted-foreground">لا يوجد مواطنون يظهرون على الخريطة بعد.</p>
+                <p className="py-4 text-center text-sm text-muted-foreground">{ct("map_none_yet")}</p>
               )}
               {unplottedCities.length > 0 && (
                 <div className="mt-3 border-t pt-3">
-                  <p className="mb-2 text-xs text-muted-foreground">مدن أخرى:</p>
+                  <p className="mb-2 text-xs text-muted-foreground">{ct("map_other")}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {unplottedCities.map((c) => {
                       const active = selectedCity === c;
@@ -141,7 +143,7 @@ export default function CitizenMapPage() {
             <div className="mb-3 flex items-center justify-between">
               <span className="text-sm font-medium">{selectedCity} ({shown.length})</span>
               <Button variant="outline" size="sm" onClick={() => setSelectedCity(null)} data-testid="button-clear-city">
-                عرض الكل
+                {ct("show_all")}
               </Button>
             </div>
           )}
@@ -153,8 +155,8 @@ export default function CitizenMapPage() {
           ) : (
             <Empty>
               <EmptyHeader>
-                <EmptyTitle>لا يوجد مواطنون</EmptyTitle>
-                <EmptyDescription>لا أحد يظهر على الخريطة حالياً.</EmptyDescription>
+                <EmptyTitle>{ct("map_no_citizens")}</EmptyTitle>
+                <EmptyDescription>{ct("map_nobody")}</EmptyDescription>
               </EmptyHeader>
             </Empty>
           )}

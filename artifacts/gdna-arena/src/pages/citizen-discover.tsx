@@ -18,10 +18,12 @@ import { CitizenShell } from "@/components/citizen/CitizenShell";
 import CitizenCard from "@/components/citizen/CitizenCard";
 import CitizenAssistant from "@/components/citizen/CitizenAssistant";
 import { useCitizenMeta, useCitizenDiscovery, type CitizenDiscoveryFilters } from "@/hooks/use-citizen";
+import { useCt } from "@/i18n/citizen-copy";
 
 const ALL = "__all__";
 
 export default function CitizenDiscoverPage() {
+  const ct = useCt();
   const [city, setCity] = useState<string>(ALL);
   const [interest, setInterest] = useState<string>(ALL);
   const [minAge, setMinAge] = useState("");
@@ -57,21 +59,21 @@ export default function CitizenDiscoverPage() {
       <div className="mb-4 flex items-center justify-between gap-2">
         <h1 className="flex items-center gap-2 text-xl font-bold">
           <Users className="size-5 text-primary" />
-          {matchmaking ? "مواطنون للتعارف" : "استكشف المواطنين"}
+          {matchmaking ? ct("disc_match") : ct("disc_explore")}
         </h1>
-        {matchmaking && <CitizenAssistant section="matchmaking" triggerLabel="اقتراحات توافق" />}
+        {matchmaking && <CitizenAssistant section="matchmaking" triggerLabel={ct("disc_suggest")} />}
       </div>
 
       <Card className="mb-4 border bg-card">
         <CardContent className="grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
           <div className="col-span-2 md:col-span-1">
             <Label className="mb-1 block text-xs text-muted-foreground">
-              <SlidersHorizontal className="mr-1 inline size-3" /> المدينة
+              <SlidersHorizontal className="mr-1 inline size-3" /> {ct("f_city")}
             </Label>
             <Select value={city} onValueChange={setCity}>
-              <SelectTrigger data-testid="select-city"><SelectValue placeholder="كل المدن" /></SelectTrigger>
+              <SelectTrigger data-testid="select-city"><SelectValue placeholder={ct("all_cities")} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>كل المدن</SelectItem>
+                <SelectItem value={ALL}>{ct("all_cities")}</SelectItem>
                 {(meta.data?.cities ?? []).map((c) => (
                   <SelectItem key={c} value={c}>{c}</SelectItem>
                 ))}
@@ -79,11 +81,11 @@ export default function CitizenDiscoverPage() {
             </Select>
           </div>
           <div className="col-span-2 md:col-span-1">
-            <Label className="mb-1 block text-xs text-muted-foreground">الاهتمام</Label>
+            <Label className="mb-1 block text-xs text-muted-foreground">{ct("interest")}</Label>
             <Select value={interest} onValueChange={setInterest}>
-              <SelectTrigger data-testid="select-interest"><SelectValue placeholder="كل الاهتمامات" /></SelectTrigger>
+              <SelectTrigger data-testid="select-interest"><SelectValue placeholder={ct("all_interests")} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>كل الاهتمامات</SelectItem>
+                <SelectItem value={ALL}>{ct("all_interests")}</SelectItem>
                 {(meta.data?.interests ?? []).map((i) => (
                   <SelectItem key={i} value={i}>{i}</SelectItem>
                 ))}
@@ -91,25 +93,25 @@ export default function CitizenDiscoverPage() {
             </Select>
           </div>
           <div>
-            <Label className="mb-1 block text-xs text-muted-foreground">من عمر</Label>
+            <Label className="mb-1 block text-xs text-muted-foreground">{ct("age_from")}</Label>
             <Input
               type="number"
               inputMode="numeric"
               min={matchmaking ? 18 : undefined}
               value={matchmaking && (!minAge || Number(minAge) < 18) ? "18" : minAge}
               onChange={(e) => setMinAge(e.target.value)}
-              placeholder={matchmaking ? "18" : "أي عمر"}
+              placeholder={matchmaking ? "18" : ct("any_age")}
               data-testid="input-min-age"
             />
           </div>
           <div>
-            <Label className="mb-1 block text-xs text-muted-foreground">إلى عمر</Label>
-            <Input type="number" inputMode="numeric" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} placeholder="أي عمر" data-testid="input-max-age" />
+            <Label className="mb-1 block text-xs text-muted-foreground">{ct("age_to")}</Label>
+            <Input type="number" inputMode="numeric" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} placeholder={ct("any_age")} data-testid="input-max-age" />
           </div>
           <div className="col-span-2 flex items-center gap-2 md:col-span-4">
             <Switch id="matchmaking" checked={matchmaking} onCheckedChange={setMatchmaking} data-testid="switch-matchmaking" />
             <Label htmlFor="matchmaking" className="text-sm">
-              وضع التعارف (بالغون فقط، 18+)
+              {ct("match_mode")}
             </Label>
           </div>
         </CardContent>
@@ -124,16 +126,16 @@ export default function CitizenDiscoverPage() {
       ) : isError ? (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>تعذّر تحميل المواطنين</EmptyTitle>
-            <EmptyDescription>حدث خطأ أثناء الجلب.</EmptyDescription>
+            <EmptyTitle>{ct("disc_load_failed")}</EmptyTitle>
+            <EmptyDescription>{ct("load_error")}</EmptyDescription>
           </EmptyHeader>
-          <Button onClick={() => refetch()} data-testid="button-retry">إعادة المحاولة</Button>
+          <Button onClick={() => refetch()} data-testid="button-retry">{ct("retry")}</Button>
         </Empty>
       ) : profiles.length === 0 ? (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>لا يوجد مواطنون مطابقون</EmptyTitle>
-            <EmptyDescription>جرّب توسيع نطاق الفلاتر.</EmptyDescription>
+            <EmptyTitle>{ct("disc_none")}</EmptyTitle>
+            <EmptyDescription>{ct("disc_widen")}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

@@ -16,6 +16,7 @@ import { Label } from "@workspace/gdna-ds/components/ui/label";
 import { cn } from "@workspace/gdna-ds/lib/utils";
 import { CITIZEN_LIGHT_CLASS } from "@/lib/citizen";
 import { useCitizenAssistant, type AiSection } from "@/hooks/use-citizen-ai";
+import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 
 export interface CitizenAssistantProps {
   section: AiSection;
@@ -27,15 +28,15 @@ export interface CitizenAssistantProps {
   className?: string;
 }
 
-const SECTION_HEADINGS: Record<AiSection, string> = {
-  profile: "مساعد الملف",
-  matchmaking: "مساعد التوافق",
-  market: "مساعد السوق",
-  services: "مساعد الخدمات",
-  helixly: "مساعد Helixly",
-  map: "مساعد الخريطة",
-  translate: "الترجمة",
-  "auto-reply": "الرد التلقائي",
+const SECTION_HEADINGS: Record<AiSection, CitizenKey> = {
+  profile: "ai_profile",
+  matchmaking: "ai_matchmaking",
+  market: "ai_market",
+  services: "ai_services",
+  helixly: "ai_helixly",
+  map: "ai_map",
+  translate: "ai_translate",
+  "auto-reply": "ai_auto_reply",
 };
 
 /**
@@ -49,9 +50,10 @@ export default function CitizenAssistant({
   clipId,
   listingId,
   defaultPrompt = "",
-  triggerLabel = "مساعد الذكاء",
+  triggerLabel,
   className,
 }: CitizenAssistantProps) {
+  const ct = useCt();
   const [open, setOpen] = useState(false);
   const [consent, setConsent] = useState(false);
   const [prompt, setPrompt] = useState(defaultPrompt);
@@ -71,13 +73,13 @@ export default function CitizenAssistant({
         onSuccess: (data) => {
           setResult(
             data.method === "shared-interests-city-heuristic"
-              ? `${data.text}\n\n(نسبة تقريبية محسوبة من الاهتمامات والمدينة المشتركة — ليست تحليلاً علمياً.)`
+              ? `${data.text}\n\n${ct("ai_estimate")}`
               : data.text,
           );
         },
         onError: (err) => {
           if (err.status === 503) setUnavailable(true);
-          else setResult(err.message || "تعذّر إتمام الطلب.");
+          else setResult(err.message || ct("ai_failed"));
         },
       },
     );
@@ -93,16 +95,16 @@ export default function CitizenAssistant({
           data-testid={`button-ai-${section}`}
         >
           <Sparkles className="size-4" />
-          {triggerLabel}
+          {triggerLabel ?? ct("ai_default_trigger")}
         </Button>
       </DialogTrigger>
       <DialogContent className={cn(CITIZEN_LIGHT_CLASS, "bg-card")}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" /> {SECTION_HEADINGS[section]}
+            <Sparkles className="size-4 text-primary" /> {ct(SECTION_HEADINGS[section])}
           </DialogTitle>
           <DialogDescription>
-            بموافقتك الصريحة فقط. لا يتم تحليل أي محتوى خاص أو مشفّر.
+            {ct("ai_consent_note")}
           </DialogDescription>
         </DialogHeader>
 
@@ -111,7 +113,7 @@ export default function CitizenAssistant({
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={
-              section === "translate" ? "النص المراد ترجمته…" : "اكتب طلبك هنا…"
+              section === "translate" ? ct("ai_translate_ph") : ct("ai_write_ph")
             }
             className="min-h-24"
             data-testid="input-ai-prompt"
@@ -126,14 +128,14 @@ export default function CitizenAssistant({
             data-testid="checkbox-ai-consent"
           />
           <Label htmlFor={`ai-consent-${section}`} className="text-sm leading-snug">
-            أوافق على معالجة هذا الطلب بالذكاء الاصطناعي.
+            {ct("ai_consent")}
           </Label>
         </div>
 
         {unavailable && (
           <div className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             <AlertTriangle className="size-4 shrink-0" />
-            خدمة المساعد غير متوفرة حالياً. حاول لاحقاً.
+            {ct("ai_unavailable")}
           </div>
         )}
 
@@ -148,7 +150,7 @@ export default function CitizenAssistant({
 
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Info className="size-3.5 shrink-0" />
-          التوافق يُحسب بمنهجية شفافة (اهتمامات ومدينة مشتركة)، وليس استنتاجاً ذكياً.
+          {ct("ai_transparent")}
         </div>
 
         <DialogFooter>
@@ -157,7 +159,7 @@ export default function CitizenAssistant({
             disabled={!consent || assistant.isPending}
             data-testid="button-ai-run"
           >
-            {assistant.isPending ? "جارٍ…" : "تشغيل"}
+            {assistant.isPending ? ct("ai_running") : ct("ai_run")}
           </Button>
         </DialogFooter>
       </DialogContent>

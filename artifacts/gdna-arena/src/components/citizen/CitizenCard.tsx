@@ -7,6 +7,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@workspace/gdna-ds/componen
 import { cn } from "@workspace/gdna-ds/lib/utils";
 import { citizenProfileHref, citizenMediaSrc } from "@/lib/citizen";
 import { useFollowCitizen, type CitizenProfile, type CitizenStatus } from "@/hooks/use-citizen";
+import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 
 export interface CitizenCardProps {
   profile: CitizenProfile;
@@ -15,10 +16,10 @@ export interface CitizenCardProps {
   className?: string;
 }
 
-const STATUS_META: Record<CitizenStatus, { label: string; className: string }> = {
-  available: { label: "متاح للتعارف", className: "border-primary/40 bg-primary/10 text-primary" },
-  busy: { label: "مشغول", className: "border-accent/40 bg-accent/10 text-accent" },
-  private: { label: "خاص", className: "border-border bg-muted text-muted-foreground" },
+const STATUS_META: Record<CitizenStatus, { label: CitizenKey; className: string }> = {
+  available: { label: "st_available", className: "border-primary/40 bg-primary/10 text-primary" },
+  busy: { label: "st_busy", className: "border-accent/40 bg-accent/10 text-accent" },
+  private: { label: "st_private", className: "border-border bg-muted text-muted-foreground" },
 };
 
 export default function CitizenCard({
@@ -27,6 +28,7 @@ export default function CitizenCard({
   showCompatibility = true,
   className,
 }: CitizenCardProps) {
+  const ct = useCt();
   const follow = useFollowCitizen();
   const [, navigate] = useLocation();
   // Guests / unknown visitors are not citizens: they never get a profile card.
@@ -88,7 +90,7 @@ export default function CitizenCard({
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Badge variant="outline" className={cn("gap-1", status.className)}>
-            {status.label}
+            {ct(status.label)}
           </Badge>
           {meta && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -130,11 +132,11 @@ export default function CitizenCard({
             >
               {profile.isFollowing ? (
                 <>
-                  <UserCheck className="size-3.5" /> متابَع
+                  <UserCheck className="size-3.5" /> {ct("following")}
                 </>
               ) : (
                 <>
-                  <UserPlus className="size-3.5" /> متابعة
+                  <UserPlus className="size-3.5" /> {ct("follow")}
                 </>
               )}
             </Button>
@@ -146,7 +148,7 @@ export default function CitizenCard({
                 onClick={toggleFollow}
                 data-testid={`button-taaruf-${profile.username}`}
               >
-                <Heart className="size-3.5" /> تعارف
+                <Heart className="size-3.5" /> {ct("meet")}
               </Button>
             )}
           </div>

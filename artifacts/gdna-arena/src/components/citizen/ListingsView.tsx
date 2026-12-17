@@ -28,6 +28,7 @@ import {
   type ListingType, type CitizenListing, type ServiceGate, type LiveDrop,
 } from "@/hooks/use-citizen-listings";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCt } from "@/i18n/citizen-copy";
 
 const NONE = "__none__";
 
@@ -36,6 +37,7 @@ export default function ListingsView({ type }: { type: ListingType }) {
 }
 
 function ListingsBody({ type }: { type: ListingType }) {
+  const ct = useCt();
   const isMarket = type === "market";
   const { toast } = useToast();
   const meta = useCitizenMeta();
@@ -49,25 +51,25 @@ function ListingsBody({ type }: { type: ListingType }) {
       <div className="mb-4 flex items-center justify-between gap-2">
         <h1 className="flex items-center gap-2 text-xl font-bold">
           {isMarket ? <Store className="size-5 text-primary" /> : <Wrench className="size-5 text-primary" />}
-          {isMarket ? "السوق" : "الخدمات"}
+          {isMarket ? ct("market") : ct("services")}
         </h1>
         <div className="flex items-center gap-2">
-          <CitizenAssistant section={isMarket ? "market" : "services"} triggerLabel="مساعد" />
+          <CitizenAssistant section={isMarket ? "market" : "services"} triggerLabel={ct("assistant")} />
           <GdnaAssistButton
             section="souk"
             label="GDNA"
-            prompt={isMarket ? "ساعدني في السوق. راجع النص قبل الإرسال." : "ساعدني في الخدمات. راجع النص قبل الإرسال."}
+            prompt={isMarket ? ct("ask_market") : ct("ask_services")}
           />
           <CreateListingDialog type={type} cities={meta.data?.cities ?? []} />
         </div>
       </div>
 
       <div className="mb-4">
-        <Label className="mb-1 block text-xs text-muted-foreground">تصفية بالمدينة</Label>
+        <Label className="mb-1 block text-xs text-muted-foreground">{ct("filter_city")}</Label>
         <Select value={city} onValueChange={setCity}>
-          <SelectTrigger className="max-w-xs" data-testid="select-listing-city"><SelectValue placeholder="كل المدن" /></SelectTrigger>
+          <SelectTrigger className="max-w-xs" data-testid="select-listing-city"><SelectValue placeholder={ct("all_cities")} /></SelectTrigger>
           <SelectContent>
-            <SelectItem value={NONE}>كل المدن</SelectItem>
+            <SelectItem value={NONE}>{ct("all_cities")}</SelectItem>
             {(meta.data?.cities ?? []).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -80,16 +82,16 @@ function ListingsBody({ type }: { type: ListingType }) {
       ) : isError ? (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>تعذّر التحميل</EmptyTitle>
-            <EmptyDescription>حدث خطأ أثناء الجلب.</EmptyDescription>
+            <EmptyTitle>{ct("load_failed")}</EmptyTitle>
+            <EmptyDescription>{ct("load_error")}</EmptyDescription>
           </EmptyHeader>
-          <Button onClick={() => refetch()}>إعادة المحاولة</Button>
+          <Button onClick={() => refetch()}>{ct("retry")}</Button>
         </Empty>
       ) : listings.length === 0 ? (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>{isMarket ? "لا توجد إعلانات بعد" : "لا توجد خدمات بعد"}</EmptyTitle>
-            <EmptyDescription>كن أول من ينشر.</EmptyDescription>
+            <EmptyTitle>{isMarket ? ct("no_ads") : ct("no_services")}</EmptyTitle>
+            <EmptyDescription>{ct("be_first")}</EmptyDescription>
           </EmptyHeader>
           <CreateListingDialog type={type} cities={meta.data?.cities ?? []} />
         </Empty>
@@ -103,8 +105,8 @@ function ListingsBody({ type }: { type: ListingType }) {
                 remove.mutate(
                   { id: l.id, type },
                   {
-                    onSuccess: () => toast({ title: "تم الحذف" }),
-                    onError: (e) => toast({ title: "فشل الحذف", description: (e as Error).message, variant: "destructive" }),
+                    onSuccess: () => toast({ title: ct("deleted") }),
+                    onError: (e) => toast({ title: ct("delete_failed"), description: (e as Error).message, variant: "destructive" }),
                   },
                 )
               }
@@ -130,6 +132,7 @@ const orderHref = (meId: number, l: CitizenListing) =>
 const initialsOf = (s: CitizenListing["seller"]) => (s.displayName || s.username).slice(0, 2).toUpperCase();
 
 function ServicesTab() {
+  const ct = useCt();
   const { toast } = useToast();
   const { user } = useAuth();
   const meta = useCitizenMeta();
@@ -149,7 +152,7 @@ function ServicesTab() {
   return (
     <CitizenShell activeTab="services">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h1 className="flex items-center gap-2 text-xl font-bold"><Wrench className="size-5 text-primary" /> الخدمات</h1>
+        <h1 className="flex items-center gap-2 text-xl font-bold"><Wrench className="size-5 text-primary" /> {ct("services")}</h1>
         <div className="flex items-center gap-2">
           {user && <LiveDropDialog />}
           <CreateListingDialog type="service" cities={meta.data?.cities ?? []} />
@@ -158,7 +161,7 @@ function ServicesTab() {
 
       {/* Gates */}
       <div className="mb-3 flex gap-2 overflow-x-auto pb-1" data-testid="services-gates">
-        <Button size="sm" variant={gate ? "outline" : "default"} onClick={() => setGate(undefined)} className="shrink-0">الكل</Button>
+        <Button size="sm" variant={gate ? "outline" : "default"} onClick={() => setGate(undefined)} className="shrink-0">{ct("all")}</Button>
         {GATES.map((g) => (
           <Button key={g.id} size="sm" variant={gate === g.id ? "default" : "outline"} onClick={() => setGate(g.id)} className="shrink-0" data-testid={`gate-${g.id}`}>{g.label}</Button>
         ))}
@@ -167,15 +170,15 @@ function ServicesTab() {
       {/* Smart search */}
       <div className="relative mb-2">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="ابحث في الخدمات..." className="ps-9" data-testid="input-services-search" />
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={ct("search_services")} className="ps-9" data-testid="input-services-search" />
       </div>
 
       {/* Live radar: server numbers only */}
       <p className="mb-3 text-xs text-muted-foreground" data-testid="services-radar">
-        {radar.isError ? "الرادار غير متاح الآن" : !r ? "..." : (
+        {radar.isError ? ct("radar_off") : !r ? "..." : (
           <>
-            <span className="text-green-600">●</span> {r.onlineUsers} متصل الآن · {r.experts} خبير متصل · Arcotime نشط {r.arcotimeNow}
-            {q.length >= 2 && <> · {r.sameSearch} يبحث عن نفس الشيء</>}
+            <span className="text-green-600">●</span> {ct("radar_line", { a: r.onlineUsers, b: r.experts, c: r.arcotimeNow })}
+            {q.length >= 2 && <> · {ct("radar_same", { n: r.sameSearch })}</>}
           </>
         )}
       </p>
@@ -204,10 +207,10 @@ function ServicesTab() {
       {isLoading ? (
         <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-lg" />)}</div>
       ) : isError ? (
-        <Empty><EmptyHeader><EmptyTitle>تعذّر التحميل</EmptyTitle><EmptyDescription>حدث خطأ أثناء الجلب.</EmptyDescription></EmptyHeader>
-          <Button onClick={() => refetch()}>إعادة المحاولة</Button></Empty>
+        <Empty><EmptyHeader><EmptyTitle>{ct("load_failed")}</EmptyTitle><EmptyDescription>{ct("load_error")}</EmptyDescription></EmptyHeader>
+          <Button onClick={() => refetch()}>{ct("retry")}</Button></Empty>
       ) : listings.length === 0 ? (
-        <Empty><EmptyHeader><EmptyTitle>{q || gate ? "لا توجد نتائج" : "لا توجد خدمات بعد"}</EmptyTitle><EmptyDescription>كن أول من ينشر.</EmptyDescription></EmptyHeader>
+        <Empty><EmptyHeader><EmptyTitle>{q || gate ? ct("no_results") : ct("no_services")}</EmptyTitle><EmptyDescription>{ct("be_first")}</EmptyDescription></EmptyHeader>
           <CreateListingDialog type="service" cities={meta.data?.cities ?? []} /></Empty>
       ) : (
         <ul className="divide-y rounded-lg border bg-card">
@@ -222,9 +225,9 @@ function ServicesTab() {
                   <span className="block truncate text-sm font-semibold">{l.title}</span>
                   <span className="block truncate text-xs text-muted-foreground">{l.description}</span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
-                    <span className="font-bold text-primary">{l.price} د.م</span>
-                    {l.deliveryDays != null && <span className="inline-flex items-center gap-0.5"><Clock className="size-3" />{l.deliveryDays} يوم</span>}
-                    {l.guarantee && <span className="inline-flex items-center gap-0.5"><ShieldCheck className="size-3" />ضمان</span>}
+                    <span className="font-bold text-primary">{l.price} {ct("mad")}</span>
+                    {l.deliveryDays != null && <span className="inline-flex items-center gap-0.5"><Clock className="size-3" />{ct("days", { n: l.deliveryDays })}</span>}
+                    {l.guarantee && <span className="inline-flex items-center gap-0.5"><ShieldCheck className="size-3" />{ct("guarantee")}</span>}
                     {l.gate && <span>{gateLabel(l.gate)}</span>}
                   </span>
                 </span>
@@ -249,39 +252,39 @@ function ServicesTab() {
                   <span className="min-w-0">
                     <span className="block truncate">{openProvider.displayName || openProvider.username}</span>
                     <span className={`text-xs font-normal ${providers.find((l) => l.seller.userId === open)?.online ? "text-green-600" : "text-muted-foreground"}`}>
-                      {providers.find((l) => l.seller.userId === open)?.online ? "● متصل الآن" : "غير متصل"}
+                      {providers.find((l) => l.seller.userId === open)?.online ? ct("online_now") : ct("offline")}
                       {openProvider.city ? ` · ${openProvider.city}` : ""}
                     </span>
                   </span>
                 </DialogTitle>
               </DialogHeader>
               {openProvider.bio && <p className="text-sm text-muted-foreground">{openProvider.bio}</p>}
-              <Link href={citizenProfileHref(openProvider.username)} className="text-xs text-primary underline">الملف الكامل</Link>
+              <Link href={citizenProfileHref(openProvider.username)} className="text-xs text-primary underline">{ct("full_profile")}</Link>
               <div className="space-y-3">
                 {listings.filter((l) => l.seller.userId === open).map((l) => (
                   <Card key={l.id} className="border"><CardContent className="space-y-2 p-3" data-testid={`card-listing-${l.id}`}>
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-semibold">{l.title}</h3>
-                      <span className="shrink-0 rounded-md bg-primary/10 px-2 py-0.5 text-sm font-bold text-primary">{l.price} د.م</span>
+                      <span className="shrink-0 rounded-md bg-primary/10 px-2 py-0.5 text-sm font-bold text-primary">{l.price} {ct("mad")}</span>
                     </div>
                     <p className="text-sm text-muted-foreground">{l.description}</p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                      {l.deliveryDays != null && <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />التسليم: {l.deliveryDays} يوم</span>}
-                      {l.guarantee && <span className="inline-flex items-center gap-1"><ShieldCheck className="size-3.5" />الضمان: {l.guarantee}</span>}
+                      {l.deliveryDays != null && <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{ct("delivery", { n: l.deliveryDays })}</span>}
+                      {l.guarantee && <span className="inline-flex items-center gap-1"><ShieldCheck className="size-3.5" />{ct("guarantee_is", { v: l.guarantee })}</span>}
                       {l.gate && <span>{gateLabel(l.gate)}</span>}
                     </div>
                     <div className="flex justify-end gap-2">
                       {l.seller.isSelf ? (
                         <Button variant="outline" size="icon" disabled={remove.isPending} data-testid={`button-delete-listing-${l.id}`}
                           onClick={() => remove.mutate({ id: l.id, type: "service" }, {
-                            onSuccess: () => toast({ title: "تم الحذف" }),
-                            onError: (e) => toast({ title: "فشل الحذف", description: (e as Error).message, variant: "destructive" }),
+                            onSuccess: () => toast({ title: ct("deleted") }),
+                            onError: (e) => toast({ title: ct("delete_failed"), description: (e as Error).message, variant: "destructive" }),
                           })}>
                           {remove.isPending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
                         </Button>
                       ) : user && l.seller.canMessage ? (
                         <Button asChild size="sm" className="gap-1.5" data-testid={`button-order-${l.id}`}>
-                          <Link href={orderHref(user.id, l)}><MessageCircle className="size-4" /> اطلب عبر الشات</Link>
+                          <Link href={orderHref(user.id, l)}><MessageCircle className="size-4" /> {ct("order_chat")}</Link>
                         </Button>
                       ) : null}
                     </div>
@@ -303,6 +306,7 @@ function useNow(active: boolean) {
 }
 
 function DropsPanel() {
+  const ct = useCt();
   const { toast } = useToast();
   const { user } = useAuth();
   const mine = useMyLiveDrops();
@@ -323,11 +327,11 @@ function DropsPanel() {
           </div>
           <p className="text-sm font-semibold">{d.title}</p>
           {d.description && <p className="text-xs text-muted-foreground">{d.description}</p>}
-          {d.budget != null && <p className="text-xs">الميزانية: {d.budget} د.م</p>}
+          {d.budget != null && <p className="text-xs">{ct("budget_is", { n: d.budget })}</p>}
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" disabled={respond.isPending} onClick={() => respond.mutate({ id: d.id, accept: false }, { onError: (e) => toast({ title: (e as Error).message, variant: "destructive" }) })}>رفض</Button>
+            <Button size="sm" variant="outline" disabled={respond.isPending} onClick={() => respond.mutate({ id: d.id, accept: false }, { onError: (e) => toast({ title: (e as Error).message, variant: "destructive" }) })}>{ct("reject")}</Button>
             <Button size="sm" disabled={respond.isPending} data-testid={`drop-accept-${d.id}`}
-              onClick={() => respond.mutate({ id: d.id, accept: true }, { onSuccess: () => toast({ title: "قبلت المهمة، افتح الشات مع الطالب" }), onError: (e) => toast({ title: (e as Error).message, variant: "destructive" }) })}>قبول</Button>
+              onClick={() => respond.mutate({ id: d.id, accept: true }, { onSuccess: () => toast({ title: ct("accepted_toast") }), onError: (e) => toast({ title: (e as Error).message, variant: "destructive" }) })}>{ct("accept")}</Button>
           </div>
         </CardContent></Card>
       ))}
@@ -336,17 +340,17 @@ function DropsPanel() {
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="inline-flex items-center gap-1 font-bold"><Zap className="size-3.5 text-primary" />{d.title}</span>
             <span className={d.status === "accepted" ? "text-green-600" : d.status === "pending" ? "text-amber-600" : "text-destructive"}>
-              {d.status === "pending" ? "في انتظار" : d.status === "accepted" ? "مقبولة" : d.status === "rejected" ? "مرفوضة" : "انتهت المهلة"}
+              {d.status === "pending" ? ct("st_pending") : d.status === "accepted" ? ct("st_accepted") : d.status === "rejected" ? ct("st_rejected") : ct("st_expired")}
             </span>
           </div>
           <p className="text-xs text-muted-foreground">
-            {d.status === "pending" && `أُرسلت إلى ${d.targets} خبير متصل · ${d.pending} لم يرد بعد · ${left(d)}`}
-            {d.status === "accepted" && "وافق خبير على مهمتك."}
-            {d.status === "rejected" && `رفضها كل الخبراء (${d.targets}).`}
-            {d.status === "expired" && "لم يرد أي خبير خلال 15 دقيقة."}
+            {d.status === "pending" && ct("sent_to", { t: d.targets, p: d.pending, l: left(d) })}
+            {d.status === "accepted" && ct("expert_agreed")}
+            {d.status === "rejected" && ct("all_rejected", { n: d.targets })}
+            {d.status === "expired" && ct("expired_long")}
           </p>
           {d.status === "accepted" && d.acceptedBy && d.acceptedServiceId && user && (
-            <Button asChild size="sm" className="mt-1"><Link href={`/chat?discussionId=${encodeURIComponent(`1-1_${user.id}_${d.acceptedBy}`)}&prestataireId=${d.acceptedBy}&serviceId=${d.acceptedServiceId}`}>فتح الشات</Link></Button>
+            <Button asChild size="sm" className="mt-1"><Link href={`/chat?discussionId=${encodeURIComponent(`1-1_${user.id}_${d.acceptedBy}`)}&prestataireId=${d.acceptedBy}&serviceId=${d.acceptedServiceId}`}>{ct("open_chat")}</Link></Button>
           )}
         </CardContent></Card>
       ))}
@@ -355,6 +359,7 @@ function DropsPanel() {
 }
 
 function LiveDropDialog() {
+  const ct = useCt();
   const { toast } = useToast();
   const create = useCreateLiveDrop();
   const [open, setOpen] = useState(false);
@@ -366,10 +371,10 @@ function LiveDropDialog() {
     create.mutate(
       { gate, title: title.trim(), description: description.trim() || undefined, budget: budget === "" ? undefined : Number(budget) },
       {
-        onSuccess: (d) => { toast({ title: `أُرسلت إلى ${d.targets} خبير متصل` }); setOpen(false); setTitle(""); setDescription(""); setBudget(""); },
+        onSuccess: (d) => { toast({ title: ct("sent_toast", { n: d.targets }) }); setOpen(false); setTitle(""); setDescription(""); setBudget(""); },
         onError: (e) => toast({
-          title: (e as Error & { code?: string }).code === "no_experts_online" ? "لا يوجد خبير متصل الآن في هذه البوابة" : "فشل الإرسال",
-          description: (e as Error & { code?: string }).code === "no_experts_online" ? "لم يُنشأ أي طلب. جرّب بوابة أخرى أو لاحقا." : (e as Error).message,
+          title: (e as Error & { code?: string }).code === "no_experts_online" ? ct("no_expert") : ct("send_failed"),
+          description: (e as Error & { code?: string }).code === "no_experts_online" ? ct("no_request") : (e as Error).message,
           variant: "destructive",
         }),
       },
@@ -381,20 +386,20 @@ function LiveDropDialog() {
         <Button size="sm" variant="outline" className="gap-1.5" data-testid="button-live-drop"><Zap className="size-4" /> Live Drop</Button>
       </DialogTrigger>
       <DialogContent className="citizen-light bg-card">
-        <DialogHeader><DialogTitle>مهمة عاجلة (Live Drop)</DialogTitle></DialogHeader>
-        <p className="text-xs text-muted-foreground">تصل فقط للخبراء المتصلين الآن في البوابة. إن لم يوجد أحد لن يُنشأ الطلب.</p>
+        <DialogHeader><DialogTitle>{ct("drop_title")}</DialogTitle></DialogHeader>
+        <p className="text-xs text-muted-foreground">{ct("drop_note")}</p>
         <div className="space-y-3">
           <Select value={gate} onValueChange={(v) => setGate(v as ServiceGate)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>{GATES.map((g) => <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>)}</SelectContent>
           </Select>
-          <Input value={title} maxLength={120} placeholder="ما المطلوب؟" onChange={(e) => setTitle(e.target.value)} data-testid="input-drop-title" />
-          <Textarea value={description} maxLength={1000} placeholder="تفاصيل (اختياري)" onChange={(e) => setDescription(e.target.value)} />
-          <Input type="number" min={0} value={budget} placeholder="الميزانية د.م (اختياري)" onChange={(e) => setBudget(e.target.value)} />
+          <Input value={title} maxLength={120} placeholder={ct("what_needed")} onChange={(e) => setTitle(e.target.value)} data-testid="input-drop-title" />
+          <Textarea value={description} maxLength={1000} placeholder={ct("details_opt")} onChange={(e) => setDescription(e.target.value)} />
+          <Input type="number" min={0} value={budget} placeholder={ct("budget_opt")} onChange={(e) => setBudget(e.target.value)} />
         </div>
         <DialogFooter>
           <Button onClick={submit} disabled={!title.trim() || create.isPending} data-testid="button-submit-drop">
-            {create.isPending ? <Loader2 className="size-4 animate-spin" /> : "إرسال للخبراء المتصلين"}
+            {create.isPending ? <Loader2 className="size-4 animate-spin" /> : ct("send_experts")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -405,6 +410,7 @@ function LiveDropDialog() {
 function ListingCard({
   listing, onDelete, deleting,
 }: { listing: CitizenListing; onDelete: () => void; deleting: boolean }) {
+  const ct = useCt();
   const s = listing.seller;
   const initials = (s.displayName || s.username).slice(0, 2).toUpperCase();
   return (
@@ -416,7 +422,7 @@ function ListingCard({
             <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{listing.description}</p>
           </div>
           <span className="shrink-0 rounded-md bg-primary/10 px-2 py-1 text-sm font-bold text-primary" data-testid={`text-price-${listing.id}`}>
-            {listing.price} د.م
+            {listing.price} {ct("mad")}
           </span>
         </div>
         <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
@@ -436,7 +442,7 @@ function ListingCard({
           </Link>
           <div className="flex shrink-0 items-center gap-1.5">
             {s.canMessage && (
-              <UnifiedMessenger peerId={s.userId} peerUsername={s.username} context={`listing-${listing.id}`} triggerLabel="مراسلة" />
+              <UnifiedMessenger peerId={s.userId} peerUsername={s.username} context={`listing-${listing.id}`} triggerLabel={ct("message")} />
             )}
             {s.isSelf && (
               <Button variant="outline" size="icon" onClick={onDelete} disabled={deleting} data-testid={`button-delete-listing-${listing.id}`}>
@@ -451,6 +457,7 @@ function ListingCard({
 }
 
 function CreateListingDialog({ type, cities }: { type: ListingType; cities: string[] }) {
+  const ct = useCt();
   const { toast } = useToast();
   const create = useCreateListing();
   const [open, setOpen] = useState(false);
@@ -473,8 +480,8 @@ function CreateListingDialog({ type, cities }: { type: ListingType; cities: stri
       { type, title: title.trim(), description: description.trim(), price: Number(price), city: city === NONE ? null : city,
         ...(isService ? { gate, deliveryDays: Number(days), guarantee: guarantee.trim() } : {}) },
       {
-        onSuccess: () => { toast({ title: "تم النشر" }); reset(); setOpen(false); },
-        onError: (e) => toast({ title: "فشل النشر", description: (e as Error).message, variant: "destructive" }),
+        onSuccess: () => { toast({ title: ct("published") }); reset(); setOpen(false); },
+        onError: (e) => toast({ title: ct("publish_failed"), description: (e as Error).message, variant: "destructive" }),
       },
     );
   };
@@ -483,33 +490,33 @@ function CreateListingDialog({ type, cities }: { type: ListingType; cities: stri
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}>
       <DialogTrigger asChild>
         <Button size="sm" className="gap-1.5" data-testid="button-new-listing">
-          <Plus className="size-4" /> نشر
+          <Plus className="size-4" /> {ct("publish")}
         </Button>
       </DialogTrigger>
       <DialogContent className="citizen-light bg-card">
         <DialogHeader>
-          <DialogTitle>{type === "market" ? "إعلان جديد" : "خدمة جديدة"}</DialogTitle>
+          <DialogTitle>{type === "market" ? ct("new_ad") : ct("new_service")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div>
-            <Label className="mb-1 block text-sm">العنوان</Label>
+            <Label className="mb-1 block text-sm">{ct("f_title")}</Label>
             <Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} data-testid="input-listing-title" />
           </div>
           <div>
-            <Label className="mb-1 block text-sm">الوصف</Label>
+            <Label className="mb-1 block text-sm">{ct("f_description")}</Label>
             <Textarea value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} className="min-h-24" data-testid="input-listing-description" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="mb-1 block text-sm">السعر (د.م)</Label>
+              <Label className="mb-1 block text-sm">{ct("f_price")}</Label>
               <Input type="number" inputMode="numeric" min={0} value={price} onChange={(e) => setPrice(e.target.value)} data-testid="input-listing-price" />
             </div>
             <div>
-              <Label className="mb-1 block text-sm">المدينة</Label>
+              <Label className="mb-1 block text-sm">{ct("f_city")}</Label>
               <Select value={city} onValueChange={setCity}>
-                <SelectTrigger data-testid="select-new-listing-city"><SelectValue placeholder="اختر" /></SelectTrigger>
+                <SelectTrigger data-testid="select-new-listing-city"><SelectValue placeholder={ct("choose")} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>غير محدد</SelectItem>
+                  <SelectItem value={NONE}>{ct("unspecified")}</SelectItem>
                   {cities.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -523,14 +530,14 @@ function CreateListingDialog({ type, cities }: { type: ListingType; cities: stri
               <SelectContent>{GATES.map((g) => <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>)}</SelectContent>
             </Select>
             <div className="grid grid-cols-2 gap-3">
-              <Input type="number" inputMode="numeric" min={1} max={365} value={days} placeholder="وقت التسليم (أيام)" onChange={(e) => setDays(e.target.value)} data-testid="input-service-days" />
-              <Input value={guarantee} maxLength={200} placeholder="الضمان" onChange={(e) => setGuarantee(e.target.value)} data-testid="input-service-guarantee" />
+              <Input type="number" inputMode="numeric" min={1} max={365} value={days} placeholder={ct("f_delivery")} onChange={(e) => setDays(e.target.value)} data-testid="input-service-days" />
+              <Input value={guarantee} maxLength={200} placeholder={ct("f_guarantee")} onChange={(e) => setGuarantee(e.target.value)} data-testid="input-service-guarantee" />
             </div>
           </div>
         )}
         <DialogFooter>
           <Button onClick={submit} disabled={!valid || create.isPending} data-testid="button-submit-listing">
-            {create.isPending ? <Loader2 className="size-4 animate-spin" /> : "نشر"}
+            {create.isPending ? <Loader2 className="size-4 animate-spin" /> : ct("publish")}
           </Button>
         </DialogFooter>
       </DialogContent>
