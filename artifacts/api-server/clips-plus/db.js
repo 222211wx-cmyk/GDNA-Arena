@@ -145,6 +145,16 @@ CREATE TABLE IF NOT EXISTS clips_plus.reports (
   reason text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS clips_plus.uploads (
+  key text PRIMARY KEY,
+  upload_id text,
+  user_id uuid NOT NULL REFERENCES clips_plus.users(id) ON DELETE CASCADE,
+  size bigint NOT NULL,
+  total_parts integer,
+  status text NOT NULL DEFAULT 'open',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS uploads_user_idx ON clips_plus.uploads (user_id, status);
 CREATE OR REPLACE FUNCTION clips_plus.norm(t text) RETURNS text LANGUAGE sql IMMUTABLE AS
 $$ SELECT translate(lower(coalesce(t,'')), 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿœ', 'aaaaaaceeeeiiiinooooouuuuyyo') $$;
 `;
@@ -210,6 +220,7 @@ export async function setClipDownload(userId, clipId, allow) {
 // Owner-only delete: returns the R2 keys to remove, or null when the clip is not the user's.
 export async function deleteClip(userId, clipId) {
   const { rows } = await pool.query('DELETE FROM clips_plus.clips WHERE id = $1 AND user_id = $2 RETURNING key, poster_key, v720_key, v360_key', [clipId, userId]);
+  if (rows[0]) await pool.query("UPDATE clips_plus.uploads SET status = 'deleted' WHERE key = $1", [rows[0].key]);   // frees the quota
   return rows[0] ? [rows[0].key, rows[0].poster_key, rows[0].v720_key, rows[0].v360_key].filter(Boolean) : null;
 }
 // One view per call; the owner watching their own clip does not count.
@@ -255,16 +266,43 @@ export async function clipById(id) {
   const { rows } = await pool.query(`SELECT ${COLS} FROM clips_plus.clips c JOIN clips_plus.users u ON u.id = c.user_id WHERE c.id = $1`, [id]);
   return rows[0] || null;
 }
-export async function upsertClip(c) {
+// An upload session belongs to the user who opened it: every later step (part URL, complete, abort, poster, extract, publish) checks it.
+export async function registerUpload({ key, uploadId = null, userId, size, totalParts = null, status = 'open' }) {
   await pool.query(
+    `INSERT INTO clips_plus.uploads (key, upload_id, user_id, size, total_parts, status) VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (key) DO NOTHING`, [key, uploadId, userId, size, totalParts, status]);
+}
+export async function uploadOf(key, userId, uploadId = null) {
+  const { rows } = await pool.query(
+    `SELECT key, upload_id, size, total_parts, status FROM clips_plus.uploads WHERE key = $1 AND user_id = $2 AND ($3::text IS NULL OR upload_id = $3)`,
+    [key, userId, uploadId]);
+  return rows[0] || null;
+}
+export async function setUploadStatus(key, status) { await pool.query('UPDATE clips_plus.uploads SET status = $2 WHERE key = $1', [key, status]); }
+// Bytes counted against a user's quota: finished uploads plus uploads still open (opened within the last 24 h).
+export async function usedBytes(userId) {
+  const { rows } = await pool.query(
+    `SELECT COALESCE(sum(size),0)::bigint AS n FROM clips_plus.uploads
+     WHERE user_id = $1 AND (status = 'done' OR (status = 'open' AND created_at > now() - interval '24 hours'))`, [userId]);
+  return Number(rows[0].n);
+}
+export async function clipOwner(id) {
+  const { rows } = await pool.query('SELECT user_id FROM clips_plus.clips WHERE id = $1', [id]);
+  return rows[0]?.user_id ?? null;
+}
+// Returns false when the clip exists and belongs to somebody else (nothing is written then).
+export async function upsertClip(c) {
+  const r = await pool.query(
     `INSERT INTO clips_plus.clips (id,user_id,key,poster_key,v720_key,v360_key,title,description,comment,music_id,music_name,music_artist,enhancement,created_at,tags, privacy)
      VALUES ($1,$2,$3,$4,$14,$15,$5,$6,$7,$8,$9,$10,$11,COALESCE($12::timestamptz, now()),$13,$16)
      ON CONFLICT (id) DO UPDATE SET poster_key = COALESCE(EXCLUDED.poster_key, clips_plus.clips.poster_key),
        v720_key = COALESCE(EXCLUDED.v720_key, clips_plus.clips.v720_key), v360_key = COALESCE(EXCLUDED.v360_key, clips_plus.clips.v360_key),
        title = EXCLUDED.title, description = EXCLUDED.description, comment = EXCLUDED.comment,
        music_id = EXCLUDED.music_id, music_name = EXCLUDED.music_name, music_artist = EXCLUDED.music_artist,
-       enhancement = EXCLUDED.enhancement, tags = EXCLUDED.tags, privacy = EXCLUDED.privacy`,
+       enhancement = EXCLUDED.enhancement, tags = EXCLUDED.tags, privacy = EXCLUDED.privacy
+       WHERE clips_plus.clips.user_id = EXCLUDED.user_id`,
     [c.id, c.userId, c.key, c.posterKey || null, c.title, c.description, c.comment, c.musicId, c.musicName, c.musicArtist, JSON.stringify(c.enhancement || {}), c.createdAt || null, tagsOf(c.title, c.description, c.comment), c.v720Key || null, c.v360Key || null, c.privacy || 'public']);
+  if (r.rowCount === 0) return null;
   return clipById(c.id);
 }
 export async function knownKeys() {

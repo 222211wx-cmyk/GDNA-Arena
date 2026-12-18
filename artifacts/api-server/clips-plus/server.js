@@ -57,7 +57,16 @@ const s3 = configured && new S3Client({
   credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY },
 });
 
-const R2_MAX = 5 * 1024 ** 4;                // R2's own hard object limit (5 TiB). No app-level cap below it.
+const MiB = 1024 * 1024;
+const R2_MAX = 5 * 1024 ** 4;                // R2's own hard object limit (5 TiB).
+// Storage protection (override with env vars): one upload, one archive, and the total a single account may store.
+const envBytes = (name, mib) => { const v = Number(process.env[name]); return Number.isFinite(v) && v > 0 ? Math.floor(v) : mib * MiB; };
+const MAX_UPLOAD_BYTES = envBytes('MAX_UPLOAD_BYTES', 500);          // per video / photo
+const MAX_ARCHIVE_BYTES = envBytes('MAX_ARCHIVE_BYTES', 2048);       // per archive (zip, 7z, ...)
+const USER_QUOTA_BYTES = envBytes('USER_QUOTA_BYTES', 5 * 1024);     // total per account
+const MAX_EXTRACT_BYTES = envBytes('MAX_EXTRACT_BYTES', 4096);       // an archive once unpacked
+const MAX_EXTRACT_FILES = 200;
+const mb = (n) => `${Math.round(n / MiB)} Mo`;
 // Every common video / photo format is accepted at upload; ffmpeg converts it to MP4 afterwards (transcode.js). Nothing is refused for its technical type.
 const TYPES = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', hevc: 'video/mp4', h265: 'video/mp4', m4v: 'video/mp4', '3gp': 'video/3gpp', avi: 'video/x-msvideo', ts: 'video/mp2t', mts: 'video/mp2t', mpg: 'video/mpeg', mpeg: 'video/mpeg', wmv: 'video/x-ms-wmv', flv: 'video/x-flv', ogv: 'video/ogg',
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp' };
@@ -80,16 +89,31 @@ async function checkBucket(force = false) {
   }
   return health;
 }
+// Browsers may PUT straight to R2 only from the site's own origins (never '*'). Extra origins: CORS_ORIGINS="https://a.com,https://b.com".
+function corsOrigins() {
+  const own = [CANONICAL_URL, process.env.MAIN_SITE_URL, process.env.RAILWAY_PUBLIC_DOMAIN && `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`, process.env.RAILWAY_STATIC_URL && `https://${process.env.RAILWAY_STATIC_URL}`,
+    ...String(process.env.CORS_ORIGINS || '').split(',')];
+  const set = new Set(['https://gdnaarena.app', 'https://www.gdnaarena.app']);
+  for (const o of own) { try { if (o && o.trim()) set.add(new URL(o.trim()).origin); } catch { /* ignore */ } }
+  return [...set];
+}
 async function ensureCors() {
   if (!configured) return;
   try {
-    await s3.send(new PutBucketCorsCommand({ Bucket: R2_BUCKET, CORSConfiguration: { CORSRules: [{ AllowedOrigins: ['*'], AllowedMethods: ['GET', 'HEAD', 'PUT'], AllowedHeaders: ['*'], ExposeHeaders: ['ETag'], MaxAgeSeconds: 3600 }] } }));
+    await s3.send(new PutBucketCorsCommand({ Bucket: R2_BUCKET, CORSConfiguration: { CORSRules: [{ AllowedOrigins: corsOrigins(), AllowedMethods: ['GET', 'HEAD', 'PUT'], AllowedHeaders: ['*'], ExposeHeaders: ['ETag'], MaxAgeSeconds: 3600 }] } }));
     console.log('[r2] CORS set');
   } catch (e) { console.warn('[r2] could not set CORS (set it in Cloudflare: allow PUT/GET from your origin):', e.message); }
 }
 checkBucket(true).then((h) => { console.log(h.ok ? `[r2] bucket ${R2_BUCKET} OK` : `[r2] ${h.error}`); if (h.ok) ensureCors(); });
 
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => { console.error(e); res.status(500).json({ error: e.message }); });
+
+// An object key may only be used by the account that opened its upload (or that owns the clip).
+const ownsKey = async (userId, key) => {
+  if (await db.uploadOf(key, userId)) return true;
+  const owner = await db.clipOwner(idOf(key));
+  return !!owner && owner === userId;
+};
 
 // clips-plus: mounted by the main API at /api/clips-plus, so this is a Router, not an app.
 const app = express.Router();
@@ -127,19 +151,27 @@ api.post('/upload-url', wrap(async (req, res) => {
   let ext = String(req.body.ext || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!TYPES[ext] && !ARCHIVE_EXTS.includes(ext)) ext = 'mp4';   // unknown extension: ffmpeg reads the real content, the name does not matter
   const isVideo = !!TYPES[ext];
-  if (!Number.isSafeInteger(size) || size <= 0 || size > R2_MAX) return res.status(400).json({ error: 'taille invalide (limite technique de R2 : 5 TB)' });
+  const maxSize = isVideo ? MAX_UPLOAD_BYTES : MAX_ARCHIVE_BYTES;
+  if (!Number.isSafeInteger(size) || size <= 0 || size > R2_MAX) return res.status(400).json({ error: 'taille invalide' });
+  if (size > maxSize) return res.status(413).json({ error: `Fichier trop lourd : maximum ${mb(maxSize)}${isVideo ? ' (pour un gros lot, envoyez une archive zip)' : ''}` });
+  if (!dbConfigured) return res.status(503).json({ error: 'Base de données non configurée (DATABASE_URL)' });
+  const used = await db.usedBytes(req.user.id);
+  if (used + size > USER_QUOTA_BYTES) return res.status(413).json({ error: `Quota de stockage dépassé : ${mb(used)} utilisés sur ${mb(USER_QUOTA_BYTES)}. Supprimez d’anciens clips.`, code: 'quota' });
   const h = await checkBucket();
   if (!h.ok) return res.status(503).json({ error: h.error });
   const key = `${isVideo ? 'clips' : 'uploads'}/${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
   const ContentType = TYPES[ext] || 'application/octet-stream';
   const r = await s3.send(new CreateMultipartUploadCommand({ Bucket: R2_BUCKET, Key: key, ContentType, CacheControl: IMMUTABLE }));
   const partSize = pieceSize(size);
-  res.json({ key, uploadId: r.UploadId, partSize, totalParts: Math.ceil(size / partSize) });
+  const totalParts = Math.ceil(size / partSize);
+  await db.registerUpload({ key, uploadId: r.UploadId, userId: req.user.id, size, totalParts });
+  res.json({ key, uploadId: r.UploadId, partSize, totalParts });
 }));
 
 // Poster (first-frame jpg) uploaded straight to R2 next to the clip.
 api.post('/poster-url', wrap(async (req, res) => {
   if (!keyOk(req.body.key)) return res.status(400).json({ error: 'bad request' });
+  if (!(await ownsKey(req.user.id, req.body.key))) return res.status(403).json({ error: 'Cet envoi ne vous appartient pas' });
   const key = posterKey(req.body.key);
   const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket: R2_BUCKET, Key: key, ContentType: 'image/jpeg', CacheControl: IMMUTABLE }), { expiresIn: 3600 });
   res.json({ key, url, contentType: 'image/jpeg', cacheControl: IMMUTABLE });
@@ -148,6 +180,9 @@ api.post('/poster-url', wrap(async (req, res) => {
 api.post('/upload/part-url', wrap(async (req, res) => {
   const { key, uploadId, partNumber } = req.body;
   if (!upKeyOk(key) || !uploadId || !(partNumber >= 1 && partNumber <= 10000)) return res.status(400).json({ error: 'bad request' });
+  const up = await db.uploadOf(key, req.user.id, uploadId);
+  if (!up || up.status !== 'open') return res.status(403).json({ error: 'Cet envoi ne vous appartient pas' });
+  if (up.total_parts && partNumber > up.total_parts) return res.status(400).json({ error: 'partie hors limite' });
   const url = await getSignedUrl(s3, new UploadPartCommand({ Bucket: R2_BUCKET, Key: key, UploadId: uploadId, PartNumber: partNumber }), { expiresIn: 24 * 3600 });
   res.json({ url });
 }));
@@ -167,6 +202,7 @@ const headSize = (key) => s3.send(new HeadObjectCommand({ Bucket: R2_BUCKET, Key
 api.get('/upload/parts', wrap(async (req, res) => {
   const { key, uploadId } = req.query;
   if (!upKeyOk(key) || !uploadId) return res.status(400).json({ error: 'bad request' });
+  if (!(await db.uploadOf(key, req.user.id, String(uploadId)))) return res.status(403).json({ error: 'Cet envoi ne vous appartient pas' });
   try { res.json({ parts: (await listAllParts(key, uploadId)).map((p) => ({ partNumber: p.PartNumber, size: p.Size })) }); }
   catch (e) {
     if (e.name !== 'NoSuchUpload') throw e;
@@ -179,14 +215,24 @@ api.get('/upload/parts', wrap(async (req, res) => {
 api.post(['/upload-complete', '/upload/complete'], wrap(async (req, res) => {
   const { key, uploadId, totalParts } = req.body;
   if (!upKeyOk(key) || !uploadId) return res.status(400).json({ error: 'bad request' });
+  const up = await db.uploadOf(key, req.user.id, String(uploadId));
+  if (!up) return res.status(403).json({ error: 'Cet envoi ne vous appartient pas' });
   let parts;
   try { parts = await listAllParts(key, uploadId); }
-  catch (e) { if (e.name !== 'NoSuchUpload') throw e; const size = await headSize(key); if (size) return res.json({ key, size }); return res.status(404).json({ error: 'envoi introuvable dans R2' }); }
+  catch (e) { if (e.name !== 'NoSuchUpload') throw e; const size = await headSize(key); if (size) { await db.setUploadStatus(key, 'done'); return res.json({ key, size }); } return res.status(404).json({ error: 'envoi introuvable dans R2' }); }
   if (parts.length !== totalParts) return res.status(409).json({ error: `parties manquantes: ${parts.length}/${totalParts}` });
+  // The size announced at the start is what the quota and the limits were checked against: refuse anything bigger.
+  const sent = parts.reduce((n, p) => n + (p.Size || 0), 0);
+  if (sent > Number(up.size)) {
+    await s3.send(new AbortMultipartUploadCommand({ Bucket: R2_BUCKET, Key: key, UploadId: uploadId })).catch(() => {});
+    await db.setUploadStatus(key, 'aborted');
+    return res.status(413).json({ error: 'Le fichier envoyé dépasse la taille annoncée' });
+  }
   await s3.send(new CompleteMultipartUploadCommand({
     Bucket: R2_BUCKET, Key: key, UploadId: uploadId,
     MultipartUpload: { Parts: parts.map(({ PartNumber, ETag }) => ({ PartNumber, ETag })) },
   }));
+  await db.setUploadStatus(key, 'done');
   res.json({ key, size: await headSize(key) });
 }));
 
@@ -195,11 +241,18 @@ const jobs = new Map(); let jobChain = Promise.resolve();
 api.post('/extract', wrap(async (req, res) => {
   const { key } = req.body;
   if (!upKeyOk(key) || keyOk(key)) return res.status(400).json({ error: 'bad request' });
+  const upl = await db.uploadOf(key, req.user.id);
+  if (!upl || upl.status !== 'done') return res.status(403).json({ error: 'Cet envoi ne vous appartient pas' });
+  const quotaLeft = Math.max(0, USER_QUOTA_BYTES - (await db.usedBytes(req.user.id)) + Number(upl.size));   // the archive itself is replaced by its videos
   const id = crypto.randomBytes(8).toString('hex');
   const job = { id, userId: req.user.id, step: 'queued', pct: 0 };
   jobs.set(id, job); setTimeout(() => jobs.delete(id), 6 * 3600 * 1000).unref();
-  const run = () => extractArchive({ s3, bucket: R2_BUCKET, key, onProgress: (p) => Object.assign(job, p) })
-    .then((clips) => Object.assign(job, { step: 'done', pct: 100, clips })).catch((e) => { console.error('[extract]', e.message); Object.assign(job, { step: 'error', error: e.message.slice(0, 200) }); });
+  const run = () => extractArchive({ s3, bucket: R2_BUCKET, key, onProgress: (p) => Object.assign(job, p), limits: { maxEntries: MAX_EXTRACT_FILES, maxTotal: MAX_EXTRACT_BYTES, maxFile: MAX_UPLOAD_BYTES, quotaLeft } })
+    .then(async (clips) => {
+      await db.setUploadStatus(key, 'deleted');
+      for (const c of clips) await db.registerUpload({ key: c.key, userId: req.user.id, size: c.size, status: 'done' });
+      Object.assign(job, { step: 'done', pct: 100, clips });
+    }).catch((e) => { console.error('[extract]', e.message); Object.assign(job, { step: 'error', error: e.message.slice(0, 200) }); });
   jobChain = jobChain.then(run);
   res.json({ id });
 }));
@@ -377,7 +430,7 @@ social.post('/me/upload-url', needUser, needR2, wrap(async (req, res) => {
   if (!kind) return res.status(400).json({ error: 'type invalide' });
   const ct = MEDIA_EXT[kind][ext] || MEDIA_EXT[kind][ext === 'jpg' ? 'jpeg' : ext];
   if (!ct) return res.status(400).json({ error: kind === 'photo' ? 'Ce format de photo de profil n’est pas lisible partout. Que faire : enregistrez-la en JPG ou PNG puis réessayez (هاد الصيغة ما كتخدمش، جرب JPG).' : 'Ce format de vidéo de profil n’est pas lisible partout. Que faire : exportez-la en MP4 puis réessayez, ou publiez-la comme clip normal (تقدر تنشرها كمقطع عادي بأي صيغة).' });
-  if (!(size > 0) || size > R2_MAX) return res.status(400).json({ error: 'Taille invalide (limite technique de R2 : 5 TB).' });
+  if (!(size > 0) || size > MAX_UPLOAD_BYTES) return res.status(400).json({ error: `Taille invalide (maximum ${mb(MAX_UPLOAD_BYTES)}).` });
   const key = `profile/${req.user.id}/${slot}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
   const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket: R2_BUCKET, Key: key, ContentType: ct, CacheControl: IMMUTABLE }), { expiresIn: 3600 });
   res.json({ key, url, contentType: ct, cacheControl: IMMUTABLE });
@@ -523,6 +576,8 @@ api.post('/publish', needDb, needUser, wrap(async (req, res) => {
   const { key, title = '', description = '', comment = '', musicId = null, enhancement = {}, poster = false, trim = null, filter = '', privacy = 'public', look = null, cuts = [], audio: audioReq = null } = req.body;
   if (!PRIVACY.includes(privacy)) return res.status(400).json({ error: 'visibilité invalide' });
   if (!keyOk(key)) return res.status(400).json({ error: 'bad request' });
+  // IDOR guard: the key must come from this account's own upload, or be a clip this account already owns.
+  if (!(await ownsKey(req.user.id, key))) return res.status(403).json({ error: 'Ce clip ne vous appartient pas', code: 'forbidden' });
   if (String(title).trim().length < 2 || /\b(?:VID|IMG|MOV|MVI|PXL|DSC|WA)[-_ ]*\d/i.test(title)) return res.status(400).json({ error: 'Titre refusé car il ressemble à un nom de fichier (IMG_1234). Que faire : écrivez un vrai titre qui dit ce que montre votre clip.\nالعنوان تمنع حيت كيشبه اسم ملف بحال IMG_1234. شنو تدير: كتب عنوان حقيقي كيشرح المحتوى.', field: 'title' });
   { const m = (await refuseTitle(title)) || (await firstRefusal([description, comment, req.body.overlayText], { allowTrivial: true })); if (m) return res.status(422).json({ error: m, code: 'moderation' }); }
   const music = musicId ? musicById(musicId) : null;
@@ -548,15 +603,18 @@ api.post('/publish', needDb, needUser, wrap(async (req, res) => {
       description: String(description).slice(0, 2200), comment: String(comment).slice(0, 2200),
       privacy, musicId, musicName: music?.name || null, musicArtist: music?.artist || null, enhancement: fx,
     });
+    if (!row) { const err = new Error('Ce clip ne vous appartient pas'); err.forbidden = true; throw err; }
     Object.assign(job, { step: 'done', pct: 100, clip: (await presentAll(req, [row]))[0] });
-  })().catch((e) => { console.error('[publish]', e.message); if (e.moderation) { for (const Key of [key, pk].filter(Boolean)) s3.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key })).catch(() => {}); return Object.assign(job, { step: 'error', error: e.message, code: 'moderation' }); } Object.assign(job, { step: 'error', error: /\.(jpe?g|png|heic|heif|webp|gif|avif|bmp)$/i.test(key) ? 'Cette image n’a pas pu être convertie. Réessayez avec une image JPG.\nهاد الصورة ما قدرناش نحولوها، عاود جرب بصيغة JPG.' : 'Ce fichier n’a pas pu être converti (fichier endommagé ou format que le serveur ne sait pas lire). Essayez de l’exporter en MP4 puis réessayez. Détail : ' + e.message.slice(0, 160) }); });
+  })().catch((e) => { console.error('[publish]', e.message); if (e.forbidden) return Object.assign(job, { step: 'error', error: e.message, code: 'forbidden' }); if (e.moderation) { for (const Key of [key, pk].filter(Boolean)) s3.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key })).catch(() => {}); return Object.assign(job, { step: 'error', error: e.message, code: 'moderation' }); } Object.assign(job, { step: 'error', error: /\.(jpe?g|png|heic|heif|webp|gif|avif|bmp)$/i.test(key) ? 'Cette image n’a pas pu être convertie. Réessayez avec une image JPG.\nهاد الصورة ما قدرناش نحولوها، عاود جرب بصيغة JPG.' : 'Ce fichier n’a pas pu être converti (fichier endommagé ou format que le serveur ne sait pas lire). Essayez de l’exporter en MP4 puis réessayez. Détail : ' + e.message.slice(0, 160) }); });
   res.json({ id });
 }));
 
 api.post('/upload/abort', wrap(async (req, res) => {
   const { key, uploadId } = req.body;
   if (!upKeyOk(key) || !uploadId) return res.status(400).json({ error: 'bad request' });
+  if (!(await db.uploadOf(key, req.user.id, String(uploadId)))) return res.status(403).json({ error: 'Cet envoi ne vous appartient pas' });
   await s3.send(new AbortMultipartUploadCommand({ Bucket: R2_BUCKET, Key: key, UploadId: uploadId }));
+  await db.setUploadStatus(key, 'aborted');
   res.json({ ok: true });
 }));
 
@@ -574,9 +632,11 @@ api.get('/clips/:id', needDb, wrap(async (req, res) => {
 // Download: redirect to a short-lived signed R2 URL (bytes never pass through this server).
 api.get('/clips/:id/download', wrap(async (req, res) => {
   if (!clipId(req.params.id)) return res.status(400).json({ error: 'bad request' });
-  const key = await findKey(req.params.id);
-  if (!key) return res.status(404).json({ error: 'clip introuvable' });
   const row = dbConfigured ? await clipById(req.params.id) : null;
+  // Same visibility rule as the feed: private / followers-only / private-profile clips are 404 for everyone who may not see them.
+  if (row && !(await db.clipVisible(row.id, req.user?.id))) return res.status(404).json({ error: 'clip introuvable' });
+  const key = row ? row.key : (dbConfigured ? null : await findKey(req.params.id));
+  if (!key) return res.status(404).json({ error: 'clip introuvable' });
   const op = row && row.author_id !== req.user?.id ? await db.ownerPrefs(req.params.id) : null;
   if (op?.prefs?.who_download === 'nobody') return res.status(403).json({ error: 'Le créateur a désactivé les téléchargements' });
   if (row && !row.allow_download && row.author_id !== req.user?.id) return res.status(403).json({ error: 'Le propriétaire a désactivé le téléchargement' });

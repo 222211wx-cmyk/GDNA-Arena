@@ -2,7 +2,7 @@
 // Flow: R2 -> temp disk (8 ranged pieces in parallel) -> 7-Zip extracts only the videos -> 3 videos at a time go back to R2
 // as clips/ objects -> temp folder deleted. Pure Node + the 7-Zip binary (7zz / 7z / 7za, or 7z.exe on Windows): no Linux-only code.
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, open, readdir, stat } from 'node:fs/promises';
+import { mkdtemp, rm, open, readdir, stat, lstat } from 'node:fs/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import os from 'node:os';
@@ -33,11 +33,14 @@ async function sevenZip(args) {
   throw new Error('7-Zip introuvable sur le serveur');
 }
 
+// Regular files only. Symbolic links (and anything else that is not a plain file) are removed and never followed or uploaded.
 async function walk(dir) {
   const out = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) out.push(...await walk(p)); else out.push(p);
+    if (e.isDirectory()) out.push(...await walk(p));
+    else if (e.isFile()) out.push(p);
+    else await rm(p, { force: true }).catch(() => {});
   }
   return out;
 }
@@ -58,7 +61,30 @@ async function download(s3, bucket, key, file, size) {
 }
 
 const isVideo = (f) => !!VIDEO_TYPES[f.split('.').pop().toLowerCase()];
-const extractAll = async (archive, dir) => {
+// Declared sizes come from the archive headers (7z l -slt), checked BEFORE unpacking; the real size on disk is checked again afterwards.
+async function listSizes(archive) {
+  return new Promise((ok, ko) => {
+    const tryBin = (i) => {
+      if (i >= BIN.length) return ko(new Error('7-Zip introuvable sur le serveur'));
+      const p = spawn(BIN[i], ['l', '-slt', '-ba', archive], { stdio: ['ignore', 'pipe', 'ignore'] });
+      let out = ''; p.stdout.on('data', (d) => { if (out.length < 64 * MiB) out += d; });
+      p.on('error', (e) => (e.code === 'ENOENT' ? tryBin(i + 1) : ko(e)));
+      p.on('close', () => {
+        let entries = 0, total = 0;
+        for (const blk of out.split(/\r?\n\r?\n/)) {
+          const sz = /^Size = (\d+)/m.exec(blk); if (!sz || /^Folder = \+/m.test(blk)) continue;
+          entries++; total += Number(sz[1]);
+        }
+        ok({ entries, total });
+      });
+    };
+    tryBin(0);
+  });
+}
+const extractAll = async (archive, dir, { maxEntries, maxTotal }) => {
+  { const { entries, total } = await listSizes(archive).catch(() => ({ entries: 0, total: 0 }));
+    if (entries > maxEntries * 20) throw new Error('Archive trop grande (trop de fichiers)');
+    if (total > maxTotal) throw new Error(`Archive trop grande une fois décompressée (max ${Math.round(maxTotal / MiB)} Mo)`); }
   const filt = ['mp4', 'mov', 'webm'].map((e) => `-ir!*.${e}`), withTar = [...filt, '-ir!*.tar'];
   const stream = /\.(gz|tgz|bz2|xz)$/i.test(archive);       // single-stream formats: the inner file has no useful name filter
   await sevenZip(['x', archive, `-o${dir}`, '-y', '-bd', '-aoa', ...(stream ? [] : withTar)]);
@@ -71,9 +97,13 @@ const extractAll = async (archive, dir) => {
       await rm(t, { force: true });
     }
   }
+  let onDisk = 0; for (const f of await walk(dir)) onDisk += (await lstat(f)).size;
+  if (onDisk > maxTotal) throw new Error(`Archive trop grande une fois décompressée (max ${Math.round(maxTotal / MiB)} Mo)`);
 };
 
-export async function extractArchive({ s3, bucket, key, onProgress = () => {} }) {
+// limits: { maxEntries, maxTotal (bytes after unpacking), maxFile (bytes per video), quotaLeft (bytes the user may still store) }
+export async function extractArchive({ s3, bucket, key, onProgress = () => {}, limits = {} }) {
+  const { maxEntries = 500, maxTotal = 4 * 1024 * MiB, maxFile = Infinity, quotaLeft = Infinity } = limits;
   const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ex-'));
   try {
@@ -82,10 +112,17 @@ export async function extractArchive({ s3, bucket, key, onProgress = () => {} })
     onProgress({ step: 'download', pct: 0 });
     await download(s3, bucket, key, archive, head.ContentLength);
     onProgress({ step: 'extract', pct: 30 });
-    await extractAll(archive, out);
+    await extractAll(archive, out, { maxEntries, maxTotal });
     await rm(archive, { force: true });                       // free the disk before re-uploading
     const videos = (await walk(out)).filter((f) => VIDEO_TYPES[f.split('.').pop().toLowerCase()]);
     if (!videos.length) throw new Error('Aucune vidéo (mp4, mov, webm) dans cette archive');
+    if (videos.length > maxEntries) throw new Error(`Archive trop grande: ${videos.length} vidéos (max ${maxEntries})`);
+    let sum = 0;
+    for (const f of videos) {
+      const sz = (await lstat(f)).size; sum += sz;
+      if (sz > maxFile) throw new Error(`Une vidéo de l’archive dépasse la limite de ${Math.round(maxFile / MiB)} Mo`);
+    }
+    if (sum > quotaLeft) throw new Error('Quota de stockage dépassé par le contenu de l’archive');
     const done = []; let n = 0;
     const worker = async () => {
       while (n < videos.length) {
