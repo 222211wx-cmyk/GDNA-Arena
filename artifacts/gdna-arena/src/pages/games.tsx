@@ -1,3 +1,4 @@
+import BotChat from "@/components/BotChat";
 import { useState, useEffect, useRef } from "react";
 import SmartDomainWidget from "@/components/SmartDomainWidget";
 import { motion, AnimatePresence } from "framer-motion";
@@ -1002,6 +1003,7 @@ export default function Games() {
           </>
         )}
       </AnimatePresence>
+      <BotChat botId="gdn-arena" name="GDN-ARENA" icon="⚔️" />
       <AgeGate active={showTournament} />
     </div>
   );

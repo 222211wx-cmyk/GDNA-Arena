@@ -1,3 +1,4 @@
+import BotChat from "@/components/BotChat";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { Film, Flame, Star, ArrowRight, Crown, Clapperboard, Globe2, ChevronRight } from "lucide-react";
@@ -394,6 +395,7 @@ export default function CinemaPage() {
           </div>
         </div>
       </section>
+      <BotChat botId="gdn-cine" name="GDN-CINE" icon="🎬" />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import BotChat from "@/components/BotChat";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { Trophy, Flame, Star, ArrowRight, Crown, Swords, Globe2, ChevronRight } from "lucide-react";
@@ -393,6 +394,7 @@ export default function SportPage() {
           </div>
         </div>
       </section>
+      <BotChat botId="gdn-fit" name="GDN-FIT" icon="💪" />
     </div>
   );
 }

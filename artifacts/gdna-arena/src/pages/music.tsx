@@ -1,3 +1,4 @@
+import BotChat from "@/components/BotChat";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { Music, Flame, Star, ArrowRight, Crown, Radio, Globe2, ChevronRight } from "lucide-react";
@@ -404,6 +405,7 @@ export default function MusicPage() {
           </div>
         </div>
       </section>
+      <BotChat botId="gdn-music" name="GDN-MUSIC" icon="🎵" />
     </div>
   );
 }
