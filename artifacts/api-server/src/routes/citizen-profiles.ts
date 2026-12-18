@@ -185,9 +185,10 @@ router.delete("/citizen-profiles/:username/follow", auth, async (req, res) => {
   res.json({ success: true });
 });
 
+const TEMPLATE_KINDS = ["stream_overlay", "video_kit", "ai_prompt", "web_template"] as const;
 const SERVICE_GATES = ["ai_lab", "creators", "cyber_vault", "growth"] as const;
-type ListingRow = { id: number; userId: number; type: string; title: string; description: string; price: string | number; city: string | null; createdAt: Date; gate?: string | null; deliveryDays?: number | null; guarantee?: string | null };
-const LISTING_COLS = "id, user_id AS \"userId\", type, title, description, price, city, created_at AS \"createdAt\", gate, delivery_days AS \"deliveryDays\", guarantee";
+type ListingRow = { id: number; userId: number; type: string; title: string; description: string; price: string | number; city: string | null; createdAt: Date; gate?: string | null; deliveryDays?: number | null; guarantee?: string | null; templateKind?: string | null; assetUrl?: string | null };
+const LISTING_COLS = "id, user_id AS \"userId\", type, title, description, price, city, created_at AS \"createdAt\", gate, delivery_days AS \"deliveryDays\", guarantee, template_kind AS \"templateKind\", asset_url AS \"assetUrl\"";
 async function listingProjection(row: ListingRow, viewer?: number, online?: Set<number>) {
   const seller = await citizenProjection(row.userId, viewer);
   if (!seller || !canSeeCitizen(seller.visibility, seller.isSelf, seller.isFriend)) return null;
@@ -195,6 +196,9 @@ async function listingProjection(row: ListingRow, viewer?: number, online?: Set<
     id: row.id, type: row.type, title: row.title, description: row.description, price: Number(row.price),
     city: seller.city ? row.city : null, createdAt: row.createdAt.toISOString(), seller,
     gate: row.gate ?? null, deliveryDays: row.deliveryDays ?? null, guarantee: row.guarantee ?? null,
+    templateKind: row.templateKind ?? null,
+    // Free templates expose their download link; paid ones are delivered by the seller in the /chat order room.
+    downloadUrl: row.assetUrl && (Number(row.price) === 0 || row.userId === viewer) ? row.assetUrl : null,
     online: (online ?? new Set(onlineUserIds())).has(row.userId),
   };
 }
@@ -203,12 +207,15 @@ router.get("/citizen-listings", async (req, res) => {
   const gate = req.query.gate === undefined ? undefined : String(req.query.gate);
   if ((req.query.type !== undefined && !["market","service"].includes(String(req.query.type))) || !validCity(req.query.city) || (gate !== undefined && !(SERVICE_GATES as readonly string[]).includes(gate))) { res.status(400).json({ error: "Invalid listing filter" }); return; }
   const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase().slice(0, 60) : "";
+  const tpl = req.query.template === undefined ? undefined : String(req.query.template);
+  if (tpl !== undefined && tpl !== "any" && !(TEMPLATE_KINDS as readonly string[]).includes(tpl)) { res.status(400).json({ error: "Invalid template filter" }); return; }
   const rows = (await pool.query<ListingRow>(`SELECT ${LISTING_COLS} FROM citizen_listings ORDER BY id DESC LIMIT 200`)).rows;
   const online = new Set(onlineUserIds());
   const listings = [];
   for (const row of rows) {
     if (req.query.type && row.type !== req.query.type) continue;
     if (gate && row.gate !== gate) continue;
+    if (tpl === "any" ? !row.templateKind : tpl && row.templateKind !== tpl) continue;
     if (q && !`${row.title} ${row.description}`.toLowerCase().includes(q)) continue;
     const item = await listingProjection(row, req.session?.userId, online);
     if (item && (!req.query.city || item.city === req.query.city)) listings.push(item);
@@ -228,8 +235,8 @@ router.get("/citizen-listings/:id", async (req, res) => {
 });
 router.post("/citizen-listings", auth, limited, async (req, res) => {
   const raw = req.body && typeof req.body === "object" ? { ...req.body } : {};
-  const { gate, deliveryDays, guarantee } = raw as { gate?: unknown; deliveryDays?: unknown; guarantee?: unknown };
-  delete raw.gate; delete raw.deliveryDays; delete raw.guarantee;
+  const { gate, deliveryDays, guarantee, templateKind, assetUrl } = raw as { gate?: unknown; deliveryDays?: unknown; guarantee?: unknown; templateKind?: unknown; assetUrl?: unknown };
+  delete raw.gate; delete raw.deliveryDays; delete raw.guarantee; delete raw.templateKind; delete raw.assetUrl;
   const parsed = CitizenCreateListingBody.strict().safeParse(raw);
   if (!parsed.success || !validCity(parsed.data.city) || !parsed.data.title.trim() || !parsed.data.description.trim()) { res.status(400).json({ error: "Invalid listing" }); return; }
   const data = parsed.data;
@@ -242,10 +249,23 @@ router.post("/citizen-listings", auth, limited, async (req, res) => {
     }
     g = gate; days = deliveryDays as number; guar = guarantee.trim();
   }
+  let kind: string | null = null, asset: string | null = null;
+  if (templateKind !== undefined && templateKind !== null) {
+    if (data.type !== "service" || g !== "creators" || typeof templateKind !== "string" || !(TEMPLATE_KINDS as readonly string[]).includes(templateKind)) {
+      res.status(400).json({ error: "Templates must be creators-gate services with a valid kind" }); return;
+    }
+    kind = templateKind;
+  }
+  if (assetUrl !== undefined && assetUrl !== null && assetUrl !== "") {
+    let ok = false;
+    try { ok = kind !== null && typeof assetUrl === "string" && assetUrl.length <= 500 && new URL(assetUrl).protocol === "https:"; } catch { /* invalid */ }
+    if (!ok) { res.status(400).json({ error: "assetUrl must be an https link on a template" }); return; }
+    asset = assetUrl as string;
+  }
   const row = (await pool.query<ListingRow>(
-    `INSERT INTO citizen_listings (user_id, type, title, description, price, city, gate, delivery_days, guarantee)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${LISTING_COLS}`,
-    [req.session.userId, data.type, data.title.trim(), data.description.trim(), data.price.toFixed(2), data.city ?? null, g, days, guar])).rows[0]!;
+    `INSERT INTO citizen_listings (user_id, type, title, description, price, city, gate, delivery_days, guarantee, template_kind, asset_url)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${LISTING_COLS}`,
+    [req.session.userId, data.type, data.title.trim(), data.description.trim(), data.price.toFixed(2), data.city ?? null, g, days, guar, kind, asset])).rows[0]!;
   res.status(201).json(await listingProjection(row, req.session.userId));
 });
 router.delete("/citizen-listings/:id", auth, async (req, res) => {

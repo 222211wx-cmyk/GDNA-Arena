@@ -1,0 +1,4 @@
+- PRs: #114 clips-profile-card-flow, #115 profile-fullpage-gd-header (stacked, base replit-real-files, drafts, DON'T merge). Currently on #115 branch.
+- Task: real-backend test (local postgres docker + api-server, not mock). Record 1 video: card click -> full profile -> رسالة opens 1-1 chat -> اتصال starts call stays open.
+- vite: cd artifacts/gdna-arena; API_PROXY=http://localhost:8081 PORT=8080 BASE_PATH=/ setsid -f npx vite ... (mock /tmp/mock.mjs on 8081 -> replace with real api-server)
+- pkill/lsof unusable; kill by PID from ps.

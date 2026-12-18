@@ -17,6 +17,7 @@ import {
 } from "@workspace/gdna-ds/components/ui/select";
 import { useToast } from "@workspace/gdna-ds/hooks/use-toast";
 import { CitizenShell } from "@/components/citizen/CitizenShell";
+import TemplatesSection from "@/components/citizen/TemplatesSection";
 import CitizenAssistant from "@/components/citizen/CitizenAssistant";
 import GdnaAssistButton from "@/components/gdna/GdnaAssistButton";
 import { UnifiedMessenger } from "@/components/messenger/UnifiedMessenger";
@@ -184,6 +185,8 @@ function ServicesTab() {
       </p>
 
       <DropsPanel />
+
+      {(!gate || gate === "creators") && !q && <TemplatesSection />}
 
       {/* Providers row */}
       {providers.length > 0 && (
