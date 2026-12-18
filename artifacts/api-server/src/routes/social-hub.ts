@@ -74,6 +74,18 @@ router.get("/social/v2/feed", async (req, res): Promise<void> => {
   res.json({ posts: enriched });
 });
 
+// GET /api/social/v2/post/:id — one visible post (used by /social?post=ID deep links).
+router.get("/social/v2/post/:id", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid post id" }); return; }
+  const [post] = await db.select().from(pulsePosts)
+    .where(and(eq(pulsePosts.id, id), eq(pulsePosts.isVisible, true))).limit(1);
+  if (!post) { res.status(404).json({ error: "Post not found" }); return; }
+  const [{ cnt }] = await db.select({ cnt: sql<number>`count(*)::int` })
+    .from(postComments).where(eq(postComments.postId, post.id));
+  res.json({ post: { ...post, commentCount: cnt ?? 0 } });
+});
+
 // ── Profile privacy (own table; citizen_profiles is not touched) ─────────────
 // Per section the OWNER picks "public" or "private". Contacts are never exposed by any of these endpoints.
 type PrivacyKey = "posts" | "gallery" | "friends";

@@ -31,6 +31,12 @@ export default function SocialPage() {
   const dir = lang === "ar" ? "rtl" : "ltr";
   const locale = localeForLang(lang);
 
+  // Old/shared deep links: /social?post=ID opens that post in Actus.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("post");
+    if (id && /^\d+$/.test(id)) navigate(`/messages?tab=actus&post=${id}`, { replace: true });
+  }, [navigate]);
+
   const [tab,        setTab]        = useState<Tab>("overview");
   const [searchQ,    setSearchQ]    = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
