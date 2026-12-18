@@ -62,11 +62,11 @@ function TheOracle() {
     setInput("");
     setLoading(true);
     try {
-      const res = await fetch(`${BASE}/api/chat`, {
+      const res = await fetch(`${BASE}/api/ai/dispatch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ message: msg, history: messages.slice(-6).map(m => ({ role: m.role === "ai" ? "assistant" : "user", content: m.text })) }),
+        body: JSON.stringify({ botId: "oracle", message: msg, userContext: `lang=${lang}` }),
       });
       const data = await res.json();
       setMessages(m => [...m, { role: "ai", text: data.reply ?? "…" }]);

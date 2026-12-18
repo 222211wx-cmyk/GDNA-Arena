@@ -1,3 +1,4 @@
+import BotChat from "@/components/BotChat";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
@@ -38,6 +39,8 @@ export default function FortressPage() {
         </p>
       </header>
       <BotPanel />
+      <BotChat botId="gdn-smart" name="GDN-SMART" icon="🧠" />
+      <BotChat botId="gdn-to" name="GDN-TO" icon="🌐" />
     </main>
   );
 }
