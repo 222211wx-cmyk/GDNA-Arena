@@ -1,0 +1,57 @@
+# Session state (PR #110, branch contacts-separation, NEVER merge; user: "436949ff is good")
+Replies to user in Moroccan Darija/Arabic, short, with attach URLs. manage-pr fails ("no repository") -> push only.
+
+## Done
+- 436949ff pushed: Message Request backend (artifacts/api-server/src/routes/contacts.ts: kind/message/reply, reply/spam/block endpoints, /contacts/invites/count, /contacts/spam-reports admin, blocks use citizen_blocks) + tests tests/contacts.integration.test.mjs (12 pass) + citizen.tsx request dialog (portal) + Messenger.tsx InvitesView (5 buttons, red dot badge).
+- Earlier attached screenshots (ar): profile dialog https://backboard.railway.com/attachments/rAJMbD4wrZUDTEYyc3hftA/screenshot-4.png ; PC https://backboard.railway.com/attachments/uTE4pvfetF3ORIPoKLqeLA/screenshot-9.png ; mobile https://backboard.railway.com/attachments/dJ07b4WGJOPFTYjoIuUyrw/screenshot-8.png
+
+## UNCOMMITTED (typecheck clean)
+- citizen.tsx: draft per citizen+kind in sessionStorage (gdna.reqdraft.*), useBackLayer closes dialog, translations via cr copy
+- NEW artifacts/gdna-arena/src/i18n/contact-requests-copy.ts (ar/en/fr/es/de; cr_* keys + contacts-screen keys; exports contactRequestCopy, crOnly)
+- Messenger.tsx: merges copy into st (main comp ~line 1367, ContactsPanel uses crLang + crOnly); InvitesView uses st.cr_*
+- Site langs only: ar en fr es de (no darija/amazigh). Language stored in localStorage gdna_lang only (NOT account) -> not done.
+- Not done: Translate button for requests, push notification, reply thread, per-user-language push, profile (my) screens, tab restyle like WhatsApp, UX audit doc/board (user asked earlier; I only did draft+back layer), ContactSync.jsx still has Arabic fallbacks but keys now supplied.
+- FR dialog verified in browser (text FR). Need screenshots: FR/EN/AR invites panel (bobby1 has pending invite from alice1), desktop 1280x800 + mobile 390x844, spam/block states; then commit (Co-authored-by Railway line) + push.
+
+## Update (latest)
+- Pushed ca95210e (translations ar/en/fr/es/de for contact requests; i18n/contact-requests-copy.ts). Attached FR PC panel https://backboard.railway.com/attachments/9qWldgHmmAI__FC3voao0g/screenshot-4.png ; FR dialog .../-7cboZMjPo_iowqwb6wqXw/screenshot-2.png ; EN mobile .../7Lrwc9CHAgMmD78OhWR2cw/screenshot-7.png
+- NEW user ask (turn 5): add Darija (ary) + Amazigh (zgh) langs site-wide; screenshots of reply/spam/block states per lang (PC 1280x800 + mobile 390x844); save lang in account; Translate button for request text; test lang switch mid-draft; features inside ⋮ 3-dot menus; translate all Clips Plus settings langs; "add to #109 and calls PR" (#109 already MERGED -> can't; say so). Push/reply-thread/my-profile/WhatsApp tab/audit table = LATER, don't mix.
+- Findings: Lang type = "ar"|"en"|"fr"|"es"|"de" in contexts/LangContext.tsx:3 (33 Record<Lang usages in 25 files; adding langs = big typecheck ripple). Lang stored localStorage gdna_lang (LangContext.tsx ~2544-2553). pages/clips-plus.tsx exists (check its language list). No darija/amazigh in code except pages/hub.tsx + globalstar/i18n/admin-upload-copy.ts.
+- Memory file /memories/branch-rule.md (says only replit-real-files valid base/target) is missing on disk; index mention only.
+
+## Update 3 (uncommitted, tsc clean)
+- Pushed 517e8e7d (Darija/Amazigh variant choices, lang on account, Translate, 14 tests pass). #109 already merged (1e43cddb): user confirmed, don't merge again. User: after finishing run messages-tools + contacts + UI tests, report pass/fail, Railway preview check; ASK before merge; PR calls not started.
+- Clips Plus = iframe of api-server/clips-plus/public (own i18n.js, 14 langs incl ary, NOT zgh). I synced it with site lang via shared localStorage (i18n.js toSite/siteChoice + LangContext storage listener). Edits uncommitted.
+- InvitesView: Reply+Accept visible, ⋮ (data-testid invite-more-<id>, invite-menu-<id>) holds Translate/Reject/Spam/Block. Other screens' ⋮ NOT done.
+- Draft survival test via browser: typed in dialog, switched 7 langs, textarea kept value in all (PASS, manual).
+- Test senders sndr1..sndr42 (pw Passw0rd!xyz) each sent pending request to bobby1 (login via /api/auth/register needs birthDate). Browser logged in as bobby1. Next: screenshots (PC 1280x800 + mobile 390x844) reply/spam/block per lang, then commit+push, run tests.
+
+## Update 4 (latest)
+- Screenshots attached (block/spam/reject done + reply open + menu open), base https://backboard.railway.com/attachments/<id>/screenshot-N.png: PC en g0nnBHtQvLgU6FJfv7Ki1w/-2, ar Zrcj9nvdMuXuv1pjHOi5NQ/-6, ary Ux6EaTAy57OKQx1Lu8QaLQ/-9, zgh UzSiZdgHrTeX1iAUwQuy2g/-11, fr OrqkUjU1DUJwHy6QHta0QA/-13, es _UIGr61Jx1MxObhD2m6xEw/-15, de gVseo2HR8XI7IaemZ7JOFQ/-21 (all 1280x800). Mobile 390x844: de GhnRxAaSRkJk8Jd2GhlR9g/-23, ar rAgVRFxeIQYaYW6UXg9Wvw/-25. Mobile en/fr/es/ary/zgh NOT done. Amazigh chrome still French (honest). Screenshot tool lags 1 step: take 2 in same block.
+- UNCOMMITTED (tsc clean): Messenger.tsx ⋮ menu (invite-more-/invite-menu-) + status lines done[] (invite-status); contact-requests-copy.ts cr_spam_done/cr_rejected; api-server/clips-plus/public/i18n.js site<->clips lang sync (Clips Plus already had 14 langs incl ary, no zgh); LangContext storage listener. Draft-survives-lang-switch manual PASS. Tests NOT yet run: messages-tools, UI vitest (contacts integration 14 pass). Must commit (Co-authored-by Railway) + git push origin contacts-separation. Other screens' ⋮ NOT done. Test senders sndr1..90 on local DB (not committed).
+- CURRENT ASK: report-only PUSH audit (no code, no merge, don't touch signup/login/CORS/citizen_profiles). Findings so far:
+  * Push infra EXISTS: api-server/src/lib/browser-push.ts (web-push, VAPID auto-generated in DB table browser_push_vapid_keys; subscriptions browser_push_subscriptions; index.ts:147-198 creates tables incl expo_push_installations, native_call_push_installations); lib/firebase-call-push.ts (FCM; env FIREBASE_SERVICE_ACCOUNT, FIREBASE_WEB_CONFIG, FIREBASE_VAPID_PUBLIC, FCM_ENABLED=false disables); lib/expo-push.ts (Expo, mobile); native-call-push.ts (APNs VoIP etc); routes/call-push.ts, routes/browser-push.ts.
+  * WIRED events ONLY: incoming call (firebase-call-push.ts:411-433 sendAuthoritativeIncomingCallPush, 470-473 group call, 1059), call terminal (browser-push.ts:390), new message (firebase-call-push.ts:937 sendNewMessagePush <- lib/message-push.ts:28 notifyMessageRecipients <- routes/messages.ts:976,1409 and stars.ts:242,331). Message push payload is generic text "رسالة جديدة" (firebase-call-push.ts:925-927, Expo 941) not localized/not per user language.
+  * NOT wired: posts, comments, likes, follows, invites/message requests (routes/contacts.ts has NO notification at all), spam/block/abuse reports to admin. Generic helper routes/notifications.ts:47 pushNotification() only inserts DB row + broadcastToUser WebSocket (in-app only) — used by solidarity.ts, pulse.ts, citizens.ts:289, games.ts, social-hub.ts:260, legends.ts, celebrations.ts. social-hub.ts:465-485 follow/comment/reaction notifications are created lazily at read time (pull) not at event time.
+  * Client: service-worker.js (src/, bundled to sw.js via vite.config.ts:40) push handler line 138 handles only kind NEW_MESSAGE and call kinds; unknown kinds ignored; public/firebase-messaging-sw.js same (NEW_MESSAGE, INCOMING_GROUP_CALL, missed/ended). SW registered app-entry.tsx:20. Permission prompt only in lib/browser-call-push.ts:290 and lib/call-firebase.ts:406 inside an enable() (need to find which UI calls enable()).
+  * STILL TO CHECK: UI that calls enable() / opt-in; iOS PWA requirement (Add to Home Screen, iOS 16.4+); whether production has FIREBASE_* vars (list-variables via railway tool, optional); sw.js scope; docs/native-call-push.md; admin-notify on spam report (contacts.ts spam-reports).
+
+## Update 5 (latest)
+- Committed+pushed 6d7c824b (⋮ menu, status lines, Clips Plus lang sync). Tests messages-tools/UI vitest still NOT run.
+- NEW ASK (user said go): implement push for invites/requests etc, push only to branch contacts-separation, never merge, report whether push works outside app. Tasks in order:
+  1. NEW lib (e.g. api-server/src/lib/notify.ts): ONE function notifyUser(userId,{type,url,params}) -> inserts in-app notification (routes/notifications.ts pushNotification) + push to ALL user devices (web push via browser-push.ts, FCM sendPush in firebase-call-push.ts, Expo sendExpoPush expo-push.ts:44), text translated per user lang (table user_lang_pref(user_id,lang) from contacts.ts; codes ar ary zgh en fr es de), respects dm_user_settings.notifications (and muted) and citizen_blocks.
+  2. Wire contacts.ts: request created -> notify recipient; reply/accept -> notify sender; spam/block -> notify admins (admins = users.is_admin?; check how contacts.ts finds admin).
+  3. Replace Arabic-fixed "رسالة جديدة" (firebase-call-push.ts:915-927 newMessagePushPayload, :937 sendNewMessagePush Expo text) with recipient language.
+  4. Follow/comment/like: notify at event time (social-hub.ts:465-485 builds them lazily on read; find follow/comment/reaction/post write routes).
+  5. Service worker: src/service-worker.js:138 push handler (only NEW_MESSAGE + call kinds) + public/firebase-messaging-sw.js: handle new kinds (invite/request, post, comment, like, follow, report) + notificationclick open correct page.
+  6. Settings toggle to enable push outside app (existing hook enableCallNotifications from useCall -> hooks/use-call-push.ts:251; Messenger SettingsPanel Messenger.tsx:213/378 has onEnable).
+  - sendPush in firebase-call-push.ts signature: sendPush(services,userId,payload,undefined,bool,ttl,{dedupeKey,strict}); sendBrowserIncomingCallPush is call-specific; browser-push.ts:371/390 only call payloads -> need generic browser push sender (check browser-push.ts for generic sender / deliveries table).
+  - Honest limit: no real push can be proven locally (no FCM creds, no real browser push service); report what was verified (unit/integration with stub) vs not.
+
+## Update 6: pushed fff4d8bb (notifyUser w/ push). USER CORRECTION: OUT-OF-APP PUSH = MESSAGES+CALLS ONLY. All else (post/comment/like/follow/invite/request/report) = IN-APP ONLY. TODO: (a) notifyUser in-app only, remove browser/fcm/expo event push + SW GDNA_EVENT + settings copy back to msgs+calls; keep message push i18n; (b) vitest 38 fails: compare w/ git stash/ origin base; (c) admin spam-reports screen (?spamReports=1, admin only, GET /contacts/spam-reports exists); (d) mobile shots en/fr/es/ary/zgh; ⋮ menus other screens; (e) report what's needed to test real push (FIREBASE_*, VAPID unverified, don't touch). Never merge.
+
+## Local env (restart after sleep)
+- docker: `docker start pgt` (pgvector, port 5433, db app, user postgres pw pw); users alice1/bobby1 pw Passw0rd!xyz
+- API: cd artifacts/api-server; DATABASE_URL=postgres://postgres:pw@localhost:5433/app NODE_ENV=development PORT=8081 SESSION_SECRET=devsecret1234567890devsecret1234567890 setsid -f node --enable-source-maps dist/index.mjs >/var/log/api.log (rebuild: node ./build.mjs)
+- Vite crashes on ws proxy; use `setsid -f /tmp/vite-loop.sh` (auto-restart; API_PROXY=http://localhost:8081 PORT=8080)
+- Browser logged in as bobby1 on localhost:8080; set lang: localStorage gdna_lang; contacts panel: /messages -> button aria-label "اختر جهة اتصال"(ar) then tab "دعوة صديق"; browser_snapshot output huge (avoid), screenshot viewport sometimes stuck 800x600.

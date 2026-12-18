@@ -27,5 +27,7 @@ export const citizenListingsTable = pgTable("citizen_listings", {
   gate: text("gate"),
   deliveryDays: integer("delivery_days"),
   guarantee: text("guarantee"),
+  templateKind: text("template_kind"),
+  assetUrl: text("asset_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

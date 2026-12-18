@@ -1,0 +1,1 @@
+[{"pgid":60,"start":"26803535","command":"cd /app && git stash -u -q 2>/dev/null; git checkout -q -b o"}]

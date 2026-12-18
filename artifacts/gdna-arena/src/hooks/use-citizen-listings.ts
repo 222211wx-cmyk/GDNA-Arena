@@ -16,8 +16,12 @@ export interface CitizenListing {
   gate: ServiceGate | null;
   deliveryDays: number | null;
   guarantee: string | null;
+  templateKind: TemplateKind | null;
+  downloadUrl: string | null;
   online: boolean;
 }
+
+export type TemplateKind = "stream_overlay" | "video_kit" | "ai_prompt" | "web_template";
 
 export type ServiceGate = "ai_lab" | "creators" | "cyber_vault" | "growth";
 
@@ -30,6 +34,8 @@ export interface CreateListingInput {
   gate?: ServiceGate;
   deliveryDays?: number;
   guarantee?: string;
+  templateKind?: TemplateKind;
+  assetUrl?: string;
 }
 
 export const listingKeys = {
@@ -145,5 +151,14 @@ export function useDeleteListing() {
     onSuccess: (_r, { type }) => {
       void qc.invalidateQueries({ queryKey: listingKeys.typePrefix(scope, type) });
     },
+  });
+}
+
+export function useTemplates(kind?: TemplateKind) {
+  const { scope, ready } = useCitizenViewerScope();
+  return useQuery({
+    queryKey: ["citizen", "v", scope, "listings", "service", "templates", kind ?? "any"],
+    queryFn: () => citizenFetch<{ listings: CitizenListing[] }>(`/api/citizen-listings?type=service&gate=creators&template=${kind ?? "any"}`),
+    enabled: ready,
   });
 }
