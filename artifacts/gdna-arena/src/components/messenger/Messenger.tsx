@@ -1485,7 +1485,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   const [tab,         setTab]         = useState<BottomTab>(() => {
     if (typeof window === "undefined") return "chats";
-    { const sp = new URLSearchParams(window.location.search); if (readIncomingShare(window.location.search)) return "actus"; const q = sp.get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : "chats"; }
+    { const sp = new URLSearchParams(window.location.search); if (readIncomingShare(window.location.search) || sp.get("post")) return "actus"; const q = sp.get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : "chats"; }
   });
   const [rooms,       setRooms]       = useState<DmRoom[]>([]);
   const [roomQuery,   setRoomQuery]   = useState("");
@@ -1697,6 +1697,16 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const messageRevisionRef = useRef(0);
   const endRef      = useRef<HTMLDivElement>(null);
   const textRef     = useRef<HTMLTextAreaElement>(null);
+  // Draft handed over by "share to a GDNA user"; re-applied once the room is active so room loading can never drop it.
+  const pendingDraftRef = useRef<string | null>(null);
+  useEffect(() => {
+    const draft = pendingDraftRef.current;
+    if (!activeRoom || !draft) return;
+    pendingDraftRef.current = null;
+    setText(draft);
+    const el = textRef.current;
+    if (el) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }
+  }, [activeRoom?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const pollRef     = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const attachTrayRef = useRef<HTMLDivElement>(null);
 
@@ -2380,7 +2390,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           ? await decryptMessageForUser(j.message as DmMessage, user.id, st)
           : j.message as DmMessage;
         if (mountedRef.current && activeRoomIdRef.current === roomId) appendMessage(decryptedMessage);
-        if (!override) { sendTyping(false); setText(""); setReplyTo(null); if (textRef.current) textRef.current.style.height = "auto"; }
+        if (!override) { pendingDraftRef.current = null; sendTyping(false); setText(""); setReplyTo(null); if (textRef.current) textRef.current.style.height = "auto"; }
         // The room must show in Discussions even if the list refresh is superseded or slow.
         setRooms(prev => {
           const i = prev.findIndex(x => x.id === roomId);
@@ -4113,7 +4123,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         )}
 
         {tab === "actus" && user && (
-          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} query={actusQuery} searchInputRef={topSearchRef} onShareToUser={(to, body) => { void openDmWith(to).then(() => setText(body)); }} />
+          <ActusTab username={user.username} lang={lang} isOnline={isOnline} onOffline={blockOffline} command={actusCmd} showToast={setToast} onlineUsers={call.onlineUsers} query={actusQuery} searchInputRef={topSearchRef} onShareToUser={(to, body) => { pendingDraftRef.current = body; void openDmWith(to).then(() => { if (pendingDraftRef.current === body) { pendingDraftRef.current = null; setText(body); } }); }} />
         )}
 
         {tab === "calls" && (

@@ -332,11 +332,11 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   }
 
   const [shareFor, setShareFor] = useState<Post | null>(null);
-  const shareUrl = (p: Post) => `${window.location.origin}/social?post=${p.id}`;
+  const shareUrl = (p: Post) => `${window.location.origin}/messages?tab=actus&post=${p.id}`;
   function share(p: Post) { setShareFor(p); }
   function shareToGdna(p: Post, to: string) {
     const media = p.imageUrl ? (p.imageUrl.startsWith("http") ? p.imageUrl : `${window.location.origin}${p.imageUrl}`) : "";
-    const body = [`@${p.username}: ${p.content}`.trim(), media, `${window.location.origin}/messages?tab=actus`].filter(Boolean).join("\n");
+    const body = [`@${p.username}: ${p.content}`.trim(), media, shareUrl(p)].filter(Boolean).join("\n");
     setShareFor(null);
     onShareToUser?.(to, body);
   }
@@ -346,6 +346,27 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   }
   async function copyShare(p: Post) {
     try { await navigator.clipboard.writeText(`${p.content}\n${shareUrl(p)}`); showToast(t.copied); setShareFor(null); } catch { /* blocked */ }
+  }
+
+  // Deep link: /messages?tab=actus&post=ID opens that single post in a modal.
+  const [linkedPost, setLinkedPost] = useState<Post | null>(null);
+  const [linkedMissing, setLinkedMissing] = useState(false);
+  const linkedDone = useRef(false);
+  useEffect(() => {
+    if (linkedDone.current) return;
+    const id = Number(new URLSearchParams(window.location.search).get("post"));
+    if (!Number.isInteger(id) || id <= 0) return;
+    linkedDone.current = true;
+    fetch(api(`/api/social/v2/post/${id}`), { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (j?.post) setLinkedPost(j.post as Post); else setLinkedMissing(true); })
+      .catch(() => setLinkedMissing(true));
+  }, []);
+  function closeLinked() {
+    setLinkedPost(null); setLinkedMissing(false);
+    const q = new URLSearchParams(window.location.search); q.delete("post");
+    const qs = q.toString();
+    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
   }
 
   // Content shared INTO the site from other apps (Web Share Target) opens the composer prefilled.
@@ -575,6 +596,18 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
           </div>
         );
       })()}
+
+      {(linkedPost || linkedMissing) && (
+        <div role="dialog" data-testid="linked-post" style={{ position: "absolute", inset: 0, zIndex: 25, background: "#050505", display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", padding: 12 }}>
+            <button type="button" onClick={closeLinked} aria-label={t.close} data-testid="linked-post-close"
+              style={{ ...noMin, width: 40, height: 40, padding: 0, borderRadius: "50%", border: 0, background: "#ffffff14", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={20} /></button>
+          </div>
+          <div style={{ flex: 1, overflowY: "auto" }}>
+            {linkedPost ? renderPost(linkedPost, false) : <p style={{ color: "#888", textAlign: "center", marginTop: 40 }}>{t.noPosts}</p>}
+          </div>
+        </div>
+      )}
 
       {shareFor && (
         <div role="dialog" data-testid="share-sheet" onClick={() => setShareFor(null)}
