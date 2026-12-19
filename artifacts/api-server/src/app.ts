@@ -285,6 +285,23 @@ app.use("/api", (req, _res, next) => {
 });
 app.use("/api", router);
 
+// The same service answers on gdnaarena.app and on its *.up.railway.app domains.
+// Keep search engines on the custom domain only: the Railway hostnames stay
+// reachable (uploads and API clients may use them) but are marked noindex and
+// point to the canonical URL. robots.txt must NOT disallow them, or crawlers
+// could never see the noindex header and would keep the old URLs listed.
+const CANONICAL_ORIGIN = process.env.CANONICAL_ORIGIN || "https://gdnaarena.app";
+app.use((req, res, next) => {
+  const host = String(req.headers.host ?? "").split(":")[0].toLowerCase();
+  if (host.endsWith(".up.railway.app")) {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    if (req.method === "GET" || req.method === "HEAD") {
+      res.setHeader("Link", `<${CANONICAL_ORIGIN}${req.originalUrl}>; rel="canonical"`);
+    }
+  }
+  next();
+});
+
 // Serve the built GDNA Arena web app at the domain root (SPA fallback for non-API routes).
 const webRoot = process.env.WEB_DIST_DIR || path.resolve(process.cwd(), "artifacts/gdna-arena/dist/public");
 if (existsSync(path.join(webRoot, "index.html"))) {
