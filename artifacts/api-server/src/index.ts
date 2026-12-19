@@ -1771,6 +1771,16 @@ sessionStoreReady
     httpServer.listen(port, (err?: Error) => {
       if (err) { console.error(err); process.exit(1); }
       console.log(`[SERVER] Listening on port ${port} (HTTP + WebSocket /api/ws)`);
+      // Disappearing messages: delete expired ones site-wide, not only when a room is opened.
+      const purgeExpiredMessages = async () => {
+        try {
+          await pool.query(`DELETE FROM dm_message_reactions WHERE message_id IN (SELECT id FROM dm_messages WHERE expires_at IS NOT NULL AND expires_at <= now())`);
+          const r = await pool.query(`DELETE FROM dm_messages WHERE expires_at IS NOT NULL AND expires_at <= now()`);
+          if (r.rowCount) logger.info({ deleted: r.rowCount }, "Purged expired messages");
+        } catch (err) { logger.error({ err }, "Expired message purge failed"); }
+      };
+      void purgeExpiredMessages();
+      setInterval(() => void purgeExpiredMessages(), 5 * 60 * 1000).unref();
     });
   })
   .catch(err => {
