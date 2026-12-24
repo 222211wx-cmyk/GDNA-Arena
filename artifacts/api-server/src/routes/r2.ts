@@ -8,6 +8,7 @@ import {
   ListPartsCommand,
   UploadPartCommand,
 } from "@aws-sdk/client-s3";
+import { PassThrough } from "node:stream";
 import { pool } from "@workspace/db";
 import {
   r2Client,
@@ -437,11 +438,18 @@ router.put("/upload/chunk/:sessionId/:partNumber", async (req, res) => {
       res.json({ partNumber: number, etag: "fs", size: expected });
       return;
     }
+    // Never hand `req` to the SDK: it wraps Body in its own stream, and a client
+    // that disconnects mid-chunk then raises an unhandled 'error' that kills the
+    // process. pipe() does not forward the error; the abort signal ends the send.
+    const body = new PassThrough();
+    body.on("error", () => {});
+    req.on("error", () => {});
+    req.pipe(body);
     try {
       const result = await r2Client().send(new UploadPartCommand({
         Bucket: config!.bucket, Key: row.object_name.slice(3),
         UploadId: row.multipart_upload_id, PartNumber: number,
-        ContentLength: expected, Body: req,
+        ContentLength: expected, Body: body,
       }), { abortSignal: controller.signal });
       res.json({ partNumber: number, etag: result.ETag, size: expected });
     } finally { req.removeListener("aborted", abort); }
