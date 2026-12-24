@@ -106,6 +106,9 @@ const CLIP_LIBRARY_SQL = `
       ALTER TABLE clips ADD COLUMN IF NOT EXISTS category VARCHAR(1) NOT NULL DEFAULT 'B' CHECK (category IN ('A','B','C','D'));
       ALTER TABLE clips ADD COLUMN IF NOT EXISTS matricule VARCHAR(30);
       ALTER TABLE clips ADD COLUMN IF NOT EXISTS media_type VARCHAR(10);
+      ALTER TABLE clips ADD COLUMN IF NOT EXISTS description TEXT;
+      ALTER TABLE clips ADD COLUMN IF NOT EXISTS music TEXT;
+      ALTER TABLE clips ADD COLUMN IF NOT EXISTS comments_open BOOLEAN NOT NULL DEFAULT TRUE;
       UPDATE clips SET media_type = CASE WHEN content_type LIKE 'image/%' THEN 'image'
         WHEN content_type LIKE 'audio/%' THEN 'audio' ELSE 'video' END WHERE media_type IS NULL;
       CREATE TABLE IF NOT EXISTS clip_matricule_counters (
@@ -588,6 +591,8 @@ router.post("/clips/:id/comments", async (req, res): Promise<void> => {
   }
   const moderation = await validateContent(content, { allowTrivial: true });
   if (!moderation.ok) { res.status(400).json({ error: moderation.reason }); return; }
+  const closed = await requirePool().query(`SELECT 1 FROM clips WHERE id=$1 AND comments_open=FALSE`, [id]);
+  if (closed.rows[0]) { res.status(403).json({ error: "التعليقات مغلقة — Commentaires fermés" }); return; }
   const { rows } = await requirePool().query(
     `INSERT INTO clip_comments (clip_id,user_id,content)
      SELECT $1,$2,$3 WHERE EXISTS(SELECT 1 FROM clips WHERE id=$1 AND is_frozen=FALSE)
