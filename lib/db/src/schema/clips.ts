@@ -32,6 +32,9 @@ export const clipsTable = pgTable("clips", {
   username: text("username").notNull(),
   title: text("title").notNull(),
   originalName: text("original_name"),
+  description: text("description"),
+  music: text("music"),
+  commentsOpen: boolean("comments_open").notNull().default(true),
   code: text("code"),
   // Retained immutable ORIGINAL plus finalization identity after derived swaps.
   // Only explicit clip/account deletion is allowed to release this reference.

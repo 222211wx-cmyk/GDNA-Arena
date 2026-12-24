@@ -44,7 +44,8 @@ async function copy(url: string, reference: string, contentType: string): Promis
 }
 
 // The publisher is always the session user; nothing in the body can name one.
-router.post("/upload/titan", ensureGuestSession, async (req, res) => {
+// "/upload/titan" is kept for pages loaded before this change.
+router.post(["/clips/publish-from-titan", "/upload/titan"], ensureGuestSession, async (req, res) => {
   const userId = req.session!.userId!;
   const publicBase = process.env.TITAN_PUBLIC_URL?.trim();
   if (!publicBase) { res.status(503).json({ error: "TITAN publishing is not configured" }); return; }
@@ -52,14 +53,24 @@ router.post("/upload/titan", ensureGuestSession, async (req, res) => {
   if (!req.is("application/json")) { res.status(415).json({ error: "JSON required" }); return; }
   const source = titanSource(req.body?.url, publicBase);
   if (!source) { res.status(400).json({ error: "Not a TITAN video link" }); return; }
+  const optional = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) || null : null;
+  const description = optional(req.body?.description, 500);
+  const music = optional(req.body?.music, 80);
+  const commentsOpen = req.body?.commentsOpen !== false;
+  // Retries are matched on the link below: it is fixed per TITAN upload, while
+  // a client-chosen uploadId could be changed to publish the same file twice.
+  const uploadId = optional(req.body?.uploadId, 100);
   if (busyUsers.has(userId) || busyUsers.size >= MAX_COPIES) {
     res.status(429).json({ error: "Publication busy, retry shortly" }); return;
   }
   busyUsers.add(userId);
   try {
     const title = validateClipDisplayTitle(req.body?.title) ?? "";
-    const text = await moderateText(title, { allowTrivial: true });
-    if (!text.ok) { res.json({ status: "refusé", reason: text.reason }); return; }
+    for (const value of [title, description, music]) {
+      if (!value) continue;
+      const text = await moderateText(value, { allowTrivial: true });
+      if (!text.ok) { res.json({ status: "refusé", reason: text.reason }); return; }
+    }
 
     const key = `clips/original/${userId}/titan-${createHash("sha256").update(source.url).digest("hex").slice(0, 32)}.${source.ext}`;
     const reference = r2Config() || !fsRoot() ? r2Reference(key) : fsReference(key);
@@ -79,6 +90,8 @@ router.post("/upload/titan", ensureGuestSession, async (req, res) => {
         }, client, async (_tx, row) => {
           const verdict = checkContent({ title, durationSec: Number(row.duration_sec), mediaType: row.media_type });
           if (verdict.status === "refusé") throw new ClipUploadError(422, verdict.reason);
+          await _tx.query("UPDATE clips SET description=$2, music=$3, comments_open=$4 WHERE id=$1",
+            [row.id, description, music, commentsOpen]);
         });
         published = true;
         res.json({ status: "accepté", code: clip.code, title: clip.title });
@@ -99,7 +112,7 @@ router.post("/upload/titan", ensureGuestSession, async (req, res) => {
     } else if (error instanceof ClipUploadError) {
       res.status(error.status).json({ error: error.message });
     } else {
-      logger.error({ err: error }, "[titan] publish failed");
+      logger.error({ err: error, uploadId }, "[titan] publish failed");
       res.status(500).json({ error: "تعذر النشر، عاود المحاولة | Publication impossible, réessayez" });
     }
   } finally {
