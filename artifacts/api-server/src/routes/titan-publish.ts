@@ -79,7 +79,7 @@ router.post(["/clips/publish-from-titan", "/upload/titan"], ensureGuestSession, 
       await client.query("SELECT pg_advisory_lock(hashtextextended($1,0))", [reference]);
       // The same TITAN file published twice (reload, retry) stays one clip.
       const existing = await client.query(
-        "SELECT code,title FROM clips WHERE user_id=$1 AND upload_object_name=$2", [userId, reference]);
+        "SELECT id,code,title FROM clips WHERE user_id=$1 AND upload_object_name=$2", [userId, reference]);
       if (existing.rows[0]) { res.json({ status: "accepté", ...existing.rows[0] }); return; }
       let published = false;
       try {
@@ -94,7 +94,7 @@ router.post(["/clips/publish-from-titan", "/upload/titan"], ensureGuestSession, 
             [row.id, description, music, commentsOpen]);
         });
         published = true;
-        res.json({ status: "accepté", code: clip.code, title: clip.title });
+        res.json({ status: "accepté", id: clip.id, code: clip.code, title: clip.title });
       } finally {
         if (!published) {
           // Keep the object if a row references it (ambiguous COMMIT).
