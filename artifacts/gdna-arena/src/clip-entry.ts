@@ -35,7 +35,7 @@ document.head.appendChild(style);
 
 root.innerHTML = `<div id="clips-root" data-testid="clip-shell"></div>
 <div id="composer" class="pub-backdrop" hidden>
-  <div class="pub-sheet" role="dialog" aria-modal="true" aria-label="Importer une vidéo">
+  <div class="pub-sheet" role="dialog" aria-modal="true" aria-label="Importer une vidéo" style="max-block-size:100dvh;overflow-y:auto">
     <h2>Importer une vidéo</h2>
     <input id="file" data-testid="clip-file-input" type="file" accept="video/*,.mp4,.zip,application/zip" hidden>
     <button id="choose-file" class="pub-choose" type="button">Choisir une vidéo</button>
@@ -49,6 +49,8 @@ root.innerHTML = `<div id="clips-root" data-testid="clip-shell"></div>
     <label class="pub-toggle"><span>Public</span><input id="is-public" type="checkbox" checked></label>
     <label class="pub-toggle"><span>Commentaires</span><input id="comments-open" type="checkbox" checked></label>
     <progress id="progress" class="pub-progress" data-testid="clip-progress" max="100" value="0" hidden></progress>
+    <button id="titan-open" class="pub-choose" type="button">⚡ Envoyer avec TITAN</button>
+    <iframe id="titan-frame" title="QaisyPro TITAN" hidden style="inline-size:100%;block-size:65vh;flex-shrink:0;border:0"></iframe>
     <p id="upload-status" class="pub-status" data-testid="clip-status" role="status" aria-live="polite"></p>
     <button id="publish" class="pub-publish" type="button" disabled>Publier</button>
     <button id="close-composer" class="pub-close" type="button">Fermer</button>
@@ -97,6 +99,57 @@ modeButtons.forEach(button => button.addEventListener("click", () => {
 }));
 
 chooseFile.addEventListener("click", () => input.click());
+// TITAN uploads inside the frame, then posts the public links of the videos.
+// Publishing uses the Description field above as the clip title.
+const TITAN_ORIGIN = "https://titan.gdnaarena.app";
+const titanFrame = element<HTMLIFrameElement>("titan-frame");
+element<HTMLButtonElement>("titan-open").addEventListener("click", () => {
+  if (!titanFrame.src) titanFrame.src = `${TITAN_ORIGIN}/`;
+  // Hiding (not removing) the frame keeps a running upload alive.
+  titanFrame.hidden = !titanFrame.hidden;
+});
+const titanSeen = new Set<string>();
+let titanQueue = Promise.resolve();
+async function publishFromTitan(urls: string[], fileName: string) {
+  const base = descInput.value.trim() || defaultTitle(fileName);
+  const problems: string[] = [];
+  for (const [index, url] of urls.entries()) {
+    setStatus(`TITAN: publication ${index + 1}/${urls.length}…`);
+    const suffix = urls.length > 1 ? ` (${index + 1})` : "";
+    try {
+      const response = await fetch(`${BASE}api/upload/titan`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, title: base.slice(0, 120 - suffix.length) + suffix }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.status === "refusé") {
+        problems.push(String(result.reason ?? result.error ?? response.status));
+      }
+    } catch {
+      problems.push("Connexion interrompue");
+    }
+  }
+  if (problems.length) {
+    titanSeen.clear(); // allow TITAN to send the same upload again
+    setStatus(`TITAN: ${problems.length}/${urls.length} non publié(s): ${problems[0]}`, true);
+  } else {
+    setStatus("تم النشر");
+    setTimeout(reloadFeedAfterPublish, 2000);
+  }
+}
+window.addEventListener("message", event => {
+  if (event.origin !== TITAN_ORIGIN || event.source !== titanFrame.contentWindow) return;
+  const data = event.data;
+  if (data?.type !== "TITAN_UPLOAD_COMPLETE" || typeof data.uploadId !== "string" ||
+      !Array.isArray(data.urls) || titanSeen.has(data.uploadId)) return;
+  titanSeen.add(data.uploadId);
+  const urls = data.urls.filter((url: unknown): url is string => typeof url === "string").slice(0, 20);
+  if (!urls.length) return;
+  titanQueue = titanQueue.then(() => publishFromTitan(urls, String(data.fileName ?? "clip")));
+});
+
 input.addEventListener("change", () => {
   const selected = input.files?.[0];
   input.value = "";
