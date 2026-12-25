@@ -61,7 +61,7 @@ export function mountStudio(host: HTMLElement, options: { base: string; onClose:
           ${group("format", chips("aspect", [["original", "@original"], ["9:16", "9:16"], ["16:9", "16:9"]]))}
           ${group("audio", `<label><input type="checkbox" data-field="mute"><span data-t="mute"></span></label>
             <input data-field="music" maxlength="80" data-t-hint="music" autocomplete="off"><div class="studio-row">${soon("mixer")}</div>`)}
-          ${group("quality", chips("quality", [["480p", "480p"], ["720p", "720p"], ["1080p", "1080p"]]))}
+          ${group("quality", chips("quality", [["original", "@original"], ["480p", "480p"], ["720p", "720p"], ["1080p", "1080p"]]))}
           <label><input type="checkbox" data-field="comments" checked><span data-t="comments"></span></label>
         </fieldset>
         <div class="studio-row"><button type="button" data-act="download" data-t="download"></button><button type="button" data-act="share" data-t="share"></button><button type="button" data-act="new" data-t="newProject"></button></div>
@@ -99,7 +99,7 @@ export function mountStudio(host: HTMLElement, options: { base: string; onClose:
   let language = store.get() ?? "fr";
   let t = studioText(language);
 
-  const fresh = () => ({ filter: "none", speed: "1", aspect: "original", quality: "480p", start: 0, end: 0 });
+  const fresh = () => ({ filter: "none", speed: "1", aspect: "original", quality: "original", start: 0, end: 0 });
   let choice = fresh();
   let file: File | null = null;
   let fileUrl = "";
