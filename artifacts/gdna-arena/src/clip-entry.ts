@@ -62,8 +62,8 @@ function openComposer() {
 }
 function closeComposer() {
   if (/\/publi(er|sh)$/.test(window.location.pathname.replace(/\/$/, ""))) {
-    window.location.assign(`${BASE}cli`);
-    return;
+    // No reload: the studio keeps the picked video, and the feed is already underneath.
+    window.history.replaceState(null, "", `${BASE}cli`);
   }
   composer.hidden = true;
   searchBar.element.hidden = false;

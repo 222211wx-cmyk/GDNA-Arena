@@ -21,7 +21,7 @@ export function mountStudio(host: HTMLElement, options: { base: string; onClose:
 
   host.innerHTML = `<div class="pub-sheet studio" role="dialog" aria-modal="true" aria-label="Studio GDNA">
     <header class="studio-head">
-      <button type="button" class="studio-back" data-act="close" data-t-label="back">⬅</button>
+      <button type="button" class="studio-back" data-act="close" data-t-label="back"><i aria-hidden="true"></i><span data-t="back"></span></button>
       <h2 dir="ltr">QAISYPRO • TITAN</h2>
       <button type="button" data-act="languages" data-t-label="languages">🌐</button>
       <button type="button" data-act="tools" data-t-label="tools">⚙️</button>
