@@ -61,8 +61,6 @@ const MiB = 1024 * 1024;
 const R2_MAX = 5 * 1024 ** 4;                // R2's own hard object limit (5 TiB).
 // Storage protection (override with env vars): one upload, one archive, and the total a single account may store.
 const envBytes = (name, mib) => { const v = Number(process.env[name]); return Number.isFinite(v) && v > 0 ? Math.floor(v) : mib * MiB; };
-const MAX_UPLOAD_BYTES = envBytes('MAX_UPLOAD_BYTES', 500);          // per video / photo
-const MAX_ARCHIVE_BYTES = envBytes('MAX_ARCHIVE_BYTES', 2048);       // per archive (zip, 7z, ...)
 const USER_QUOTA_BYTES = envBytes('USER_QUOTA_BYTES', 5 * 1024);     // total per account
 const MAX_EXTRACT_BYTES = envBytes('MAX_EXTRACT_BYTES', 4096);       // an archive once unpacked
 const MAX_EXTRACT_FILES = 200;
@@ -151,9 +149,7 @@ api.post('/upload-url', wrap(async (req, res) => {
   let ext = String(req.body.ext || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!TYPES[ext] && !ARCHIVE_EXTS.includes(ext)) ext = 'mp4';   // unknown extension: ffmpeg reads the real content, the name does not matter
   const isVideo = !!TYPES[ext];
-  const maxSize = isVideo ? MAX_UPLOAD_BYTES : MAX_ARCHIVE_BYTES;
   if (!Number.isSafeInteger(size) || size <= 0 || size > R2_MAX) return res.status(400).json({ error: 'taille invalide' });
-  if (size > maxSize) return res.status(413).json({ error: `Fichier trop lourd : maximum ${mb(maxSize)}${isVideo ? ' (pour un gros lot, envoyez une archive zip)' : ''}` });
   if (!dbConfigured) return res.status(503).json({ error: 'Base de données non configurée (DATABASE_URL)' });
   const used = await db.usedBytes(req.user.id);
   if (used + size > USER_QUOTA_BYTES) return res.status(413).json({ error: `Quota de stockage dépassé : ${mb(used)} utilisés sur ${mb(USER_QUOTA_BYTES)}. Supprimez d’anciens clips.`, code: 'quota' });
@@ -247,7 +243,7 @@ api.post('/extract', wrap(async (req, res) => {
   const id = crypto.randomBytes(8).toString('hex');
   const job = { id, userId: req.user.id, step: 'queued', pct: 0 };
   jobs.set(id, job); setTimeout(() => jobs.delete(id), 6 * 3600 * 1000).unref();
-  const run = () => extractArchive({ s3, bucket: R2_BUCKET, key, onProgress: (p) => Object.assign(job, p), limits: { maxEntries: MAX_EXTRACT_FILES, maxTotal: MAX_EXTRACT_BYTES, maxFile: MAX_UPLOAD_BYTES, quotaLeft } })
+  const run = () => extractArchive({ s3, bucket: R2_BUCKET, key, onProgress: (p) => Object.assign(job, p), limits: { maxEntries: MAX_EXTRACT_FILES, maxTotal: MAX_EXTRACT_BYTES, maxFile: MAX_EXTRACT_BYTES, quotaLeft } })
     .then(async (clips) => {
       await db.setUploadStatus(key, 'deleted');
       for (const c of clips) await db.registerUpload({ key: c.key, userId: req.user.id, size: c.size, status: 'done' });
@@ -430,7 +426,7 @@ social.post('/me/upload-url', needUser, needR2, wrap(async (req, res) => {
   if (!kind) return res.status(400).json({ error: 'type invalide' });
   const ct = MEDIA_EXT[kind][ext] || MEDIA_EXT[kind][ext === 'jpg' ? 'jpeg' : ext];
   if (!ct) return res.status(400).json({ error: kind === 'photo' ? 'Ce format de photo de profil n’est pas lisible partout. Que faire : enregistrez-la en JPG ou PNG puis réessayez (هاد الصيغة ما كتخدمش، جرب JPG).' : 'Ce format de vidéo de profil n’est pas lisible partout. Que faire : exportez-la en MP4 puis réessayez, ou publiez-la comme clip normal (تقدر تنشرها كمقطع عادي بأي صيغة).' });
-  if (!(size > 0) || size > MAX_UPLOAD_BYTES) return res.status(400).json({ error: `Taille invalide (maximum ${mb(MAX_UPLOAD_BYTES)}).` });
+  if (!(size > 0) || size > R2_MAX) return res.status(400).json({ error: 'Taille invalide.' });
   const key = `profile/${req.user.id}/${slot}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
   const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket: R2_BUCKET, Key: key, ContentType: ct, CacheControl: IMMUTABLE }), { expiresIn: 3600 });
   res.json({ key, url, contentType: ct, cacheControl: IMMUTABLE });
