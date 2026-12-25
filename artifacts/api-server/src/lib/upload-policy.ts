@@ -1,5 +1,4 @@
-/** Upload policy: MP4 and ZIP only, at most 1 GB (1000 MB) per file. */
-export const MAX_UPLOAD_BYTES = 1_000_000_000;
+/** Upload policy: MP4 and ZIP only. No per-file size ceiling. */
 export const UPLOAD_PART_BYTES = 5 * 1024 * 1024;
 export const ZIP_CONTENT_TYPE = "application/zip";
 export const MP4_CONTENT_TYPE = "video/mp4";

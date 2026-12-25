@@ -13,32 +13,21 @@ import { moderateText } from "../lib/moderate.js";
 import { clipFile } from "../lib/clip-storage.js";
 import { r2Config, r2Reference } from "../lib/r2-storage.js";
 import { fsReference, fsRoot } from "../lib/fs-storage.js";
-import { MAX_UPLOAD_BYTES } from "../lib/upload-policy.js";
 import { logger } from "../lib/logger.js";
 
 const router: IRouter = Router();
-// Each request copies up to 1 GB, so only a few may run at once.
+// Each request copies a whole video, so only a few may run at once.
 const MAX_COPIES = 2;
 const busyUsers = new Set<number>();
 
 /** Copies the TITAN object into our own storage and returns its size. */
 async function copy(url: string, reference: string, contentType: string): Promise<number> {
-  const signal = AbortSignal.timeout(10 * 60_000);
+  const signal = AbortSignal.timeout(60 * 60_000);
   const response = await fetch(url, { redirect: "error", signal });
   if (!response.ok || !response.body) throw new ClipUploadError(400, "TITAN file is not available");
-  const tooLarge = () => new ClipUploadError(413, "File too large: maximum 1 GB (1000 MB)");
-  if (Number(response.headers.get("content-length")) > MAX_UPLOAD_BYTES) {
-    await response.body.cancel();
-    throw tooLarge();
-  }
   let size = 0;
-  const limit = new Transform({
-    transform(chunk, _encoding, done) {
-      size += chunk.length;
-      done(size > MAX_UPLOAD_BYTES ? tooLarge() : null, chunk);
-    },
-  });
-  await pipeline(Readable.fromWeb(response.body as any), limit,
+  const counter = new Transform({ transform(chunk, _encoding, done) { size += chunk.length; done(null, chunk); } });
+  await pipeline(Readable.fromWeb(response.body as any), counter,
     clipFile(reference).createWriteStream({ resumable: false, metadata: { contentType } }), { signal });
   return size;
 }
@@ -70,7 +59,6 @@ router.post("/clips/upload-permit", requireRegistered, (req, res) => {
   }
   const size = req.body?.size;
   if (!Number.isSafeInteger(size) || size <= 0) { res.status(400).json({ error: "File size required" }); return; }
-  if (size > MAX_UPLOAD_BYTES) { res.status(413).json({ error: "File too large: maximum 1 GB (1000 MB)" }); return; }
   if (!/\.(mp4|m4v|mov|webm)$/i.test(String(req.body?.name ?? ""))) { res.status(415).json({ error: "Video files only" }); return; }
   res.json({ permit: issuePermit(secret, sub, size) });
 });

@@ -4,6 +4,7 @@
  * uploader: it runs in a hidden frame, receives the file and reports progress.
  */
 import { LANGUAGES, studioText, type CopyKey } from "./studioCopy";
+import { currentUploadOwner, uploadClip } from "./clipUpload";
 
 const TITAN_ORIGIN = "https://titan.gdnaarena.app";
 const VIDEO_NAME = /\.(mp4|m4v|mov|webm)$/i;
@@ -279,7 +280,14 @@ export function mountStudio(host: HTMLElement, options: { base: string; onClose:
     setStatus("");
     // Already on TITAN (only the database step failed): do not send it again.
     if (uploaded?.key === versionKey()) { await save(meta); return; }
-    if (!engineReady) { loadEngine(); fail("", "unavailable"); return; }
+    if (!engineReady) {
+      // TITAN never answered TITAN_PING. Do not wait on it: unedited videos go
+      // through the platform's own chunked, resumable upload instead.
+      loadEngine();
+      if (!isPlain(edits())) { fail("", "unavailable"); return; }
+      await publishDirect(meta);
+      return;
+    }
     phase = "uploading"; percent = 0;
     request = { id: crypto.randomUUID(), meta };
     video.pause();
@@ -299,6 +307,43 @@ export function mountStudio(host: HTMLElement, options: { base: string; onClose:
       permit = next.permit;
       post({ type: "TITAN_PERMIT", requestId: id, permit });
     }, 10 * 60_000);
+  }
+
+  const isPlain = (e: ReturnType<typeof edits>) => choice.quality === "original" && e.trimStart === 0 && e.trimEnd === 0 &&
+    e.speed === 1 && e.filter === "none" && e.aspect === "original" && !e.mute;
+
+  /** Fallback engine: the platform's own chunked upload (resumes after a drop), signed-in accounts only. */
+  async function publishDirect(meta: { title: string; description: string; music: string; commentsOpen: boolean }) {
+    const sent = file!;
+    phase = "uploading"; percent = 0;
+    request = { id: crypto.randomUUID(), meta };
+    const id = request.id;
+    video.pause();
+    open(null);
+    render();
+    try {
+      await currentUploadOwner();
+    } catch (error) {
+      fail((error as Error).message, "login"); return;
+    }
+    try {
+      const result = await uploadClip(sent, { title: meta.title, durationSec: Number.isFinite(video.duration) ? Math.round(video.duration) : null },
+        new AbortController().signal, (value) => {
+          if (request?.id !== id) return;
+          percent = Math.max(0, Math.min(100, Math.floor(value)));
+          render();
+        });
+      if (request?.id !== id) return;
+      request = null;
+      if (result.status === "refusé") { fail(String(result.reason ?? "")); return; }
+      clip = { id: Number(result.id) || undefined };
+      phase = "published";
+      publishedAny = true;
+      setStatus("published");
+      render();
+    } catch (error) {
+      if (request?.id === id) fail((error as Error).message);
+    }
   }
 
   /** Our server only hands a permit to a signed-in, registered account. */

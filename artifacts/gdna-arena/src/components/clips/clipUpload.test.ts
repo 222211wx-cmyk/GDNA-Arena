@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_UPLOAD_BYTES, UPLOAD_CONCURRENCY, uploadClip, validateUploadFile } from "./clipUpload";
+import { UPLOAD_CONCURRENCY, uploadClip, validateUploadFile } from "./clipUpload";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -64,10 +64,10 @@ describe("parallel chunked upload", () => {
     expect(puts).toHaveLength(9);
     expect(puts.filter(u => u.endsWith("/3"))).toHaveLength(2);
   });
-  it("accepts only MP4 and ZIP up to 1 GB", () => {
+  it("accepts only MP4 and ZIP, any size", () => {
     expect(validateUploadFile({ name: "a.mp4", size: 1 })).toBeNull();
-    expect(validateUploadFile({ name: "a.zip", size: MAX_UPLOAD_BYTES })).toBeNull();
+    expect(validateUploadFile({ name: "a.zip", size: 50 * 1024 ** 3 })).toBeNull();
     expect(validateUploadFile({ name: "a.mov", size: 1 })).not.toBeNull();
-    expect(validateUploadFile({ name: "a.mp4", size: MAX_UPLOAD_BYTES + 1 })).not.toBeNull();
+    expect(validateUploadFile({ name: "a.mp4", size: 50 * 1024 ** 3 + 1 })).toBeNull();
   });
 });

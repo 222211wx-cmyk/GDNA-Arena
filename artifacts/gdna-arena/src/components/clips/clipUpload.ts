@@ -117,14 +117,11 @@ function putChunk(url: string, body: Blob, signal: AbortSignal, onBytes: (n: num
 }
 
 /** Upload policy mirrored from the server (which enforces it). */
-export const MAX_UPLOAD_BYTES = 1_000_000_000;
 export const UPLOAD_CONCURRENCY = 20;
-export const FILE_TOO_LARGE_MESSAGE = "الملف كبير بزاف — Fichier trop volumineux (max 1 Go / 1000 Mo)";
 export const UNSUPPORTED_FILE_MESSAGE = "MP4 أو ZIP فقط — Seuls les fichiers MP4 et ZIP sont acceptés";
 export const isZipFile = (file: { name: string }) => /\.zip$/i.test(file.name);
 export function validateUploadFile(file: { name: string; size: number }): string | null {
   if (!/\.(mp4|zip)$/i.test(file.name)) return UNSUPPORTED_FILE_MESSAGE;
-  if (file.size > MAX_UPLOAD_BYTES) return FILE_TOO_LARGE_MESSAGE;
   return null;
 }
 
