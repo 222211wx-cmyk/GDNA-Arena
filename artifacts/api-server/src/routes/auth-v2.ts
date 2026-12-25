@@ -19,6 +19,7 @@ import {
   mintResetToken, normalizePhone, openChallenge, resolveChannel, sendChallengeCode, trustDevice,
 } from "../lib/auth-store";
 import { serializeWithProfile } from "./auth";
+import { ARENA_SOURCES, arenaOrigin } from "../lib/arena-clips";
 import { DEVELOPER_PARTICLE, developerSchemaReady } from "../lib/developer-registration";
 import { claimLegacyAccount, loginWithLegacyPassword } from "../lib/legacy-plus-claim";
 
@@ -47,7 +48,7 @@ function setDeviceCookie(res: Response, token: string) {
 
 const deviceLabel = (req: Request) => (req.get("user-agent") ?? "unknown").slice(0, 120);
 
-async function startSession(req: Request, res: Response, userId: number, credentialEpoch: number, rememberMe: boolean) {
+export async function startSession(req: Request, res: Response, userId: number, credentialEpoch: number, rememberMe: boolean) {
   const previousSessionId = req.sessionID;
   const previousUserId = req.session.userId;
   await new Promise<void>((ok, bad) => req.session.regenerate(e => (e ? bad(e) : ok())));
@@ -81,6 +82,8 @@ function fail(req: Request, res: Response, err: unknown) {
   res.status(500).json({ error: "SERVER_ERROR", code: "SERVER_ERROR" });
 }
 
+/** Where a new account came from (a special invite link). Unknown values are ignored. */
+const source = (v: unknown) => (typeof v === "string" && ARENA_SOURCES.has(v) ? v : null);
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const passwordOk = (v: unknown): v is string => typeof v === "string" && v.length >= 8 && Buffer.byteLength(v) <= 72;
 
@@ -131,8 +134,8 @@ router.post(`${BASE}/register`, async (req, res) => {
         `INSERT INTO users (username, email, password_hash) VALUES ($1,$2,$3) RETURNING id`, [username, email, passwordHash]);
       userId = u.rows[0].id;
       await client.query(
-        `INSERT INTO auth_profiles (user_id, email, display_name, phone_e164, phone_verified) VALUES ($1,$2,$3,NULL,false)`,
-        [userId, email, name]);
+        `INSERT INTO auth_profiles (user_id, email, display_name, phone_e164, phone_verified, signup_source) VALUES ($1,$2,$3,NULL,false,$4)`,
+        [userId, email, name, source(req.body?.source)]);
       await client.query("COMMIT");
     } catch (e: any) {
       await client.query("ROLLBACK").catch(() => {});
@@ -302,8 +305,8 @@ router.post(`${BASE}/google`, async (req, res) => {
         const u = await client.query(`INSERT INTO users (username,email,password_hash) VALUES ($1,$2,$3) RETURNING id`, [username, g.email, hash]);
         userId = u.rows[0].id as number;
         await client.query(
-          `INSERT INTO auth_profiles (user_id,email,display_name,avatar_url,google_sub) VALUES ($1,$2,$3,$4,$5)`,
-          [userId, g.email, g.name, g.picture, g.sub]);
+          `INSERT INTO auth_profiles (user_id,email,display_name,avatar_url,google_sub,signup_source) VALUES ($1,$2,$3,$4,$5,$6)`,
+          [userId, g.email, g.name, g.picture, g.sub, source(req.body?.source)]);
         await client.query("COMMIT");
         created = true;
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
@@ -332,7 +335,10 @@ router.post(`${BASE}/forgot/email/send`, async (req, res) => {
     if (userId) {
       const token = await mintResetToken(userId, email);
       const base = (process.env.APP_PUBLIC_URL || "https://www.gdnaarena.app").replace(/\/$/, "");
-      await sendResetEmail(email, `${base}/login#reset-token=${token}`).catch(err => { req.log.error(err, "reset email failed"); throw new AuthError(502, "EMAIL_SEND_FAILED"); });
+      // Asked from the Hassania page: the link brings the user back there.
+      const arena = arenaOrigin();
+      const link = source(req.body?.source) && arena ? `${arena}/hassania-agadir/login` : `${base}/login`;
+      await sendResetEmail(email, `${link}#reset-token=${token}`).catch(err => { req.log.error(err, "reset email failed"); throw new AuthError(502, "EMAIL_SEND_FAILED"); });
     }
     res.json({ ok: true });
   } catch (e) { fail(req, res, e); }

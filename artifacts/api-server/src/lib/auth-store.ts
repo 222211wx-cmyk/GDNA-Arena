@@ -27,6 +27,7 @@ export const authSchemaReady: Promise<void> = pool.query(`
     google_sub    text,
     created_at    timestamptz NOT NULL DEFAULT now()
   );
+  ALTER TABLE auth_profiles ADD COLUMN IF NOT EXISTS signup_source text;
   CREATE UNIQUE INDEX IF NOT EXISTS auth_profiles_email_uniq ON auth_profiles (LOWER(email)) WHERE email IS NOT NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS auth_profiles_google_uniq ON auth_profiles (google_sub) WHERE google_sub IS NOT NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS auth_profiles_phone_uniq ON auth_profiles (phone_e164) WHERE phone_verified;
@@ -85,23 +86,23 @@ export function maskPhone(phone: string): string {
 
 export interface Profile {
   email: string | null; displayName: string | null; avatarUrl: string | null;
-  phone: string | null; phoneVerified: boolean; hasGoogle: boolean;
+  phone: string | null; phoneVerified: boolean; hasGoogle: boolean; signupSource: string | null;
 }
 
 export async function getProfile(userId: number): Promise<Profile> {
   const r = await pool.query(
-    `SELECT p.email, p.display_name, p.avatar_url, p.phone_e164, p.phone_verified, p.google_sub,
+    `SELECT p.email, p.display_name, p.avatar_url, p.phone_e164, p.phone_verified, p.google_sub, p.signup_source,
             rp.phone_e164 AS legacy_phone
      FROM users u LEFT JOIN auth_profiles p ON p.user_id = u.id
      LEFT JOIN auth_recovery_phones rp ON rp.user_id = u.id WHERE u.id = $1`, [userId],
   ).catch(() => pool.query(
-    `SELECT p.email, p.display_name, p.avatar_url, p.phone_e164, p.phone_verified, p.google_sub, NULL AS legacy_phone
+    `SELECT p.email, p.display_name, p.avatar_url, p.phone_e164, p.phone_verified, p.google_sub, p.signup_source, NULL AS legacy_phone
      FROM users u LEFT JOIN auth_profiles p ON p.user_id = u.id WHERE u.id = $1`, [userId]));
   const row = r.rows[0] ?? {};
   const phone = row.phone_verified ? row.phone_e164 : row.legacy_phone ?? null;
   return {
     email: row.email ?? null, displayName: row.display_name ?? null, avatarUrl: row.avatar_url ?? null,
-    phone: phone ?? null, phoneVerified: !!phone, hasGoogle: !!row.google_sub,
+    phone: phone ?? null, phoneVerified: !!phone, hasGoogle: !!row.google_sub, signupSource: row.signup_source ?? null,
   };
 }
 

@@ -16,6 +16,7 @@ const issuedSessions = new WeakSet<object>();
 export function authorizeNewSession(session: Partial<SessionData>, credentialEpoch: number): void {
   if (!Number.isSafeInteger(credentialEpoch) || credentialEpoch < 0) throw new SessionRevokedError();
   session.credentialEpoch = credentialEpoch;
+  (session as { signedInAt?: number }).signedInAt = Date.now();
   issuedSessions.add(session);
 }
 
