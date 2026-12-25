@@ -67,6 +67,7 @@ import operatorsRouter from "./operators";
 import authOfflineRecoveryRouter from "./auth-offline-recovery";
 import clipsPlusRouter from "./clips-plus";
 import ssoRouter from "./sso";
+import discoverRouter from "./discover";
 
 const router: IRouter = Router();
 router.use(healthRouter);
@@ -77,6 +78,7 @@ router.use(authRouter);
 router.use(adminCertificationsRouter);
 router.use(authV2Router);
 router.use(ssoRouter);
+router.use(discoverRouter);
 router.use(authRecoveryRouter);
 router.use(authOfflineRecoveryRouter);
 router.use(leaderboardRouter);

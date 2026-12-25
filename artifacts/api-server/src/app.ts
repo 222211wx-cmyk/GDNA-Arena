@@ -4,6 +4,7 @@ import express, { type Express } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import { arenaClient } from "./lib/arena-client";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { pool } from "@workspace/db";
@@ -243,6 +244,7 @@ const authSendLimiter = rateLimit({
   handler: tooMany(SEND_WINDOW_MS),
 });
 const AUTH_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/change-password", "/api/auth/v2/login", "/api/auth/v2/register", "/api/auth/v2/claim-legacy", "/api/auth/v2/developer/enable", "/api/auth/v2/google", "/api/auth/v2/device/verify", "/api/auth/v2/device/send", "/api/auth/v2/forgot/reset"];
+app.use("/api", arenaClient); // before any limiter that counts by IP
 app.use(AUTH_PATHS, authIpLimiter, authLimiter);
 app.use("/api/auth/v2/forgot/email/send", authSendLimiter);
 
@@ -264,7 +266,8 @@ const globalLimiter = rateLimit({
   legacyHeaders: false,
   // A multi-GB resumable transfer legitimately uses thousands of bounded PATCH
   // requests. Session ownership and per-chunk byte/offset checks still apply.
-  skip: req => Boolean((req.session as { userId?: number } | undefined)?.userId) &&
+  // Verified Arena-Clips calls are sign-ins, already covered by the credential limiters above.
+  skip: (req, res) => Boolean(res.locals.arenaClient) || Boolean((req.session as { userId?: number } | undefined)?.userId) &&
     (req.method === "PATCH" || req.method === "HEAD") &&
     /^\/api\/clips\/uploads\/[0-9a-f-]+(?:\?|$)/i.test(req.originalUrl),
   message: { error: "الكثير من الطلبات — تمهّل قليلاً" },
