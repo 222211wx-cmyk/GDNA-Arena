@@ -34,6 +34,18 @@ export type AuthV2Result =
   | { status: "ok"; user: AuthUser; phoneChallengeId?: string | null }
   | { status: "device_verification"; challengeId: string; channels: Array<{ channel: "sms" | "whatsapp" | "email"; masked: string }>; rememberMe: boolean };
 
+// Sign-in is shared with Arena-Clips (another domain). Only the real website takes part.
+const onProductionSite = () => /(^|\.)gdnaarena\.app$/.test(window.location.hostname);
+/** Signed out on first load: ask Arena-Clips whether this browser is signed in there (at most every 30 s per tab). */
+function pullArenaClipsSession() {
+  if (!onProductionSite() || window.location.hash) return;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem("gdna_sso_pulled")) < 30_000) return;
+    sessionStorage.setItem("gdna_sso_pulled", String(Date.now()));
+  } catch { return; }
+  window.location.replace(apiPath(`/api/sso/pull?next=${encodeURIComponent(window.location.pathname + window.location.search)}`));
+}
+
 const HINT_KEY = "gdna_auth_hint";
 /** Non-sensitive profile snapshot so the header can paint instantly on this device. */
 export function readAuthHint(): { id: number; displayName: string; avatarUrl: string | null } | null {
@@ -161,9 +173,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           retryQuietly();
           return;
         }
+        const firstCheck = verifiedIdRef.current === undefined;
         acceptUser(null, announce);
         externalChangeRef.current = false;
         failedChecksRef.current = 0;
+        if (firstCheck) pullArenaClipsSession();
       } else {
         // A gateway error, rate limit, or outage is not a revoked cookie.
         retryQuietly();
@@ -292,6 +306,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     acceptUser(null, true, true);
     externalChangeRef.current = false;
     setLoading(false);
+    // Sign this browser out of Arena-Clips too, then come back.
+    if (onProductionSite()) window.location.assign(apiPath("/api/sso/logout-arena"));
   };
 
   // Serialize cookie writers; aborted fetches cannot undo server-side cookies.

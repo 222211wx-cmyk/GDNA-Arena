@@ -102,6 +102,7 @@ export async function serializeWithProfile(user: typeof usersTable.$inferSelect)
     displayName: p.displayName ?? user.username,
     avatarUrl: p.avatarUrl,
     email: p.email,
+    signupSource: p.signupSource,
     phoneVerified: p.phoneVerified,
     maskedPhone: p.phone ? maskPhone(p.phone) : null,
     developerParticle: await getDeveloperParticle(user.id).catch(() => null),
