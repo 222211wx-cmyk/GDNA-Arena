@@ -7,9 +7,12 @@ export const studioCardCss = `
 .studio[dir="rtl"]{direction:rtl}
 .studio[dir="rtl"] header{direction:rtl}
 .studio-head{display:flex;align-items:center;gap:8px;padding-block:10px}
-.studio-head h2{flex:1;margin:0;text-align:center;font-size:14px;letter-spacing:.06em;color:#f59e0b;white-space:nowrap}
+.studio-head h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;margin:0;text-align:center;font-size:14px;letter-spacing:.06em;color:#f59e0b;white-space:nowrap}
 .studio .studio-head button{inline-size:42px;block-size:42px;flex:none;padding:0;border-radius:99px;font-size:18px}
-.studio .studio-head .studio-back{color:#38bdf8;font-size:22px}
+.studio .studio-head .studio-back{inline-size:auto;block-size:44px;padding-inline:14px;display:flex;align-items:center;gap:6px;color:#38bdf8;font-size:15px;font-weight:700}
+.studio-back i{font-style:normal;font-size:18px}
+.studio-back i::before{content:"←"}
+.studio[dir="rtl"] .studio-back i::before{content:"→"}
 .studio .studio-title{display:flex;gap:8px;align-items:center;min-height:40px;text-align:start}
 .studio-title span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .studio-stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:16px;overflow:hidden}
