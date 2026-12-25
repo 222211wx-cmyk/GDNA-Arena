@@ -1,9 +1,9 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { createHash } from "node:crypto";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { pool } from "@workspace/db";
-import { ensureGuestSession } from "../lib/guest-session.js";
+import { issuePermit, renewPermit } from "../lib/titan-permit.js";
 import { titanSource } from "../lib/titan-source.js";
 import { publishClip } from "../lib/clip-publish.js";
 import { ClipUploadError } from "../lib/clip-upload-protocol.js";
@@ -43,9 +43,41 @@ async function copy(url: string, reference: string, contentType: string): Promis
   return size;
 }
 
+/** Publishing is for registered accounts: no anonymous, guest or deleted ones. */
+async function requireRegistered(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.session?.userId;
+    const found = userId ? await pool.query("SELECT password_hash FROM users WHERE id=$1", [userId]) : null;
+    const hash: unknown = found?.rows[0]?.password_hash;
+    if (typeof hash !== "string" || hash === "!guest" || hash === "DELETED") {
+      res.status(401).json({ error: "Login required" }); return;
+    }
+    next();
+  } catch (error) { next(error); }
+}
+
+router.post("/clips/upload-permit", requireRegistered, (req, res) => {
+  const secret = process.env.TITAN_PERMIT_SECRET;
+  if (!secret) { res.status(503).json({ error: "TITAN publishing is not configured" }); return; }
+  if (!req.is("application/json")) { res.status(415).json({ error: "JSON required" }); return; }
+  res.setHeader("Cache-Control", "no-store");
+  const sub = String(req.session!.userId);
+  if (typeof req.body?.renew === "string") {
+    const permit = renewPermit(secret, req.body.renew, sub);
+    if (permit) res.json({ permit });
+    else res.status(403).json({ error: "Permit cannot be renewed" });
+    return;
+  }
+  const size = req.body?.size;
+  if (!Number.isSafeInteger(size) || size <= 0) { res.status(400).json({ error: "File size required" }); return; }
+  if (size > MAX_UPLOAD_BYTES) { res.status(413).json({ error: "File too large: maximum 1 GB (1000 MB)" }); return; }
+  if (!/\.(mp4|m4v|mov|webm)$/i.test(String(req.body?.name ?? ""))) { res.status(415).json({ error: "Video files only" }); return; }
+  res.json({ permit: issuePermit(secret, sub, size) });
+});
+
 // The publisher is always the session user; nothing in the body can name one.
 // "/upload/titan" is kept for pages loaded before this change.
-router.post(["/clips/publish-from-titan", "/upload/titan"], ensureGuestSession, async (req, res) => {
+router.post(["/clips/publish-from-titan", "/upload/titan"], requireRegistered, async (req, res) => {
   const userId = req.session!.userId!;
   const publicBase = process.env.TITAN_PUBLIC_URL?.trim();
   if (!publicBase) { res.status(503).json({ error: "TITAN publishing is not configured" }); return; }

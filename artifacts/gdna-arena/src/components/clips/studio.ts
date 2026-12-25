@@ -120,6 +120,13 @@ export function mountStudio(host: HTMLElement, options: { base: string; onClose:
   function setStatus(key: CopyKey | "", extra = "", error = false) {
     statusKey = key; statusExtra = extra;
     statusLine.textContent = [key && t[key], extra].filter(Boolean).join(" · ");
+    if (key === "login") {
+      // A new tab, so the picked video stays here.
+      const link = document.createElement("a");
+      link.href = `${base}login`; link.target = "_blank"; link.rel = "noopener";
+      link.textContent = t.login;
+      statusLine.replaceChildren(link);
+    }
     statusLine.dataset.error = String(error);
   }
 
@@ -278,7 +285,36 @@ export function mountStudio(host: HTMLElement, options: { base: string; onClose:
     video.pause();
     open(null);
     render();
-    post({ type: "TITAN_UPLOAD", requestId: request.id, file, quality: choice.quality, edits: edits() });
+    const id = request.id, sent = file, quality = choice.quality, applied = edits();
+    const first = await askPermit({ size: sent.size, name: sent.name });
+    if (request?.id !== id) return;
+    if (!first.permit) { fail(first.error, first.status === 401 ? "login" : ""); return; }
+    let permit = first.permit;
+    post({ type: "TITAN_UPLOAD", requestId: id, file: sent, quality, edits: applied, permit });
+    // A long upload outlives one permit.
+    const renewal = setInterval(async () => {
+      if (request?.id !== id) { clearInterval(renewal); return; }
+      const next = await askPermit({ renew: permit });
+      if (!next.permit) return;
+      permit = next.permit;
+      post({ type: "TITAN_PERMIT", requestId: id, permit });
+    }, 10 * 60_000);
+  }
+
+  /** Our server only hands a permit to a signed-in, registered account. */
+  async function askPermit(body: Record<string, unknown>): Promise<{ permit: string; status: number; error: string }> {
+    try {
+      const response = await fetch(`${base}api/clips/upload-permit`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => ({}));
+      const permit = response.ok && typeof result.permit === "string" ? result.permit : "";
+      return { permit, status: response.status, error: permit || response.status === 401 ? "" : String(result.error ?? response.status) };
+    } catch (error) {
+      return { permit: "", status: 0, error: (error as Error).message };
+    }
   }
 
   async function save(meta: Record<string, unknown>) {
