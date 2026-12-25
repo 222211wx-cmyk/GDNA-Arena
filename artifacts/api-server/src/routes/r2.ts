@@ -31,7 +31,7 @@ import { publishClip } from "../lib/clip-publish.js";
 import { checkContent } from "../lib/check-content.js";
 import { ensureGuestSession } from "../lib/guest-session.js";
 import { fsFile, fsPath, fsReference, fsRoot, uploadPartsDir } from "../lib/fs-storage.js";
-import { MAX_UPLOAD_BYTES, UPLOAD_PART_BYTES, allowedUploadType, isZipType } from "../lib/upload-policy.js";
+import { UPLOAD_PART_BYTES, allowedUploadType, isZipType } from "../lib/upload-policy.js";
 import { extractZip } from "../lib/zip-extract.js";
 import { promises as fsp, createReadStream as fsRead, createWriteStream as fsWrite } from "node:fs";
 import { pipeline } from "node:stream/promises";
@@ -488,9 +488,6 @@ router.post(["/r2/presign","/upload/presign"], async (req, res): Promise<void> =
       // the real duration before creating a clip row.
       const duration = req.body?.durationSec === null ? 0 : Number(req.body?.durationSec);
       const contentType = allowedUploadType(originalName);
-      if (size && size > MAX_UPLOAD_BYTES) {
-        res.status(413).json({ error: "File too large: maximum 1 GB (1000 MB)" }); return;
-      }
       if (!contentType) { res.status(415).json({ error: "Only MP4 and ZIP files are accepted" }); return; }
       if (isZipType(contentType) && !fsRoot()) { res.status(503).json({ error: "Storage is unavailable" }); return; }
       const requestId = String(req.body?.requestId ?? "").toLowerCase();
