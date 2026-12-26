@@ -7,7 +7,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 import { authCopy } from "@/i18n/auth-v2-copy";
-import { AUTH_PANEL_EVENT, authPanelHref, type AuthPanelMode } from "@/lib/auth-panel";
+import { AUTH_PANEL_EVENT, authPanelHref, authPanelMode, type AuthPanelMode } from "@/lib/auth-panel";
 
 /** Right end of the header (left in Arabic): Log in + Sign up, or avatar + name once signed in. */
 export function AuthHeaderControls() {
@@ -16,6 +16,7 @@ export function AuthHeaderControls() {
   const copy = authCopy(lang);
   const [location, setLocation] = useLocation();
   const search = useSearch();
+  const expanded = location === "/login" ? authPanelMode(search) : null;
   const openAuth = (mode: AuthPanelMode) => {
     const onLogin = location === "/login";
     // /register can carry the same return path as /login; keep it.
@@ -28,9 +29,9 @@ export function AuthHeaderControls() {
   if (!user) {
     return (
       <div className="flex items-center gap-2" data-testid="auth-buttons">
-        <Button type="button" size="sm" data-testid="header-login" className="bg-white text-black hover:bg-white/90"
+        <Button type="button" size="sm" data-testid="header-login" aria-expanded={expanded === "login"} className="bg-white text-black hover:bg-white/90"
           onClick={() => openAuth("login")}>{copy.login}</Button>
-        <Button type="button" size="sm" data-testid="header-signup" className="bg-orange-500 text-white hover:bg-orange-600"
+        <Button type="button" size="sm" data-testid="header-signup" aria-expanded={expanded === "signup"} className="bg-orange-500 text-white hover:bg-orange-600"
           onClick={() => openAuth("signup")}>{copy.signup}</Button>
       </div>
     );
