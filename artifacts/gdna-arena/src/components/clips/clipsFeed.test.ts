@@ -131,7 +131,6 @@ describe("Clips autoplay feed", () => {
     account = { id: 7, sound: null };
     await mount();
     await vi.waitFor(() => expect(q("clips-delete").hidden).toBe(false));
-    expect(q("clips-delete").parentElement?.className).toBe("ac-rail");
     expect(q("clips-follow").hidden).toBe(true);
   });
 

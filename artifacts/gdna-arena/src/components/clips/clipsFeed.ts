@@ -192,7 +192,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   followButton.addEventListener("click", () => void toggleFollow());
   creator.append(who, followButton);
   const trash = button("ac-dot ac-trash", "trash", t("del"), () => confirmDelete(), "clips-delete");
-  rail.append(like.node, comment.node, share.node, save.node, more, trash);
+  rail.append(like.node, comment.node, share.node, save.node, more);
 
   const mini = el("div", "ac-mini");
   const links: Array<[TextKey, string]> = [
@@ -206,7 +206,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   }
   const views = el("div", "ac-views");
   views.dataset.testid = "clips-views";
-  chrome.append(top, left, topRight, soundButton, rail, caption, creator, mini, views);
+  chrome.append(top, left, topRight, soundButton, rail, caption, creator, trash, mini, views);
 
   const tab = (name_: IconName, key: TextKey, testid: string, target: string | (() => void), current = false) => {
     const node = typeof target === "string" ? el("a") : el("button");
