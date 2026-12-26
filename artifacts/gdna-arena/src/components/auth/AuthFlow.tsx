@@ -82,7 +82,7 @@ function GoogleButton({ label, config, onCredential, onUnavailable }: {
   );
 }
 
-/** The whole sign-in / sign-up / recovery experience. Used by the header modal and by /login, /register. */
+/** The whole sign-in / sign-up / recovery experience. Used by the /login panel and /register. */
 export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initial?: AuthView; onDone: () => void; onClose?: () => void }) {
   const { lang } = useLang();
   const copy = authCopy(lang);
@@ -247,6 +247,7 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
           {row(<><Label htmlFor="auth-identifier">{copy.emailOrUsername}</Label><Input id="auth-identifier" dir="ltr" autoComplete="username" required value={identifier} onChange={e => setIdentifier(e.target.value)} className="text-left" /></>)}
           <PasswordField id="auth-password" label={copy.password} value={password} onChange={setPassword} autoComplete="current-password" required showLabel={reg.showPassword} hideLabel={reg.hidePassword} />
           <Button type="submit" className="h-11 w-full" disabled={busy}>{busy ? copy.working : copy.submitLogin}</Button>
+          {initial === "login-email" && google_}
           <Button type="button" variant="link" className="w-full" onClick={() => go("forgot")}>{copy.forgot}</Button>
         </form>
       )}

@@ -8,7 +8,6 @@ import { isMessagesEntryPath, MESSAGES_ENTRY_PATH, messagesReturnPath } from "@/
 
 import { AuthProvider } from "@/contexts/AuthContext";
 import { LangProvider } from "@/contexts/LangContext";
-import { AuthModalProvider } from "@/components/auth/AuthModal";
 import { LegalProvider } from "@/contexts/LegalContext";
 import { GlobalCallBoundary } from "@/contexts/GlobalCallBoundary";
 import { ConnectivityProvider } from "@/contexts/ConnectivityContext";
@@ -336,14 +335,12 @@ function App() {
             <ConnectivityBanner />
             <LegalProvider>
               <AuthProvider>
-                <AuthModalProvider>
                 <GlobalCallBoundary>
                   <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
                     <Router />
                   </WouterRouter>
                   <Toaster />
                 </GlobalCallBoundary>
-                </AuthModalProvider>
               </AuthProvider>
             </LegalProvider>
           </ConnectivityProvider>
