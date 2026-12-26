@@ -29,7 +29,7 @@ export default function Gate() {
           إنشاء حساب · Créer un compte
         </Link>
         <Link
-          href="/login?auth=login"
+          href="/login?mode=login"
           className="rounded-md border border-primary px-6 py-3 text-base font-semibold"
           data-testid="gate-login"
         >
