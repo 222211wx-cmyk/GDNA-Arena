@@ -29,7 +29,12 @@ function capture(): string | null {
       url.searchParams.delete("arena_back");
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
-    if (given) sessionStorage.setItem(KEY, given);
+    if (given) {
+      sessionStorage.setItem(KEY, given);
+      // The button that sent them already asked Arena-Clips who is signed in. Asking again reloads the whole page
+      // a few seconds after it appears, and taps made in between are lost.
+      sessionStorage.setItem("gdna_sso_pulled", String(Date.now()));
+    }
     return given ?? safeArenaBack(sessionStorage.getItem(KEY));
   } catch {
     return null;
