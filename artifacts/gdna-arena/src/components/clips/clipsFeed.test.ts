@@ -151,6 +151,15 @@ describe("Clips autoplay feed", () => {
     expect(q("tool-speed").textContent).toContain("1.25");
   });
 
+  it("shares to the social networks, and the ⋯ menu no longer repeats it", async () => {
+    await mount();
+    q("clips-share").click();
+    for (const id of ["whatsapp", "facebook", "telegram", "x", "instagram", "tiktok"]) expect(q(`share-${id}`)).toBeTruthy();
+    q("clips-more").click();
+    expect(document.querySelector('[data-testid="more-share"]')).toBeNull();
+    expect(q("more-install")).toBeTruthy();
+  });
+
   it("switches the theme and keeps it on the next visit", async () => {
     await mount();
     q("clips-settings").click();

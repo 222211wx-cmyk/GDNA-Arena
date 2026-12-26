@@ -1002,21 +1002,46 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
         void navigator.share({ title: item.clip.title, url }).then(() => recordShare(item), () => {});
       }, "share-native");
     }
-    const whatsapp = el("a", "ac-row", "WhatsApp");
-    whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`${item.clip.title} ${url}`)}`;
-    whatsapp.target = "_blank";
-    whatsapp.rel = "noopener";
-    whatsapp.dataset.testid = "share-whatsapp";
-    whatsapp.addEventListener("click", () => recordShare(item));
-    card.append(whatsapp);
+    const grid = el("div", "ac-shares");
+    const network = (id: string, name: string, href: string, copyFirst = false) => {
+      const a = el("a", "ac-row", name);
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.dataset.testid = `share-${id}`;
+      // copy() records the share itself.
+      a.addEventListener("click", () => copyFirst ? copy(item) : recordShare(item));
+      grid.append(a);
+    };
+    const u = encodeURIComponent(url);
+    const title = encodeURIComponent(item.clip.title);
+    const both = encodeURIComponent(`${item.clip.title} ${url}`);
+    network("whatsapp", "WhatsApp", `https://wa.me/?text=${both}`);
+    network("facebook", "Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`);
+    network("messenger", "Messenger", `fb-messenger://share?link=${u}`);
+    network("telegram", "Telegram", `https://t.me/share/url?url=${u}&text=${title}`);
+    network("x", "X (Twitter)", `https://twitter.com/intent/tweet?url=${u}&text=${title}`);
+    network("threads", "Threads", `https://www.threads.net/intent/post?text=${both}`);
+    network("snapchat", "Snapchat", `https://www.snapchat.com/scan?attachmentUrl=${u}`);
+    network("linkedin", "LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${u}`);
+    network("reddit", "Reddit", `https://www.reddit.com/submit?url=${u}&title=${title}`);
+    network("pinterest", "Pinterest", `https://pinterest.com/pin/create/button/?url=${u}&description=${title}`);
+    network("viber", "Viber", `viber://forward?text=${both}`);
+    network("line", "LINE", `https://social-plugins.line.me/lineit/share?url=${u}`);
+    network("vk", "VK", `https://vk.com/share.php?url=${u}&title=${title}`);
+    network("weibo", "Weibo", `https://service.weibo.com/share/share.php?url=${u}&title=${title}`);
+    network("email", "Email", `mailto:?subject=${title}&body=${both}`);
+    network("sms", "SMS", `sms:?&body=${both}`);
+    // These take no link from a web page: copy it, then open them to paste.
+    network("instagram", "Instagram", "https://www.instagram.com/", true);
+    network("tiktok", "TikTok", "https://www.tiktok.com/", true);
+    card.append(grid, el("p", "ac-muted", t("pasteHint")));
   }
 
   function openMore() {
     const item = activeItem();
     if (!item) return;
     const { card } = openSheet(t("more"));
-    row(card, t("copy"), () => copy(item), "more-copy");
-    row(card, t("share"), openShare, "more-share");
     // iPhone Safari cannot put a page full screen: no button that would do nothing.
     if (typeof document.documentElement.requestFullscreen === "function") {
       row(card, t("fullscreen"), toggleFullscreen, "more-fullscreen");
