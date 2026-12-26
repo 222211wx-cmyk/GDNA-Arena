@@ -54,6 +54,18 @@ export function mountNavArrows(): void {
   const forward = make("nav-forward", forwardLabel, "9 18 15 12 9 6");
 
   const canBack = () => browserNavigation()?.canGoBack ?? history.length > 1;
+  // Older iPhones have no Navigation API: count the steps taken back, so › is lit only when there is one.
+  const AHEAD = "arena_steps_ahead";
+  const ahead = (change?: (n: number) => number) => {
+    try {
+      const n = Number(sessionStorage.getItem(AHEAD)) || 0;
+      if (change) sessionStorage.setItem(AHEAD, String(Math.max(0, change(n))));
+      return n;
+    } catch { return 0; }
+  };
+  if ((performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "navigate") ahead(() => 0);
+  const push = history.pushState;
+  history.pushState = function (...args) { ahead(() => 0); push.apply(history, args); };
   /** A modal dialog or element full screen hides the page body: the arrows go inside it. */
   const place = () => {
     const full = document.fullscreenElement;
@@ -65,7 +77,7 @@ export function mountNavArrows(): void {
     place();
     const api = browserNavigation();
     back.setAttribute("aria-disabled", String(!(hasBackLayer() || openDialog() || canBack())));
-    forward.setAttribute("aria-disabled", String(!(hasForwardStep() || (api?.canGoForward ?? true))));
+    forward.setAttribute("aria-disabled", String(!(hasForwardStep() || (api?.canGoForward ?? ahead() > 0))));
   };
   const later = () => window.setTimeout(paint, 60);
 
@@ -83,9 +95,13 @@ export function mountNavArrows(): void {
       later();
       return;
     }
-    if (canBack()) history.back();
+    if (canBack()) { ahead(n => n + 1); history.back(); }
   });
-  forward.addEventListener("click", () => { navigateForward(); later(); });
+  forward.addEventListener("click", () => {
+    if (!hasForwardStep()) ahead(n => n - 1);
+    navigateForward();
+    later();
+  });
   let queued = false;
   new MutationObserver(() => {
     if (queued) return;
