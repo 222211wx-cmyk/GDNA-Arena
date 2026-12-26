@@ -6,6 +6,7 @@ import { PUSH_LOGOUT_EVENT } from "@/lib/call-firebase";
 import { announceAccountChange, subscribeAccountChanges, subscribeSessionWake } from "@/lib/account-session-events";
 import { recoveryRequest } from "@/lib/phone-recovery";
 import { recoveryReturnPath } from "@/lib/recovery-links";
+import { pendingResetToken } from "@/lib/reset-link";
 
 export interface AuthUser {
   id: number;
@@ -38,7 +39,8 @@ export type AuthV2Result =
 const onProductionSite = () => /(^|\.)gdnaarena\.app$/.test(window.location.hostname);
 /** Signed out on first load: ask Arena-Clips whether this browser is signed in there (at most every 30 s per tab). */
 function pullArenaClipsSession() {
-  if (!onProductionSite() || window.location.hash) return;
+  // The reset form drops the token from the URL as it opens, so the hash alone does not show a reset in progress.
+  if (!onProductionSite() || window.location.hash || pendingResetToken() !== null) return;
   try {
     if (Date.now() - Number(sessionStorage.getItem("gdna_sso_pulled")) < 30_000) return;
     sessionStorage.setItem("gdna_sso_pulled", String(Date.now()));
