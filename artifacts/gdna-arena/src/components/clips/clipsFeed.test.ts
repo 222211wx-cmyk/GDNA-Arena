@@ -155,6 +155,7 @@ describe("Clips autoplay feed", () => {
     await mount();
     q("clips-share").click();
     for (const id of ["whatsapp", "facebook", "telegram", "x", "instagram", "tiktok"]) expect(q(`share-${id}`)).toBeTruthy();
+    expect(q("share-download")).toBeTruthy();
     q("clips-more").click();
     expect(document.querySelector('[data-testid="more-share"]')).toBeNull();
     expect(q("more-install")).toBeTruthy();

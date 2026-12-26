@@ -50,6 +50,8 @@ const T = {
   ownerOnly: ["لصاحب المقطع فقط", "لمول المقطع بوحدو", "Owner only", "Réservé au propriétaire", "Solo el propietario", "Nur für den Eigentümer"],
   speed: ["سرعة التشغيل", "السرعة", "Speed", "Vitesse", "Velocidad", "Tempo"],
   pasteHint: ["Instagram و TikTok: يُنسخ الرابط، ثم الصقه داخل التطبيق.", "Instagram و TikTok: الرابط كيتنسخ، لصقو فالتطبيق.", "Instagram and TikTok: the link is copied, paste it in the app.", "Instagram et TikTok : le lien est copié, collez-le dans l’application.", "Instagram y TikTok: el enlace se copia, pégalo en la app.", "Instagram und TikTok: Der Link wird kopiert, füge ihn in der App ein."],
+  sendVideo: ["إرسال ملف الفيديو", "صيفط الفيديو", "Send the video file", "Envoyer la vidéo", "Enviar el video", "Video senden"],
+  download: ["تنزيل الفيديو", "تيليشارجي الفيديو", "Download the video", "Télécharger la vidéo", "Descargar el video", "Video herunterladen"],
   editTitle: ["تعديل العنوان", "بدل العنوان", "Edit title", "Modifier le titre", "Editar título", "Titel ändern"],
   ok: ["تم", "تم", "Done", "Enregistré", "Hecho", "Fertig"],
   fullscreen: ["ملء الشاشة", "الشاشة كاملة", "Full screen", "Plein écran", "Pantalla completa", "Vollbild"],

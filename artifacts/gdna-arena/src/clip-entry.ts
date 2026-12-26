@@ -54,12 +54,12 @@ const studio = mountStudio(composer, {
 });
 let clips: ClipsController | null = null;
 let lastFocusBeforeComposer: HTMLElement | null = null;
-function openComposer() {
+function openComposer(shared?: File) {
   lastFocusBeforeComposer = document.activeElement as HTMLElement;
   clips?.pause();
   composer.hidden = false;
   searchBar.element.hidden = true;
-  studio.open();
+  studio.open(shared);
 }
 function closeComposer() {
   if (/\/publi(er|sh)$/.test(window.location.pathname.replace(/\/$/, ""))) {
@@ -73,6 +73,20 @@ function closeComposer() {
 }
 // Back closes the composer first, like any other layer over the feed.
 registerNavigationLayer({ priority: 20, active: () => !composer.hidden, back: () => { closeComposer(); return openComposer; } });
+// A video shared from another app waits in the cache the service worker filled.
+async function openSharedVideo() {
+  if (new URLSearchParams(window.location.search).get("shared") !== "1") return;
+  window.history.replaceState(null, "", window.location.pathname);
+  const cache = await caches.open("gdna-share-in");
+  const key = new URL(`${BASE}share-in-file`, window.location.origin).href;
+  const stored = await cache.match(key);
+  if (!stored) return;
+  await cache.delete(key);
+  const blob = await stored.blob();
+  openComposer(new File([blob], decodeURIComponent(stored.headers.get("X-File-Name") || "video.mp4"), { type: blob.type }));
+}
+if ("caches" in window) void openSharedVideo().catch(() => {});
+
 function mountClipsFeed() {
   clips?.destroy();
   try {

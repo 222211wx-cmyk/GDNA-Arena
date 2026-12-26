@@ -249,3 +249,21 @@ self.addEventListener("notificationclick", event => {
     event.waitUntil(gdnaFocusOrOpen(gdnaAppUrl(callId, "")));
   }
 });
+// Web Share Target: a video goes to the Clips studio, a link or text to Messages as before.
+self.addEventListener("fetch", event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== "POST" || url.href.split("?")[0] !== new URL("share-in", self.registration.scope).href) return;
+  event.respondWith((async () => {
+    const form = await event.request.formData();
+    const video = form.get("video");
+    if (video && typeof video !== "string" && video.size) {
+      const cache = await caches.open("gdna-share-in");
+      await cache.put(new URL("share-in-file", self.registration.scope).href,
+        new Response(video, { headers: { "Content-Type": video.type, "X-File-Name": encodeURIComponent(video.name) } }));
+      return Response.redirect(new URL("clips?shared=1", self.registration.scope).href, 303);
+    }
+    const target = new URL("messages", self.registration.scope);
+    for (const key of ["title", "text", "url"]) if (form.get(key)) target.searchParams.set(key, form.get(key));
+    return Response.redirect(target.href, 303);
+  })());
+});

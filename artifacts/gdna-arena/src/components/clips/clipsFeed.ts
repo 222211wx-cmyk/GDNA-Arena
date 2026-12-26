@@ -1002,6 +1002,33 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
         void navigator.share({ title: item.clip.title, url }).then(() => recordShare(item), () => {});
       }, "share-native");
     }
+    // Export: the video file itself, for apps and platforms that take a file rather than a link.
+    if (item.clip.media_type !== "audio" && !isImage(item.clip)) {
+      const videoFile = async () => {
+        toast(t("loading"));
+        const response = await fetch(sourceFor(item.clip));
+        if (!response.ok) throw new Error(String(response.status));
+        const blob = await response.blob();
+        const type = blob.type || "video/mp4";
+        return new File([blob], `gdna-arena-${item.clip.id}.${type.includes("webm") ? "webm" : type.includes("quicktime") ? "mov" : "mp4"}`, { type });
+      };
+      if (typeof navigator.canShare === "function") {
+        row(card, t("sendVideo"), () => {
+          void videoFile().then(file => navigator.share({ files: [file] })).then(() => recordShare(item))
+            .catch((error: Error) => { if (error.name !== "AbortError") toast(t("failed")); });
+        }, "share-file");
+      }
+      row(card, t("download"), () => {
+        void videoFile().then(file => {
+          const a = el("a");
+          a.href = URL.createObjectURL(file);
+          a.download = file.name;
+          a.click();
+          window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+          recordShare(item);
+        }).catch(() => toast(t("failed")));
+      }, "share-download");
+    }
     const grid = el("div", "ac-shares");
     const network = (id: string, name: string, href: string, copyFirst = false) => {
       const a = el("a", "ac-row", name);
