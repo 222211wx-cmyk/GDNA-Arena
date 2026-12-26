@@ -381,9 +381,82 @@ export async function sendBrowserIncomingCallPush(input: IncomingCallPush): Prom
     expiresAt: input.expiresAt.toISOString(),
     url: `/messages?callId=${encodeURIComponent(input.callId)}`,
   });
-  await sendBrowserCallPayload(
-    input.calleeId, input.callId, "INCOMING_CALL", payload, ttl, input.expiresAt.getTime(),
+  const ring = (attempt: number) => sendBrowserCallPayload(
+    input.calleeId, input.callId, "INCOMING_CALL", payload, ttl, input.expiresAt.getTime(), attempt,
   );
+  // A web notification sounds once. Repeating it while the invitation is still
+  // ringing makes a locked phone keep alerting; answered/ended calls are
+  // skipped by the durable status check before every send.
+  for (const [index, delayMs] of RING_REPEAT_DELAYS_MS.entries()) {
+    if (delayMs >= remainingSeconds * 1_000) break;
+    setTimeout(() => { void ring(index + 1).catch(() => {}); }, delayMs).unref();
+  }
+  await ring(0);
+}
+
+const RING_REPEAT_DELAYS_MS = [7_000, 14_000, 21_000];
+
+async function activeSubscriptions(userId: number) {
+  const activeSessions = await pool.query<{ sid: string }>(
+    `SELECT s.sid FROM user_sessions s JOIN users u ON u.id=$1
+      WHERE s.sess->>'userId'=$1::text AND s.expire > NOW()
+        AND COALESCE(s.sess->>'credentialEpoch','0')=u.credential_epoch::text`,
+    [userId],
+  );
+  const activeHashes = activeSessions.rows.map(row => browserPushSessionHash(row.sid));
+  if (!activeHashes.length) {
+    await pool.query(`DELETE FROM browser_push_subscriptions WHERE user_id = $1`, [userId]);
+    return null;
+  }
+
+  await pool.query(
+    `DELETE FROM browser_push_subscriptions
+      WHERE user_id = $1 AND NOT (session_hash = ANY($2::text[]))`,
+    [userId, activeHashes],
+  );
+  const subscriptions = await pool.query<{
+    id: number;
+    endpoint: string;
+    encrypted_keys: string;
+  }>(
+    `SELECT id, endpoint, encrypted_keys
+       FROM browser_push_subscriptions
+      WHERE user_id = $1 AND session_hash = ANY($2::text[])`,
+    [userId, activeHashes],
+  );
+  return { sessions: activeHashes.length, rows: subscriptions.rows };
+}
+
+/** Message and group-invitation wake-ups. The caller sends this once per event. */
+export async function sendBrowserUserPush(
+  userId: number,
+  data: Record<string, string>,
+  ttl: number,
+): Promise<void> {
+  const active = await activeSubscriptions(userId);
+  if (!active?.rows.length) return;
+  const keys = await durableVapidKeys();
+  webPush.setVapidDetails(vapidSubject(), keys.publicKey, keys.privateKey);
+  await Promise.allSettled(active.rows.map(async subscription => {
+    if (!isAllowedBrowserPushEndpoint(subscription.endpoint)) return;
+    try {
+      const subscriptionKeys = decryptJson<{ p256dh: string; auth: string }>(subscription.encrypted_keys);
+      await webPush.sendNotification(
+        { endpoint: subscription.endpoint, keys: subscriptionKeys },
+        JSON.stringify(data),
+        { TTL: ttl, timeout: 5_000, urgency: "high" },
+      );
+    } catch (error) {
+      const statusCode = (error as { statusCode?: unknown } | null)?.statusCode;
+      logger.warn({
+        type: data.type,
+        statusCode: typeof statusCode === "number" ? statusCode : null,
+      }, "[WEB_PUSH] Delivery failed");
+      if (statusCode === 404 || statusCode === 410) {
+        await pool.query(`DELETE FROM browser_push_subscriptions WHERE id = $1`, [subscription.id]);
+      }
+    }
+  }));
 }
 
 /** Closes ringing cards on every callee installation after a durable terminal transition. */
@@ -414,11 +487,12 @@ async function sendBrowserCallPayload(
   payload: string,
   ttl: number,
   expiresAt?: number,
+  attempt = 0,
 ): Promise<void> {
   const queueKey = `${calleeId}:${callId}`;
   const previous = callDeliveryQueues.get(queueKey) ?? Promise.resolve();
   const current = previous.catch(() => {}).then(() =>
-    sendBrowserCallPayloadNow(calleeId, callId, notificationType, payload, ttl, expiresAt));
+    sendBrowserCallPayloadNow(calleeId, callId, notificationType, payload, ttl, expiresAt, attempt));
   callDeliveryQueues.set(queueKey, current);
   try {
     await current;
@@ -436,38 +510,14 @@ async function sendBrowserCallPayloadNow(
   payload: string,
   ttl: number,
   expiresAt?: number,
+  attempt = 0,
 ): Promise<void> {
   if (expiresAt !== undefined && expiresAt <= Date.now()) return;
   const keys = await durableVapidKeys();
-  const activeSessions = await pool.query<{ sid: string }>(
-    `SELECT s.sid FROM user_sessions s JOIN users u ON u.id=$1
-      WHERE s.sess->>'userId'=$1::text AND s.expire > NOW()
-        AND COALESCE(s.sess->>'credentialEpoch','0')=u.credential_epoch::text`,
-    [calleeId],
-  );
-  const activeHashes = activeSessions.rows.map(row => browserPushSessionHash(row.sid));
-  if (!activeHashes.length) {
-    await pool.query(`DELETE FROM browser_push_subscriptions WHERE user_id = $1`, [calleeId]);
-    return;
-  }
-
-  await pool.query(
-    `DELETE FROM browser_push_subscriptions
-      WHERE user_id = $1 AND NOT (session_hash = ANY($2::text[]))`,
-    [calleeId, activeHashes],
-  );
-  const subscriptions = await pool.query<{
-    id: number;
-    endpoint: string;
-    encrypted_keys: string;
-  }>(
-    `SELECT id, endpoint, encrypted_keys
-       FROM browser_push_subscriptions
-      WHERE user_id = $1 AND session_hash = ANY($2::text[])`,
-    [calleeId, activeHashes],
-  );
+  const active = await activeSubscriptions(calleeId);
+  if (!active) return;
   logger.info({
-    notificationType, sessions: activeHashes.length, installations: subscriptions.rowCount,
+    notificationType, attempt, sessions: active.sessions, installations: active.rows.length,
   }, "[WEB_PUSH] Matching active installations");
   webPush.setVapidDetails(vapidSubject(), keys.publicKey, keys.privateKey);
 
@@ -485,7 +535,7 @@ async function sendBrowserCallPayloadNow(
     : Math.min(ttl, Math.floor((expiresAt - Date.now()) / 1_000));
   if (remainingTtl() <= 0) return;
 
-  const results = await Promise.allSettled(subscriptions.rows.map(async subscription => {
+  const results = await Promise.allSettled(active.rows.map(async subscription => {
     if (!isAllowedBrowserPushEndpoint(subscription.endpoint)) {
       await pool.query(`DELETE FROM browser_push_subscriptions WHERE id = $1`, [subscription.id]);
       return;
@@ -496,7 +546,7 @@ async function sendBrowserCallPayloadNow(
        VALUES ($1, $2, $3)
        ON CONFLICT (subscription_id, call_id, notification_type) DO NOTHING
        RETURNING id`,
-      [subscription.id, callId, notificationType],
+      [subscription.id, callId, attempt ? `${notificationType}:${attempt}` : notificationType],
     );
     const claimId = claim.rows[0]?.id;
     if (!claimId) return;

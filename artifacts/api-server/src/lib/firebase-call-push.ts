@@ -12,7 +12,7 @@ import {
   type CallStateDocumentReference,
 } from "./call-state-db";
 import { DEFERRED_INVITATION_TTL_MS } from "./deferred-call-policy";
-import { sendBrowserCallTerminalPush, sendBrowserIncomingCallPush } from "./browser-push";
+import { sendBrowserCallTerminalPush, sendBrowserIncomingCallPush, sendBrowserUserPush } from "./browser-push";
 import { sendExpoPush } from "./expo-push";
 import { pushText } from "./push-texts";
 import { sendNativeIncomingCallPush } from "./native-call-push";
@@ -475,6 +475,12 @@ export async function sendAuthoritativeGroupCallPush(input: {
     title: "مكالمة جماعية واردة", body: "افتح Amis للتحقق من المكالمة",
     data: { type: "group-call", callId: input.callId, roomId: String(input.roomId), recipientId: String(input.recipientId) }, ttl: INCOMING_PUSH_TTL_SECONDS,
   }).catch(() => {});
+  await sendBrowserUserPush(input.recipientId, {
+    type: "INCOMING_GROUP_CALL",
+    callId: input.callId,
+    roomId: String(input.roomId),
+    title: `مكالمة جماعية واردة من ${input.callerName}`,
+  }, INCOMING_PUSH_TTL_SECONDS).catch(() => console.warn("[WebPush] Group invitation wake-up unavailable"));
   try {
     const services = await loadServices();
     await sendPush(services, input.recipientId, {
@@ -949,6 +955,9 @@ export async function sendNewMessagePush(
     data: { type: "message", roomId: String(input.roomId), messageId: String(input.messageId), recipientId: String(userId) },
     ttl: MESSAGE_PUSH_TTL_SECONDS,
   }).catch(() => {});
+  // Standards-based Web Push does not need Firebase.
+  await sendBrowserUserPush(userId, newMessagePushPayload({ ...input, lang }), MESSAGE_PUSH_TTL_SECONDS)
+    .catch(() => console.warn("[WebPush] Message wake-up unavailable"));
   try {
     const services = await loadServices();
     await sendPush(

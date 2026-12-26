@@ -421,7 +421,6 @@ export function attachSignalingServer(httpServer: Server, sessionMiddleware: Req
             callee: { id: callee.id, name: callee.username.toLowerCase(), avatar: null }, type: msg.video ? "video" : "voice",
             deferredMedia: msg.deferredMedia === true, transport: msg.deferredMedia ? { provider: "webrtc", version: 1 } : (msg.transport ?? { provider: offeredProvider, version: 1 }),
             initialOffer: msg.offer, latestOffer: msg.offer, e2e: undefined, callerDeviceId: self.deviceId, callerSessionId: self.sessionId,
-            notifyOffline: ![...(byUserId.get(callee.id) ?? [])].some(client => client.ws.readyState === WebSocket.OPEN),
           });
           self.observedCalls.add(record.callId);
           // Persistence is complete before call-ready. Remote replicas receive
