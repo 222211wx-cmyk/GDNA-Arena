@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@workspace/gdna-ds/com
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@workspace/gdna-ds/components/ui/sheet";
 import { citizenMediaSrc } from "@/lib/citizen";
 import { useFollowCitizen, useUploadProfileMedia, type CitizenProfile } from "@/hooks/use-citizen";
-import { ProfileToolbar, useProfilePosts, PostsList, MediaGrid, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
+import { ShareButton, ProfileToolbar, useProfilePosts, PostsList, MediaGrid, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
 import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -26,7 +26,10 @@ export function FacebookProfile({
   citizen, onMessage, tools,
 }: { citizen: CitizenProfile; onMessage: (c: CitizenProfile) => void; tools?: React.ReactNode }) {
   const ct = useCt();
-  const [menuOpen, setMenuOpen] = useState(false);
+  // ⋯ acts on this profile (photos, link); ☰ is the tools and settings. They share one panel.
+  const [menu, setMenu] = useState<"actions" | "tools" | null>(null);
+  const [panel, setPanel] = useState<"actions" | "tools">("tools");
+  const openMenu = (which: "actions" | "tools") => { setPanel(which); setMenu(which); };
   // A profile always opens at its top (cover first), never at the scroll position of the previous list.
   useEffect(() => { window.scrollTo(0, 0); }, [citizen.username]);
   const [ver, setVer] = useState(0);
@@ -45,8 +48,8 @@ export function FacebookProfile({
       <div className="flex items-center justify-between px-2 py-1">
         <Button variant="ghost" size="icon" aria-label={ct("back")} onClick={() => window.history.back()} data-testid="fb-back"><ArrowRight className="size-5" /></Button>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label={ct("more")} onClick={() => setMenuOpen(true)} data-testid="fb-dots"><MoreHorizontal className="size-5" /></Button>
-          <Button variant="ghost" size="icon" aria-label={ct("profile_menu")} onClick={() => setMenuOpen(true)} data-testid="fb-menu"><Menu className="size-5" /></Button>
+          <Button variant="ghost" size="icon" aria-label={ct("more")} onClick={() => openMenu("actions")} data-testid="fb-dots"><MoreHorizontal className="size-5" /></Button>
+          <Button variant="ghost" size="icon" aria-label={ct("profile_menu")} onClick={() => openMenu("tools")} data-testid="fb-menu"><Menu className="size-5" /></Button>
         </div>
       </div>
 
@@ -151,14 +154,14 @@ export function FacebookProfile({
         </TabsContent>
       </Tabs>
 
-      <ProfileMenu open={menuOpen} onOpenChange={setMenuOpen} citizen={citizen} onPrivacyChanged={() => setVer(v => v + 1)} />
+      <ProfileMenu panel={panel} open={menu !== null} onOpenChange={v => { if (!v) setMenu(null); }} citizen={citizen} onPrivacyChanged={() => setVer(v => v + 1)} />
       <BottomNav />
     </div>
   );
 }
 
 /** Tools and settings of THIS profile only. Site settings and phone settings are separate screens. */
-function ProfileMenu({ open, onOpenChange, citizen, onPrivacyChanged }: { open: boolean; onOpenChange: (v: boolean) => void; citizen: CitizenProfile; onPrivacyChanged: () => void }) {
+function ProfileMenu({ panel, open, onOpenChange, citizen, onPrivacyChanged }: { panel: "actions" | "tools"; open: boolean; onOpenChange: (v: boolean) => void; citizen: CitizenProfile; onPrivacyChanged: () => void }) {
   const ct = useCt();
   const [, navigate] = useLocation();
   const upload = useUploadProfileMedia();
@@ -221,8 +224,8 @@ function ProfileMenu({ open, onOpenChange, citizen, onPrivacyChanged }: { open: 
             </button>
             {logoutFailed && <p role="alert" className="px-3 text-sm text-destructive">{ct("set_logout_failed")}</p>}
           </div>
-        ) : (
-        <div className="mt-2 space-y-1">
+        ) : panel === "actions" ? (
+        <div className="mt-2 space-y-1" data-testid="fb-actions">
           {citizen.isSelf && (<>
             <input ref={avatarInput} type="file" accept="image/*" hidden onChange={pick("avatar")} data-testid="fb-input-avatar" />
             <input ref={coverInput} type="file" accept="image/*" hidden onChange={pick("cover")} data-testid="fb-input-cover" />
@@ -235,6 +238,10 @@ function ProfileMenu({ open, onOpenChange, citizen, onPrivacyChanged }: { open: 
               <ImageIcon className="size-5 text-muted-foreground" /><span className="flex-1">{ct("change_cover")}</span>
             </button>
           </>)}
+          <ShareButton username={citizen.username} iconOnly={false} />
+        </div>
+        ) : (
+        <div className="mt-2 space-y-1" data-testid="fb-tools">
           {item(<Users className="size-5" />, ct("friends_contacts"), "/messages?contacts=add", "fb-menu-friends")}
           {citizen.isSelf && item(<LayoutDashboard className="size-5" />, ct("creator_dash"), "/dashboard", "fb-menu-dashboard")}
           {citizen.isSelf && (
