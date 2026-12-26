@@ -11,6 +11,7 @@ import { pool } from "@workspace/db";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { canonicalHost, serveWebApp } from "./lib/web-app";
 import { startFirebaseCallExpirationSweep } from "./lib/firebase-call-push";
 import { trustedOrigins, cookieDomain, withRequestHost } from "./lib/app-origins.js";
 import { clipAwareJsonBody } from "./lib/clip-metadata-json.js";
@@ -23,6 +24,7 @@ const app: Express = express();
 // Behind the Railway edge proxy (was Replit router) — needed for correct client IPs (rate
 // limiting) and secure cookies in production.
 app.set("trust proxy", 1);
+canonicalHost(app);
 
 // ── Security headers ─────────────────────────────────────────────────────────
 app.use(
@@ -291,11 +293,7 @@ app.use("/api", router);
 // Serve the built GDNA Arena web app at the domain root (SPA fallback for non-API routes).
 const webRoot = process.env.WEB_DIST_DIR || path.resolve(process.cwd(), "artifacts/gdna-arena/dist/public");
 if (existsSync(path.join(webRoot, "index.html"))) {
-  app.use(express.static(webRoot, { index: "index.html", maxAge: "1h", setHeaders: (res, file) => {
-    if (/(sw\.js|\.html)$/.test(file)) res.setHeader("Cache-Control", "no-cache");
-    else if (file.includes(`${path.sep}assets${path.sep}`)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-  } }));
-  app.get(/^\/(?!api(\/|$)).*/, (_req, res) => res.sendFile(path.join(webRoot, "index.html")));
+  serveWebApp(app, webRoot);
 }
 
 // Postgres call state is durable, so expiration cannot depend on a process

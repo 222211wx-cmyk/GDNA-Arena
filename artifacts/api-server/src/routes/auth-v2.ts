@@ -334,7 +334,8 @@ router.post(`${BASE}/forgot/email/send`, async (req, res) => {
     const userId = found.rows[0]?.user_id;
     if (userId) {
       const token = await mintResetToken(userId, email);
-      const base = (process.env.APP_PUBLIC_URL || "https://www.gdnaarena.app").replace(/\/$/, "");
+      // www once served a stale build; a configured www address is sent to the apex.
+      const base = (process.env.APP_PUBLIC_URL || "https://gdnaarena.app").replace(/\/$/, "").replace("//www.gdnaarena.app", "//gdnaarena.app");
       // Asked from the Hassania page: the link brings the user back there.
       const arena = arenaOrigin();
       const link = source(req.body?.source) && arena ? `${arena}/hassania-agadir/login` : `${base}/login`;

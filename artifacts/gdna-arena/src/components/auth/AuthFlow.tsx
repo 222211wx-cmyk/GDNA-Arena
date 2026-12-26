@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { clearResetToken, pendingResetToken } from "@/lib/reset-link";
 import { ArrowLeftRight, Loader2, RefreshCw } from "lucide-react";
 import { registrationCopy } from "@/i18n/registration-copy";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
@@ -86,7 +87,7 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
   const { lang } = useLang();
   const copy = authCopy(lang);
   const { authV2 } = useAuth();
-  const [view, setView] = useState<AuthView>(initial);
+  const [view, setView] = useState<AuthView>(() => pendingResetToken() ? "forgot-new" : initial);
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -101,7 +102,7 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
   const remember = true;
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<{ id: string; masked: string } | null>(null);
-  const [resetToken, setResetToken] = useState("");
+  const [resetToken] = useState(() => pendingResetToken() ?? "");
   const [newPassword, setNewPassword] = useState("");
   const [options, setOptions] = useState<ChannelOption[]>([]);
   const [sent, setSent] = useState(false);
@@ -110,9 +111,7 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
   const [lastChannel, setLastChannel] = useState<ChannelOption["channel"] | null>(null);
   // The reset link from email lands on /login#reset-token=…; jump straight to the new-password step and drop the token from the URL.
   useEffect(() => {
-    const m = /#reset-token=([^&]+)/.exec(window.location.hash);
-    if (!m) return;
-    setResetToken(decodeURIComponent(m[1]));
+    if (!window.location.hash.startsWith("#reset-token=")) return;
     setView("forgot-new");
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
@@ -172,6 +171,7 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
     e.preventDefault();
     void run(async () => {
       await v2("forgot/reset", { resetToken, newPassword });
+      clearResetToken();
       setPassword(""); setNewPassword(""); go("login-email"); setNotice(copy.passwordChanged);
     });
   };
