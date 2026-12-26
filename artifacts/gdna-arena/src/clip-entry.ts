@@ -95,8 +95,10 @@ function mountClipsFeed() {
 }
 document.body.dataset.clipReady = "true";
 const path = window.location.pathname.replace(/\/$/, "");
-if (path.endsWith("/profil") || path.endsWith("/boite")) {
-  mountPage(clipsRoot, path.endsWith("/profil") ? "profil" : "boite", openComposer);
+if (path.endsWith("/profil")) {
+  window.location.replace(`${BASE}u/me`); // one profile for the whole platform
+} else if (path.endsWith("/boite")) {
+  mountPage(clipsRoot, "boite", openComposer);
 } else {
   mountClipsFeed();
 }

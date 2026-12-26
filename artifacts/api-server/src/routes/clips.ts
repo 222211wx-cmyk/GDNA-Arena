@@ -13,6 +13,7 @@ import {
   clipDownloadExtension, MAX_NEW_CLIP_BYTES,
 } from "../lib/clip-upload-protocol.js";
 import { validateContent } from "../lib/moderate.js";
+import { citizenFeedAuthor } from "../lib/citizen-feed-author.js";
 import { retiredClipUploadsRouter } from "./clip-upload-retired.js";
 
 // ─── CLIPS — كليبسز (Clips-style stories and original declarations) ──────────
@@ -416,13 +417,20 @@ router.get("/clips/feed", createClipsFeedHandler({
                 c.views, c.created_at, c.thumbnail_object_name, c.category, c.matricule, c.media_type,
                 json_build_object(
                   'id', c.user_id,
-                  'username', c.username,
-                  'avatarUrl', COALESCE(NULLIF(to_jsonb(u)->>'avatar_url',''), NULLIF(to_jsonb(u)->>'avatar',''))
+                  'username', u.username,
+                  'displayName', p.display_name,
+                  'avatarUrl', p.avatar_url,
+                  'visibility', p.visibility,
+                  'avatarVisibility', p.field_visibility->>'avatarUrl',
+                  'friend', EXISTS(SELECT 1 FROM user_follows WHERE follower_id=$1 AND following_id=c.user_id)
+                    AND EXISTS(SELECT 1 FROM user_follows WHERE follower_id=c.user_id AND following_id=$1),
+                  'blocked', EXISTS(SELECT 1 FROM citizen_blocks WHERE (blocker_id=$1 AND blocked_id=c.user_id) OR (blocker_id=c.user_id AND blocked_id=$1))
                 ) AS author,
                 (SELECT COUNT(*) FROM clip_bookmarks b WHERE b.clip_id=c.id)::int AS "saveCount",
                 (SELECT COUNT(*) FROM clip_shares s WHERE s.clip_id=c.id)::int AS "shareCount",
                 EXISTS(SELECT 1 FROM clip_bookmarks b WHERE b.clip_id=c.id AND b.user_id=$1) AS saved
          FROM clips c JOIN users u ON u.id=c.user_id
+         LEFT JOIN citizen_profiles p ON p.user_id=c.user_id
          WHERE c.is_frozen = FALSE AND c.object_name IS NOT NULL AND c.object_name <> ''
            AND ($2::text = '%%' OR c.title ILIKE $2 ESCAPE '\'
              OR c.code ILIKE $2 ESCAPE '\' OR c.username ILIKE $2 ESCAPE '\'
@@ -435,10 +443,7 @@ router.get("/clips/feed", createClipsFeedHandler({
       await client.query("COMMIT");
       return rows.map(row => ({
         ...row,
-        author: {
-          ...row.author,
-          avatarUrl: publicAvatarUrl(row.author?.avatarUrl),
-        },
+        author: citizenFeedAuthor(row.author, viewerId),
       }));
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
