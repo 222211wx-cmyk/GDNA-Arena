@@ -4,6 +4,8 @@ import { Toaster } from "@workspace/gdna-ds/components/ui/toaster";
 import { TooltipProvider } from "@workspace/gdna-ds/components/ui/tooltip";
 import { useEffect, useLayoutEffect } from "react";
 import { BackButton } from "@/components/layout/back-button";
+import { ArenaReturnBar } from "@/components/layout/arena-return-bar";
+import { arenaBack } from "@/lib/arena-return";
 import { isMessagesEntryPath, MESSAGES_ENTRY_PATH, messagesReturnPath } from "@/lib/messages-entry";
 
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -288,7 +290,7 @@ function Router() {
     return (
       <div className="min-h-screen flex flex-col bg-white text-neutral-900">
         <ArenaDocumentTitle />
-        <ProfileMiniHeader />
+        {arenaBack ? <><BackButton /><ArenaReturnBar href={arenaBack} /></> : <ProfileMiniHeader />}
         <PageWrapper />
         <CookieBanner />
       <DisplaySavedToast />
@@ -302,7 +304,15 @@ function Router() {
       <ArenaDocumentTitle />
       <div className="sticky top-0 z-50">
       {isMessagesEntry ? (
-        <BackButton compact><LanguageSwitcher /><MessagesMenu /></BackButton>
+        <>
+          <BackButton compact><LanguageSwitcher /><MessagesMenu /></BackButton>
+          {arenaBack && <ArenaReturnBar href={arenaBack} tools={false} />}
+        </>
+      ) : arenaBack ? (
+        <>
+          <BackButton />
+          <ArenaReturnBar href={arenaBack} />
+        </>
       ) : (
         <>
           <BackButton />
@@ -311,7 +321,7 @@ function Router() {
       )}
       </div>
       <PageWrapper />
-      {!isChoiceEntry && !isMessagesEntry && <Footer />}
+      {!isChoiceEntry && !isMessagesEntry && !arenaBack && <Footer />}
       <CookieBanner />
       <AgeGate />
       <GeoBlock />
