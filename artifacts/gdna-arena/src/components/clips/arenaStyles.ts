@@ -20,7 +20,7 @@ export const arenaCss = `
 .ac-chrome button,.ac-chrome a{pointer-events:auto}
 .ac-chrome svg{filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))}
 .ac-top{position:absolute;left:0;right:0;top:env(safe-area-inset-top);height:44px;display:flex;align-items:center;gap:6px;padding:0 8px}
-.ac-title{flex:1;text-align:center;color:#facc15!important;font-size:13px!important;font-weight:800!important;border-bottom:2px solid #facc15!important;height:30px}
+.ac-title{flex:1;text-align:center;color:#facc15!important;font-size:13px!important;font-weight:800!important;border-bottom:2px solid #facc15!important;height:30px;display:grid;place-items:center}
 .ac button.ac-dot,.ac a.ac-dot{width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;flex:none}
 .ac .ac-dot svg{width:18px;height:18px}
 .ac-slot{width:32px;height:32px;flex:none}
