@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { pool as nullablePool } from "@workspace/db";
+import { logger } from "./logger";
 import { getSmsProvider } from "./sms";
 import { OtpChannel, channelEnabled, deliverOtp, isOtpChannel } from "./otp-channels";
 
@@ -15,6 +16,23 @@ const OTP_MAX_ATTEMPTS = 5;
 const OTP_MAX_PER_HOUR = 6;
 export const DEVICE_COOKIE = "gdna_device";
 export const DEVICE_TTL_MS = 400 * 24 * 60 * 60 * 1000;
+
+// Production has auth_offline_recovery_revocations without credential_epoch, which made account
+// deletion, password change and password reset fail. Additive repair; each statement runs on its
+// own and a failure is logged without blocking sign-in.
+async function repairRevocationsTable(): Promise<void> {
+  for (const statement of [
+    `CREATE TABLE IF NOT EXISTS auth_offline_recovery_revocations (
+       user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+       credential_epoch integer NOT NULL,
+       created_at timestamptz NOT NULL DEFAULT now())`,
+    `ALTER TABLE auth_offline_recovery_revocations ADD COLUMN IF NOT EXISTS credential_epoch integer NOT NULL DEFAULT 0`,
+    `ALTER TABLE auth_offline_recovery_revocations ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now()`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS auth_offline_recovery_revocations_user_uniq ON auth_offline_recovery_revocations (user_id)`,
+  ]) {
+    await pool.query(statement).catch((err: Error) => logger.error(`auth_offline_recovery_revocations repair failed: ${err.message}`));
+  }
+}
 
 export const authSchemaReady: Promise<void> = pool.query(`
   CREATE TABLE IF NOT EXISTS auth_profiles (
@@ -64,7 +82,7 @@ export const authSchemaReady: Promise<void> = pool.query(`
     created_at    timestamptz NOT NULL DEFAULT now()
   );
   CREATE INDEX IF NOT EXISTS auth_pending_citizens_email_idx ON auth_pending_citizens (LOWER(email));
-`).then(() => undefined);
+`).then(repairRevocationsTable);
 
 const secret = () => process.env.SESSION_SECRET ?? "gdna-arena-dev-secret";
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");

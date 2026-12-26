@@ -9,6 +9,14 @@ export function isOtpChannel(value: unknown): value is OtpChannel {
   return typeof value === "string" && (OTP_CHANNELS as readonly string[]).includes(value);
 }
 
+/** Logs why Resend refused a send. The reason is in the message itself so it shows in any log view. */
+async function mailRefused(what: string, res: Response): Promise<Error> {
+  const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 500);
+  const message = `${what} (${res.status}) Resend response: ${body}`;
+  logger.error(message);
+  return new Error(message);
+}
+
 const prod = () => process.env.NODE_ENV === "production";
 
 function twilioCredentials(): { sid: string; token: string } | null {
@@ -61,7 +69,7 @@ export async function deliverOtp(channel: OtpChannel, destination: string, code:
       }),
       signal: timeout(),
     });
-    if (!res.ok) throw new Error(`Email delivery failed (${res.status})`);
+    if (!res.ok) throw await mailRefused("Email delivery failed", res);
     return;
   }
   // Only reachable outside production without credentials: the code goes to the mock outbox and the log.
@@ -83,6 +91,6 @@ export async function sendResetEmail(to: string, link: string): Promise<boolean>
     }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!res.ok) throw new Error(`Reset email failed (${res.status})`);
+  if (!res.ok) throw await mailRefused("Reset email failed", res);
   return true;
 }
