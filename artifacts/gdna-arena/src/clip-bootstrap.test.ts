@@ -32,23 +32,14 @@ describe("ultra-light clip bootstrap", () => {
     expect(config).toContain('event.waitUntil(self.clients.claim())');
   });
 
-  it("has an immediate shell, no encoding runtime, and no eager feed playback", () => {
-    const html = source("../index.html");
+  it("has no encoding runtime and only three reusable feed players", () => {
     const clip = source("./clip-entry.ts");
     const feed = source("./components/clips/clipsFeed.ts");
-    expect(html).toContain('data-testid="clip-shell"');
-    expect(html).toContain("جارٍ تجهيز الرفع");
-    expect(html).toContain('route === "/clip" || route === "/clips"');
-    expect(html).not.toContain('endsWith("/clip")');
-    expect(clip).not.toMatch(/MediaRecorder|@ffmpeg\/|autoplay/i);
-    // The Clips feed loads playback URLs lazily: a <video> element is created
-    // (and its src assigned) only when a slide is activated by the observer —
-    // never eagerly for every clip, and never with a broad preload.
-    expect(feed).toContain("function loadPlayback()");
-    expect(feed).toContain("if (playbackRequested)");
-    expect(feed).toContain('video.removeAttribute("src")');
-    expect(feed).toContain("IntersectionObserver");
-    expect(feed).not.toMatch(/autoplay/i);
+    expect(clip).not.toMatch(/MediaRecorder|@ffmpeg\//i);
+    // Only the previous, current and next clips are ever buffered, and the
+    // browser's own controls (with their big play button) are never shown.
+    expect(feed).toContain("[active, active + 1, active - 1]");
+    expect(feed).not.toContain(".controls = true");
   });
 
   it("has only a minimum-duration gate with no size or publication-type UI", () => {

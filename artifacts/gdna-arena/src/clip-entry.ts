@@ -8,6 +8,7 @@ import { mountStudio } from "./components/clips/studio";
 import { clipOverlayCss } from "./components/clips/clipOverlayStyles";
 import { clipsShellCss } from "./components/clips/clipsStyles";
 import { mountClips, type ClipsController } from "./components/clips/clipsFeed";
+import { registerNavigationLayer } from "./lib/navigation-layers";
 
 // ── شروط النشر ديال المواطن ──
 const BASE = import.meta.env.BASE_URL;
@@ -70,6 +71,8 @@ function closeComposer() {
   clips?.resume();
   lastFocusBeforeComposer?.focus();
 }
+// Back closes the composer first, like any other layer over the feed.
+registerNavigationLayer({ priority: 20, active: () => !composer.hidden, back: () => { closeComposer(); return openComposer; } });
 function mountClipsFeed() {
   clips?.destroy();
   try {
@@ -99,4 +102,3 @@ if (path.endsWith("/profil") || path.endsWith("/boite")) {
 }
 if (/\/publi(er|sh)$/.test(path)) openComposer();
 
-import "./components/clips/clipsPlusLink";

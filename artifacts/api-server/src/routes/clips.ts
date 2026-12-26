@@ -164,6 +164,17 @@ const CLIP_SUPPORT_SQL = `
         PRIMARY KEY (clip_id, user_id)
       );
       CREATE INDEX IF NOT EXISTS clip_shares_user_idx ON clip_shares (user_id);
+      CREATE TABLE IF NOT EXISTS clip_favorites (
+        clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (clip_id, user_id)
+      );
+      CREATE TABLE IF NOT EXISTS clip_preferences (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        sound_on BOOLEAN NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
       CREATE TABLE IF NOT EXISTS clip_storage_cleanup (
         object_name TEXT PRIMARY KEY,
         clip_id INTEGER NOT NULL,
@@ -281,6 +292,17 @@ export async function ensureClipsTables(): Promise<void> {
       CREATE INDEX IF NOT EXISTS clip_comments_clip_created_idx
         ON clip_comments (clip_id, created_at, id);
       -- No foreign key: cleanup must survive deletion of the clip and its owner.
+      CREATE TABLE IF NOT EXISTS clip_favorites (
+        clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (clip_id, user_id)
+      );
+      CREATE TABLE IF NOT EXISTS clip_preferences (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        sound_on BOOLEAN NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
       CREATE TABLE IF NOT EXISTS clip_storage_cleanup (
         object_name TEXT PRIMARY KEY,
         clip_id INTEGER NOT NULL,
@@ -437,6 +459,7 @@ router.get("/clips/:id/engagement", async (req, res): Promise<void> => {
              (SELECT COUNT(*) FROM clip_shares s WHERE s.clip_id=c.id)::text AS share_count,
              EXISTS(SELECT 1 FROM clip_likes l WHERE l.clip_id=c.id AND l.user_id=$2) AS liked,
              EXISTS(SELECT 1 FROM clip_bookmarks b WHERE b.clip_id=c.id AND b.user_id=$2) AS saved,
+             EXISTS(SELECT 1 FROM clip_favorites f WHERE f.clip_id=c.id AND f.user_id=$2) AS favorited,
              COALESCE(NULLIF(to_jsonb(u)->>'avatar_url',''), NULLIF(to_jsonb(u)->>'avatar','')) AS avatar_url
       FROM clips c JOIN users u ON u.id=c.user_id
       WHERE c.id=$1 AND c.is_frozen=FALSE`, [id, viewerId],
@@ -454,6 +477,7 @@ router.get("/clips/:id/engagement", async (req, res): Promise<void> => {
       likeCount: Number(row.like_count),
       commentCount: Number(row.comment_count),
       saved: row.saved,
+      favorited: row.favorited,
       saveCount: Number(row.save_count),
       shareCount: Number(row.share_count),
     },
@@ -525,6 +549,60 @@ router.post("/clips/:id/save", async (req, res): Promise<void> => {
     res.status(500).json({ error: "Failed to update save" });
   } finally {
     client.release();
+  }
+});
+
+// ─── POST /clips/:id/favorite — the citizen's private star ────────────────────
+router.post("/clips/:id/favorite", async (req, res): Promise<void> => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+  const id = parseClipId(req.params.id);
+  if (!id) { res.status(400).json({ error: "Invalid id" }); return; }
+  try {
+    const removed = await requirePool().query(
+      `DELETE FROM clip_favorites WHERE clip_id=$1 AND user_id=$2`, [id, userId],
+    );
+    if (removed.rowCount) { res.json({ favorited: false }); return; }
+    const added = await requirePool().query(
+      `INSERT INTO clip_favorites (clip_id,user_id)
+       SELECT id,$2 FROM clips WHERE id=$1 AND is_frozen=FALSE
+       ON CONFLICT DO NOTHING`, [id, userId],
+    );
+    if (!added.rowCount) { res.status(404).json({ error: "Clip not found" }); return; }
+    res.json({ favorited: true });
+  } catch (error) {
+    logger.error({ err: error, clipId: id, userId }, "[clips] favorite failed");
+    res.status(500).json({ error: "Failed to update favorite" });
+  }
+});
+
+// ─── GET/PUT /clips/preferences — the citizen's saved sound choice ────────────
+router.get("/clips/preferences", async (req, res): Promise<void> => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+  try {
+    const { rows } = await requirePool().query(`SELECT sound_on FROM clip_preferences WHERE user_id=$1`, [userId]);
+    res.json({ sound: rows[0] ? rows[0].sound_on : null });
+  } catch (error) {
+    logger.error({ err: error, userId }, "[clips] preferences read failed");
+    res.status(500).json({ error: "Failed" });
+  }
+});
+
+router.put("/clips/preferences", async (req, res): Promise<void> => {
+  const userId = requireAuth(req, res);
+  if (!userId) return;
+  const sound = req.body?.sound;
+  if (typeof sound !== "boolean") { res.status(400).json({ error: "sound must be true or false" }); return; }
+  try {
+    await requirePool().query(
+      `INSERT INTO clip_preferences (user_id,sound_on) VALUES ($1,$2)
+       ON CONFLICT (user_id) DO UPDATE SET sound_on=EXCLUDED.sound_on, updated_at=NOW()`, [userId, sound],
+    );
+    res.json({ sound });
+  } catch (error) {
+    logger.error({ err: error, userId }, "[clips] preferences save failed");
+    res.status(500).json({ error: "Failed" });
   }
 });
 
