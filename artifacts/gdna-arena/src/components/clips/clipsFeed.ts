@@ -195,10 +195,15 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   const trash = button("ac-dot ac-trash", "trash", t("del"), () => confirmDelete(), "clips-delete");
 
   const mini = el("div", "ac-mini");
-  const plus = el("a", "", "Clips Plus");
-  plus.href = `${BASE}clips/plus`;
-  plus.dataset.testid = "clips-plus-button";
-  mini.append(plus);
+  const links: Array<[TextKey, string]> = [
+    ["calls", "messages-calls?tab=calls"], ["messages", "messages"], ["shop", "shop"], ["services", "services"],
+  ];
+  for (const [key, path] of links) {
+    const a = el("a", "", t(key));
+    a.href = `${BASE}${path}`;
+    a.dataset.testid = `clips-mini-${key}`;
+    mini.append(a);
+  }
   const views = el("div", "ac-views");
   views.dataset.testid = "clips-views";
   chrome.append(top, left, topRight, soundButton, rail, caption, creator, trash, mini, views);
@@ -739,7 +744,6 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     link(card, t("account"), "profil", "set-account");
     link(card, t("friends"), "friends", "set-friends");
     link(card, t("games"), "games", "set-games");
-    link(card, "Clips Plus", "clips/plus", "clips-plus-open");
     row(card, t("install"), () => void install(), "set-install");
     link(card, t("privacy"), "legal/privacy", "set-privacy");
     link(card, t("help"), "legal/terms", "set-help");

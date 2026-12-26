@@ -50,8 +50,10 @@ export const arenaCss = `
 .ac button.ac-follow{flex:none;border:1px solid #fff;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700}
 .ac button.ac-follow[aria-pressed=true]{background:#fff;color:#000;text-shadow:none}
 .ac-trash{position:absolute;left:12px;bottom:80px}
-.ac-mini{position:absolute;left:50%;transform:translateX(-50%);bottom:84px;display:flex;gap:6px}
-.ac-mini a{background:#111;border:1px solid rgba(250,204,21,.5);border-radius:999px;padding:8px 16px;font-size:12px;font-weight:700;color:#facc15!important;white-space:nowrap;text-shadow:none}
+.ac-mini{position:absolute;left:56px;right:56px;bottom:84px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.ac-mini a{background:#111;border:1px solid #333;border-radius:20px;padding:8px 7px;font-size:11px;font-weight:700;color:#fff!important;white-space:nowrap;text-shadow:none}
+@media (max-width:379px){.ac-mini{left:48px;right:46px;gap:2px}}
+@media (max-width:339px){.ac-mini a{font-size:9.5px;padding:8px 4px}}
 .ac-views{position:absolute;right:10px;bottom:86px;background:rgba(0,0,0,.5);border-radius:999px;padding:3px 9px;font-size:12px}
 .ac-nav{position:absolute;left:0;right:0;bottom:0;height:64px;background:#000;border-top:1px solid #222;display:grid;grid-template-columns:repeat(5,1fr);direction:rtl;z-index:5}
 .ac-nav>*{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px!important;color:#a1a1aa!important;position:relative;min-width:0}
@@ -78,7 +80,7 @@ export const arenaCss = `
 .ac.ac-light .ac-dot svg{filter:none}
 .ac.ac-light button.ac-dot.ac-gold{color:#a16207!important}
 .ac.ac-light button.ac-fav[aria-pressed=true]{color:#a16207}
-.ac.ac-light .ac-mini a{background:#fff;border-color:#d4d4d8;color:#a16207!important}
+.ac.ac-light .ac-mini a{background:#fff;border-color:#d4d4d8;color:#111!important}
 .ac.ac-light .ac-sheet{background:#fff;color:#18181b}
 .ac.ac-light button.ac-row,.ac.ac-light a.ac-row,.ac.ac-light .ac-comment{background:#f4f4f5;color:#18181b}
 .ac.ac-light button.ac-row[aria-pressed=true]{background:#facc15;color:#000}
