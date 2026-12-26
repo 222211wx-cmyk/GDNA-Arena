@@ -569,6 +569,9 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
 
   const isOwn = (item: Item) =>
     identity.status === "authenticated" && identity.accountId === item.clip.author.id;
+  // Mirrors DELETE /clips/:id: the author, or an admin.
+  const canDelete = (item: Item) =>
+    isOwn(item) || (identity.status === "authenticated" && identity.isAdmin);
 
   function paint() {
     const item = activeItem();
@@ -592,7 +595,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     followButton.hidden = own;
     followButton.textContent = t(item.following ? "following" : "follow");
     followButton.setAttribute("aria-pressed", String(Boolean(item.following)));
-    trash.hidden = !own;
+    trash.hidden = !canDelete(item);
     message.setAttribute("aria-label", t(own ? "messages" : "send"));
     like.n.textContent = count(details?.likeCount ?? 0);
     like.node.setAttribute("aria-pressed", String(Boolean(details?.liked)));
@@ -986,6 +989,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
       row(card, t("editTitle"), openCaption, "more-edit");
       row(card, t("del"), confirmDelete, "more-delete", "ac-danger");
     } else {
+      if (canDelete(item)) row(card, t("del"), confirmDelete, "more-delete", "ac-danger");
       row(card, t("report"), () => void openReport(), "more-report", "ac-danger");
     }
   }
@@ -1020,7 +1024,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
 
   function confirmDelete() {
     const item = activeItem();
-    if (!item || !isOwn(item)) return;
+    if (!item || !canDelete(item)) return;
     const made = openSheet(t("del"));
     made.card.append(el("p", "", t("confirmDel")));
     row(made.card, t("del"), () => {
