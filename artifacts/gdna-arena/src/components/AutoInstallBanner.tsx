@@ -98,7 +98,7 @@ export function InstallHeaderButton() {
 
 /**
  * Mounted once in CallContext. After an install is accepted it asks for call alerts
- * (one phone permission prompt). Inside the installed app it shows a single small
+ * (one phone permission prompt). It shows a single small
  * "call alerts" button while the permission is undecided. No floating install icon.
  */
 export function AutoInstallBanner({ signedIn, enableCallNotifications }: {
@@ -128,7 +128,7 @@ export function AutoInstallBanner({ signedIn, enableCallNotifications }: {
   }, [signedIn, enableCallNotifications]);
 
   const permission = typeof Notification === "undefined" ? "unsupported" : Notification.permission;
-  if (!isStandalone() || !signedIn || permission !== "default") return null;
+  if (!signedIn || permission !== "default") return null;
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} style={{ position: "fixed", bottom: "calc(86px + env(safe-area-inset-bottom))", zIndex: 60, ...(lang === "ar" ? { left: 14 } : { right: 14 }) }}>
       <button type="button" data-testid="enable-call-alerts-button" onClick={() => void enableCallNotifications?.()}

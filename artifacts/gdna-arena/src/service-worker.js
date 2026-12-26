@@ -152,17 +152,41 @@ self.addEventListener("push", event => {
     const messageUrl = new URL("messages", self.registration.scope);
     if (roomId) messageUrl.searchParams.set("roomId", roomId);
     const fromName = gdnaText(data.fromName);
-    event.waitUntil(self.registration.showNotification(
-      gdnaText(data.title) || (fromName ? "رسالة جديدة من " + fromName : "رسالة جديدة"),
-      {
-        body: gdnaText(data.body) || "لديك رسالة جديدة",
-        icon: new URL("icon.png", self.registration.scope).toString(),
-        tag: "gdna-new-message-" + (roomId || "inbox"),
-        renotify: true,
-        vibrate: [200, 100, 200],
-        data: { kind: "message", url: messageUrl.toString() },
-      },
-    ));
+    event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(windows => {
+      // Someone looking at the app already sees the message. WebKit revokes
+      // subscriptions that stay silent, so Apple devices always notify.
+      const agent = self.navigator && self.navigator.userAgent || "";
+      const apple = /AppleWebKit/.test(agent) && !/Chrome|Chromium/.test(agent);
+      if (!apple && windows.some(client => client.focused)) return undefined;
+      return self.registration.showNotification(
+        gdnaText(data.title) || (fromName ? "رسالة جديدة من " + fromName : "رسالة جديدة"),
+        {
+          body: gdnaText(data.body) || "لديك رسالة جديدة",
+          icon: new URL("icon.png", self.registration.scope).toString(),
+          tag: "gdna-new-message-" + (roomId || "inbox"),
+          renotify: true,
+          vibrate: [200, 100, 200],
+          data: { kind: "message", url: messageUrl.toString() },
+        },
+      );
+    }));
+    return;
+  }
+  if (kind === "INCOMING_GROUP_CALL") {
+    const roomId = String(data.roomId || "");
+    const groupCallId = gdnaCallId(data);
+    if (!/^[1-9]\d{0,15}$/.test(roomId) || !groupCallId) return;
+    const groupUrl = new URL("messages", self.registration.scope);
+    groupUrl.searchParams.set("roomId", roomId);
+    groupUrl.searchParams.set("groupCallId", groupCallId);
+    event.waitUntil(self.registration.showNotification(gdnaText(data.title) || "مكالمة جماعية واردة", {
+      body: "كليكي باش تدخل",
+      icon: new URL("icon.png", self.registration.scope).toString(),
+      tag: "gdna-incoming-group-call-" + groupCallId,
+      requireInteraction: true,
+      vibrate: [500, 200, 500, 200, 500],
+      data: { kind: "message", url: groupUrl.toString() },
+    }));
     return;
   }
   const callId = gdnaCallId(data);
@@ -193,6 +217,7 @@ self.addEventListener("push", event => {
     icon: new URL("icon.png", self.registration.scope).toString(),
     tag: "gdna-incoming-call-" + callId,
     requireInteraction: true,
+    renotify: true,
     silent: false,
     vibrate: [500, 200, 500, 200, 500],
     actions: [

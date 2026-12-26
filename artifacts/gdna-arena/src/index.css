@@ -82,6 +82,7 @@
 /* Mobile tap targets — min 44px */
 @media (max-width: 768px) {
   a, button { min-height: 44px; display: inline-flex; align-items: center; }
+  button[role="switch"] { min-height: 0; direction: ltr; }
   nav a { min-height: 44px; }
 }
 /* ── Citizen social layer — scoped social-style LIGHT theme ────────────────

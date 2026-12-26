@@ -55,6 +55,7 @@ import { friendlyError } from "@/lib/friendly-error";
 import { NetworkDisplay } from "./NetworkDisplay";
 import { MissedCallsInbox } from "./MissedCallsInbox";
 import { InstallAppRow } from "./InstallAppRow";
+import { RingtoneRow } from "./RingtoneRow";
 import type {
   MissedCall,
   FirebaseStatus,
@@ -382,6 +383,7 @@ function SettingsPanel({ st, activeRoom, onClose, onMuteChanged, onRoomDeleted, 
               isOnline={isOnline}
               onEnable={enableCallNotifications}
             />
+            <RingtoneRow />
             <InstallAppRow />
             <ToggleRow label={st.read_receipts ?? "Read receipts"} value={settings.readReceipts}
               onChange={v => save({ readReceipts: v })} disabled={!isOnline} />
