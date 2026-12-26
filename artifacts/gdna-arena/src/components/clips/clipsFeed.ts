@@ -3,7 +3,7 @@
 // Three <video> elements (previous, current, next) move between slides so the
 // next clip is already buffered and a sound unlock carries over to later clips.
 
-import { registerNavigationLayer, closeBackLayer, navigateForward } from "../../lib/navigation-layers";
+import { registerNavigationLayer, closeBackLayer } from "../../lib/navigation-layers";
 import { getInstallLang, installText, requestSectionInstall } from "../../lib/section-install";
 import {
   deleteClip, fetchEngagement, fetchFeed, fetchFollowStatus, fetchNotifications, follow,
@@ -13,7 +13,8 @@ import {
 import { icon, type IconName } from "./arenaIcons";
 import { arenaCss } from "./arenaStyles";
 import { LANGS, chooseLang, currentLang, text, type TextKey } from "./arenaText";
-import { createSoundPreference } from "./soundPreference";
+import { mountNavArrows } from "../../lib/nav-arrows";
+import { createPreferences, type Quality, type Theme } from "./preferences";
 
 const BASE = import.meta.env.BASE_URL;
 const PAGE_SIZE = 5;
@@ -151,11 +152,15 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     button("ac-dot ac-amber", "plus", t("create"), () => { pauseMedia(); options.onOpenComposer(); }, "clips-create"),
   );
 
-  const sound = createSoundPreference(() => applySound());
+  const prefs = createPreferences(name => {
+    if (name === "sound") applySound();
+    else if (name === "theme") applyTheme();
+    else applyQuality();
+  });
   const soundButton = button("ac-dot ac-sound", "soundOn", t("sound"), event => {
     // A tap which just restored a browser-blocked sound must not also switch it off.
     if (restoredBy.has(event)) return;
-    sound.set(!sound.wanted);
+    prefs.set("sound", !prefs.sound);
   }, "clips-sound");
 
   const rail = el("div", "ac-rail");
@@ -219,30 +224,38 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   const messagesTab = tab("mail", "messages", "clips-tab-messages", "messages");
   tab("user", "profile", "clips-tab-profile", "profil");
 
-  // ‹ › — real browser history, always on top, same place as Arena-Clips.
-  const arrows = el("div", "ac ac-arrows");
-  arrows.dir = "ltr";
-  arrows.style.cssText = "background:none;overflow:visible;inset:0 0 auto 0;height:0;z-index:2147483647";
-  const navApi = () => (window as { navigation?: { canGoBack: boolean; canGoForward: boolean } }).navigation;
-  const backArrow = button("ac-dot", "prev", t("prev"), () => { if (!closeBackLayer()) history.back(); }, "clips-back");
-  const forwardArrow = button("ac-dot", "next", t("next"), () => navigateForward(), "clips-forward");
-  backArrow.style.cssText = "position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 6px)";
-  forwardArrow.style.cssText = "position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 6px)";
-  arrows.append(backArrow, forwardArrow);
-  function paintArrows() {
-    const hasBack = navApi() ? navApi()!.canGoBack || history.length > 1 : history.length > 1;
-    backArrow.style.opacity = hasBack || sheet ? "1" : ".35";
-    forwardArrow.style.opacity = navApi() && !navApi()!.canGoForward ? ".35" : "1";
-  }
-  window.addEventListener("popstate", paintArrows);
-  window.addEventListener("pageshow", paintArrows);
+  mountNavArrows(); // ‹ › — same pair as every other screen
 
   const state = el("div", "ac-state");
   state.hidden = true;
   shell.append(state);
   root.replaceChildren(shell);
-  document.body.append(arrows);
-  paintArrows();
+  applyTheme();
+
+  function applyTheme() {
+    shell.classList.toggle("ac-light", prefs.theme === "light");
+    document.body.dataset.clipsTheme = prefs.theme;
+  }
+
+  // "360" asks for the lower copy; the server answers with the original until that copy exists.
+  const sourceFor = (clip: FeedClip) => prefs.quality === "360" && clip.media_type !== "audio"
+    ? `${clip.video_url}${clip.video_url.includes("?") ? "&" : "?"}q=360`
+    : clip.video_url;
+
+  /** Same clips, same moment, other quality. */
+  function applyQuality() {
+    for (const v of videos) {
+      const item = items.find(i => i.clip.id === v.clipId);
+      if (!item) continue;
+      const src = sourceFor(item.clip);
+      if (v.getAttribute("src") === src) continue;
+      const at = v === current() ? v.currentTime : 0;
+      v.src = src;
+      v.load?.();
+      if (at) v.addEventListener("loadedmetadata", () => { v.currentTime = at; }, { once: true });
+      if (v === current()) play(v);
+    }
+  }
 
   // ── Playback ─────────────────────────────────────────────────────────────
   const activeItem = () => items[active];
@@ -277,7 +290,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
 
   function play(v: Video) {
     if (suspended || document.hidden || userPaused) return;
-    v.muted = !sound.wanted;
+    v.muted = !prefs.sound;
     const started = v.play();
     started?.catch((error: DOMException) => {
       // Only a browser autoplay block mutes; the saved preference is left alone.
@@ -290,17 +303,17 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
 
   function paintSound() {
     const v = current();
-    const audible = v ? !v.muted : sound.wanted;
+    const audible = v ? !v.muted : prefs.sound;
     soundButton.innerHTML = icon(audible ? "soundOn" : "soundOff");
     soundButton.setAttribute("aria-pressed", String(audible));
     soundButton.setAttribute("aria-label", t(audible ? "soundOn" : "soundOff"));
-    soundButton.classList.toggle("ac-blocked", sound.wanted && !audible);
+    soundButton.classList.toggle("ac-blocked", prefs.sound && !audible);
   }
 
   function applySound() {
     const v = current();
     if (v) {
-      v.muted = !sound.wanted;
+      v.muted = !prefs.sound;
       if (!userPaused && v.paused) play(v);
     }
     paintSound();
@@ -317,7 +330,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
       }
     }
     const v = current();
-    if (!v || !sound.wanted || !v.muted) return;
+    if (!v || !prefs.sound || !v.muted) return;
     v.muted = false;
     restoredBy.add(event);
     if (!userPaused && v.paused) play(v);
@@ -402,7 +415,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
       v.pause();
       v.clipId = item.clip.id;
       v.poster = thumbUrl(item.clip);
-      v.src = item.clip.video_url;
+      v.src = sourceFor(item.clip);
       v.load?.();
     }
     for (const item of wanted) {
@@ -687,12 +700,11 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     shell.append(backdrop);
     const made: Sheet = {
       card,
-      close: () => { backdrop.remove(); if (sheet === made) sheet = null; paintArrows(); },
+      close: () => { backdrop.remove(); if (sheet === made) sheet = null; },
     };
     x.addEventListener("click", made.close);
     backdrop.addEventListener("click", event => { if (event.target === backdrop) made.close(); });
     sheet = made;
-    paintArrows();
     return made;
   }
 
@@ -722,9 +734,11 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   function openSettings() {
     const { card } = openSheet(t("settings"));
     row(card, t("language"), openLanguage, "set-language");
-    const soundRow = row(card, "", () => { sound.set(!sound.wanted); label(); }, "set-sound");
-    const label = () => { soundRow.textContent = t(sound.wanted ? "soundOn" : "soundOff"); };
+    const soundRow = row(card, "", () => { prefs.set("sound", !prefs.sound); label(); }, "set-sound");
+    const label = () => { soundRow.textContent = t(prefs.sound ? "soundOn" : "soundOff"); };
     label();
+    row(card, `${t("quality")}: ${qualityName(prefs.quality)}`, () => void openQuality(), "set-quality");
+    row(card, `${t("theme")}: ${t(prefs.theme)}`, openTheme, "set-theme");
     row(card, t("notifications"), () => void openNotifications(), "set-notifications");
     link(card, t("account"), "profil", "set-account");
     link(card, t("friends"), "friends", "set-friends");
@@ -741,6 +755,49 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
       }, "set-logout", "ac-danger");
     } else {
       row(card, t("login"), login, "set-login");
+    }
+  }
+
+  const qualityName = (quality: Quality) => quality === "360" ? "360p" : t("original");
+
+  /** Lists only the levels this clip really has. */
+  async function openQuality() {
+    const item = activeItem();
+    if (!item) return;
+    const made = openSheet(t("quality"));
+    const note = (message_: string) => {
+      const p = el("p", "ac-muted", message_);
+      p.dataset.testid = "quality-note";
+      made.card.append(p);
+    };
+    const choose = (quality: Quality, label: string) => {
+      const b = row(made.card, label, () => { prefs.set("quality", quality); made.close(); toast(label); }, `quality-${quality}`);
+      b.setAttribute("aria-pressed", String(prefs.quality === quality));
+    };
+    if (item.clip.media_type === "audio" || isImage(item.clip)) return note(t("noVideo"));
+    let info: { source: number | null; state: "ready" | "single" | "preparing" };
+    try { info = await api(`/clips/${item.clip.id}/qualities`); }
+    catch { return note(t("failed")); }
+    if (sheet !== made) return;
+    const v = videoFor(item);
+    const playing = v && v.videoWidth ? Math.min(v.videoWidth, v.videoHeight) : null;
+    const source = info.source ?? (prefs.quality === "original" ? playing : null);
+    const original = source ? `${t("original")} · ${source}p` : t("original");
+    if (info.state === "ready") {
+      choose("original", original);
+      choose("360", "360p");
+      return;
+    }
+    note(`${t(info.state === "single" ? "oneQuality" : "preparing")}${source ? ` (${source}p)` : ""}`);
+    // The 360p preference applies to other clips too: keep a way back.
+    if (prefs.quality === "360") choose("original", t("originalAll"));
+  }
+
+  function openTheme() {
+    const { card, close } = openSheet(t("theme"));
+    for (const theme of ["dark", "light"] as Theme[]) {
+      row(card, t(theme), () => { prefs.set("theme", theme); close(); }, `theme-${theme}`)
+        .setAttribute("aria-pressed", String(prefs.theme === theme));
     }
   }
 
@@ -1017,7 +1074,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     identity = resolved;
     paint();
     if (resolved.status !== "authenticated") return;
-    void sound.syncAccount();
+    void prefs.syncAccount();
     void api<{ count: number }>("/messages/unread-count").then(({ count: unread }) => {
       if (unread > 0) messagesTab.append(el("span", "ac-badge", unread > 99 ? "99+" : String(unread)));
     }).catch(() => {});
@@ -1038,12 +1095,9 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
       document.removeEventListener("click", onAnyTap, true);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("resize", onResize);
-      window.removeEventListener("popstate", paintArrows);
-      window.removeEventListener("pageshow", paintArrows);
       videos.forEach(v => { v.pause(); v.removeAttribute("src"); });
       document.body.classList.remove("ac-on");
       style.remove();
-      arrows.remove();
       shell.remove();
     },
   };

@@ -1,3 +1,4 @@
+import { mountLightweightBackButton } from "./lib/lightweight-back-button";
 import { tokens } from "@workspace/gdna-ds/tokens";
 import { fetchFeed, type FeedClip } from "./components/clips/clipsApi";
 import { mountClipsSearchBar, clipsSearchBarCss } from "./components/clips/clipsSearchBar";
@@ -40,6 +41,7 @@ title.dir = "ltr";
 const sub = document.createElement("p");
 sub.className = "muted";
 const nav = document.createElement("p");
+mountLightweightBackButton();
 const back = document.createElement("a");
 back.href = `${BASE}clips`;
 back.textContent = "← Clips";

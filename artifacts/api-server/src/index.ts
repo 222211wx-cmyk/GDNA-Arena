@@ -16,6 +16,7 @@ import { ensureMissionsTables, startSovereignMissionsJob } from "./jobs/sovereig
 import { startEventLiveAlertJob } from "./jobs/event-live-alert.js";
 import { getAgoraConfigStatus } from "./lib/agora-config.js";
 import { startFinanceReconciliationJob } from "./jobs/finance-reconciliation";
+import { startClipRenditionJob } from "./jobs/clip-renditions.js";
 import { FINANCE_SIMULATION_MODE } from "./lib/finance-simulation";
 
 const rawPort = process.env["PORT"];
@@ -1765,6 +1766,7 @@ sessionStoreReady
     startSovereignMissionsJob();
     startEventLiveAlertJob();
     startFinanceReconciliationJob();
+    startClipRenditionJob();
 
     // ── HTTP + WebSocket server ──────────────────────────────────────────────
     const httpServer = http.createServer(app);

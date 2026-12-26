@@ -6,7 +6,7 @@ export const studioCardCss = `
 .studio button:disabled{opacity:.5}
 .studio[dir="rtl"]{direction:rtl}
 .studio[dir="rtl"] header{direction:rtl}
-.studio-head{display:flex;align-items:center;gap:8px;padding-block:10px}
+.studio-head{display:flex;align-items:center;gap:8px;padding-block:10px;padding-inline:36px}
 .studio-head h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;margin:0;text-align:center;font-size:14px;letter-spacing:.06em;color:#f59e0b;white-space:nowrap}
 .studio .studio-head button{inline-size:42px;block-size:42px;flex:none;padding:0;border-radius:99px;font-size:18px}
 .studio .studio-head .studio-back{inline-size:auto;block-size:44px;padding-inline:14px;display:flex;align-items:center;gap:6px;color:#38bdf8;font-size:15px;font-weight:700}

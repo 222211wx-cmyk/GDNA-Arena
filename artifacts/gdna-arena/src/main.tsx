@@ -1,3 +1,5 @@
+import { mountNavArrows } from "./lib/nav-arrows";
+
 // Always start at the top on load: never restore a previous scroll position.
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
@@ -31,6 +33,8 @@ function showStartupError(messageText: string, surface: string) {
   main.append(message, retry);
   root.append(main);
 }
+
+mountNavArrows(); // ‹ › on every screen
 
 // GDNA Lite was removed: old /lite links go straight to the full app.
 if (route === "/lite" || route.startsWith("/lite/")) {

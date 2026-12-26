@@ -67,6 +67,15 @@ const T = {
   empty: ["لا توجد مقاطع بعد", "مازال ماكاين تا كليب", "No clips yet", "Aucun clip", "Sin clips", "Noch keine Clips"],
   failed: ["تعذر التنفيذ، حاول مجدداً", "ما خدماتش، عاود", "That failed. Try again.", "Échec, réessayez", "Falló, reintenta", "Fehlgeschlagen"],
   retry: ["إعادة المحاولة", "عاود", "Retry", "Réessayer", "Reintentar", "Erneut"],
+  quality: ["جودة الفيديو", "جودة الفيديو", "Video quality", "Qualité vidéo", "Calidad de vídeo", "Videoqualität"],
+  original: ["الأصلية", "الأصلية", "Original", "Originale", "Original", "Original"],
+  originalAll: ["الأصلية لكل المقاطع", "الأصلية فكاع الكليبات", "Original for all clips", "Originale pour tous les clips", "Original en todos", "Original für alle"],
+  oneQuality: ["هذا المقطع بجودة واحدة فقط", "هاد الكليب فيه جودة وحدة", "This clip has only one quality", "Ce clip n’a qu’une seule qualité", "Este clip tiene una sola calidad", "Dieser Clip hat nur eine Qualität"],
+  preparing: ["المتاح الآن هو الأصلية فقط، ونسخة 360p قيد التحضير", "دابا كاينة غير الأصلية، 360p كتوجد", "Only the original for now. A 360p copy is being prepared", "Seulement l’originale pour l’instant. La copie 360p est en préparation", "Solo la original por ahora. Se está preparando la copia 360p", "Vorerst nur das Original. 360p wird vorbereitet"],
+  noVideo: ["هذا المقطع ليس فيديو", "هادا ماشي فيديو", "This clip is not a video", "Ce clip n’est pas une vidéo", "Este clip no es un vídeo", "Dieser Clip ist kein Video"],
+  theme: ["المظهر", "المظهر", "Theme", "Thème", "Tema", "Design"],
+  dark: ["داكن", "كحل", "Dark", "Sombre", "Oscuro", "Dunkel"],
+  light: ["فاتح", "بيض", "Light", "Clair", "Claro", "Hell"],
   playError: ["تعذر تشغيل هذا المقطع", "هاد الكليب ما خدامش", "This clip cannot play", "Lecture impossible", "No se puede reproducir", "Wiedergabe nicht möglich"],
 } satisfies Record<string, string[]>;
 export type TextKey = keyof typeof T;
