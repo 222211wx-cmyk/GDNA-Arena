@@ -117,14 +117,12 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     return node;
   }
 
-  // Top row: ‹ home Arena-Clips language ›. The arrows are placed in a layer of
+  // Top row: ‹ home GDNA-Arena language ›. The arrows are placed in a layer of
   // their own (below) so that no sheet, composer or video can ever cover them.
   const top = el("div", "ac-top");
-  const title = el("button", "ac-title", "Arena-Clips");
-  title.type = "button";
-  title.setAttribute("aria-label", t("reload"));
+  const title = el("a", "ac-title", "GDNA-Arena");
+  title.href = BASE;
   title.dataset.testid = "clips-title";
-  title.addEventListener("click", () => { query = ""; void reload(); });
   const arrowSlot = () => el("span", "ac-slot");
   top.append(
     arrowSlot(),
