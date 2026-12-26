@@ -9,7 +9,6 @@ const auth = vi.hoisted(() => ({ user: null as null | Record<string, unknown>, l
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => { auth.calls++; return { user: auth.user, logout: auth.logout }; },
 }));
-vi.mock("@/components/auth/AuthModal", () => ({ useAuthModal: () => ({ open: vi.fn() }) }));
 
 let setLang!: (l: "ar" | "en" | "fr") => void;
 function Harness() { setLang = useLang().setLang as typeof setLang; return <Navbar />; }

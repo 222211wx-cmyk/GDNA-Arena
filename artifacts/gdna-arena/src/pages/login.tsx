@@ -4,7 +4,6 @@ import { motion } from "framer-motion";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Input } from "@workspace/gdna-ds/components/ui/input";
 import { Label } from "@workspace/gdna-ds/components/ui/label";
-import { Card, CardContent } from "@workspace/gdna-ds/components/ui/card";
 import {
   Lock, User, AlertCircle, LayoutDashboard, MessageSquare,
   Users, Compass, ArrowLeft, ShieldCheck, ChevronRight,
@@ -16,7 +15,8 @@ import { unlimitedMessagingAccessCopy } from "@/lib/messaging-subscription-copy"
 import { recoveryCopy } from "@/i18n/recovery-copy";
 import { recoveryEnrollmentReturnPath, recoveryRoute } from "@/lib/recovery-links";
 import { MESSAGES_ENTRY_PATH, messagesAuthUrl, messagesReturnPath } from "@/lib/messages-entry";
-import { AuthFlow } from "@/components/auth/AuthFlow";
+import { AuthPanel } from "@/components/auth/AuthPanel";
+import { authPanelHref, authPanelMode } from "@/lib/auth-panel";
 import { pendingResetToken } from "@/lib/reset-link";
 import { BuildId } from "@/components/BuildId";
 
@@ -81,12 +81,18 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
   const messengerLogin = messagesEntry || messagesReturnPath(search) !== null;
   // A reset link must reach the new-password form before any door screen or redirect.
   const resetting = pendingResetToken() !== null;
-  const [mode, setMode] = useState<"choice" | "auth">(resetting || messengerLogin || destination !== null ? "auth" : "choice");
+  // Sticky: the form must stay after the reset token is used up.
+  const [resetFlow] = useState(resetting);
+  // Pages that exist only to sign in always show the form; otherwise the header buttons open it.
+  const forced = resetFlow || messengerLogin || destination !== null;
+  const panel = authPanelMode(search);
+  const showForm = forced || (panel !== null && !user);
+  const showPanel = (next: "login" | null) => setLocation(authPanelHref(next, search), { replace: true });
   const [error, setError] = useState("");
 
   const enterDoor = (door: Door) => {
     if (door.adminOnly && !user?.isAdmin) {
-      if (!user) { setMode("auth"); return; }
+      if (!user) { showPanel("login"); return; }
       setError(copy.adminDenied);
       return;
     }
@@ -99,7 +105,7 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
   return (
     <div
       dir={dir}
-      className="min-h-[calc(100dvh-4rem)] flex items-center justify-center p-4 relative overflow-hidden"
+      className={`min-h-[calc(100dvh-4rem)] flex justify-center p-4 relative overflow-hidden ${showForm ? "items-start" : "items-center"}`}
     >
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[70vw] h-[70vw] max-w-[720px] max-h-[720px] bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
 
@@ -109,6 +115,15 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
         transition={{ duration: 0.5 }}
         className="w-full max-w-4xl z-10 space-y-8"
       >
+        {showForm && (
+          <AuthPanel
+            key={panel ?? "page"}
+            mode={panel}
+            onDone={() => { if (destination) setLocation(destination); else showPanel(null); }}
+            onClose={forced ? undefined : () => showPanel(null)}
+          />
+        )}
+
         {/* ── Brand header ── */}
         <div className="text-center space-y-3">
           <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-[0.15em] imperial-gold">
@@ -128,25 +143,7 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
           <p>{messengerLogin ? unlimitedMessagingAccessCopy(lang) : copy.accessNotice}</p>
         </div>
 
-        {messengerLogin || mode === "auth" ? (
-          /* ── Auth form ── */
-          <motion.div
-            key="auth"
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.35 }}
-            className="mx-auto w-full max-w-md"
-          >
-            <Card className="bg-card/50 backdrop-blur-sm border-primary/20 shadow-[0_0_50px_rgba(0,212,255,0.1)]">
-              <CardContent className="pt-6">
-                <AuthFlow
-                  initial="login-choice"
-                  onDone={() => { if (destination) setLocation(destination); else setMode("choice"); }}
-                />
-              </CardContent>
-            </Card>
-          </motion.div>
-        ) : (
+        {!forced && (
           /* ── Four-door choice ── */
           <motion.div
             key="choice"
@@ -211,15 +208,15 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
                 </p>
               ) : (
                 <>
-                  <Button
+                  {!showForm && <Button
                     type="button"
                     className="w-full h-12 text-base font-bold uppercase tracking-wider neon-glow"
-                    onClick={() => { setMode("auth"); setError(""); }}
+                    onClick={() => { showPanel("login"); setError(""); }}
                     data-testid="button-open-auth"
                   >
                     <Lock className="w-4 h-4" />
                     {copy.signIn}
-                  </Button>
+                  </Button>}
                   <Button
                     type="button"
                     variant="outline"
