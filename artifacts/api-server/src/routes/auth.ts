@@ -538,7 +538,9 @@ router.delete("/auth/me", async (req, res): Promise<void> => {
       // Soft-deletion does not fire FK cascades. Release the phone mapping,
       // but preserve global consumed-event digests so erasure cannot replay it.
       await client.query("DELETE FROM auth_recovery_phones WHERE user_id = $1", [userId]);
-      await client.query("DELETE FROM auth_recovery_codes WHERE user_id = $1", [userId]);
+      // Legacy table that no schema or startup step creates: only clear it where it exists.
+      const legacy = await client.query("SELECT to_regclass('auth_recovery_codes') IS NOT NULL AS present");
+      if (legacy.rows[0]?.present) await client.query("DELETE FROM auth_recovery_codes WHERE user_id = $1", [userId]);
       await revokeRecoveryPushBindings(client, userId);
       await client.query("DELETE FROM dm_user_e2ee_keys WHERE user_id=$1", [userId]);
       await deleteAccountClips(client, userId);
