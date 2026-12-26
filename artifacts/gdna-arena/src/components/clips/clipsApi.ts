@@ -6,7 +6,7 @@ import { fetchSharedClipSession } from "../../lib/account-session-events";
 
 const BASE = import.meta.env.BASE_URL;
 
-export type FeedAuthor = { id: number; username: string; avatarUrl: string | null };
+export type FeedAuthor = { id: number; username: string; displayName?: string; avatarUrl: string | null };
 
 export type FeedClip = {
   id: number;

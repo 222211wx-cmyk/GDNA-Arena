@@ -61,7 +61,7 @@ export function buildTabbar(
   document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
   const notif = tab("button", "notif", "Notifications", clipsIcons.navBell(active === "notif"), active === "notif") as HTMLButtonElement;
   notif.addEventListener("click", opts.onNotif);
-  const profile = link("profile", "Profil", `${BASE}profil`, clipsIcons.navUser(active === "profile"));
+  const profile = link("profile", "Profil", `${BASE}u/me`, clipsIcons.navUser(active === "profile"));
   if (opts.avatarUrl) {
     const img = document.createElement("img");
     img.className = "clips-nav-avatar";

@@ -54,7 +54,7 @@ export const arenaCss = `
 .ac-mini a{background:#111;border:1px solid #333;border-radius:20px;padding:8px 7px;font-size:11px;font-weight:700;color:#fff!important;white-space:nowrap;text-shadow:none}
 @media (max-width:379px){.ac-mini{left:48px;right:46px;gap:2px}}
 @media (max-width:339px){.ac-mini a{font-size:9.5px;padding:8px 4px}}
-.ac-views{position:absolute;right:10px;bottom:86px;background:rgba(0,0,0,.5);border-radius:999px;padding:3px 9px;font-size:12px}
+.ac-views{position:absolute;right:12px;bottom:68px;background:rgba(0,0,0,.45);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
 .ac-nav{position:absolute;left:0;right:0;bottom:0;height:64px;background:#000;border-top:1px solid #222;display:grid;grid-template-columns:repeat(5,1fr);direction:rtl;z-index:5}
 .ac-nav>*{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px!important;color:#a1a1aa!important;position:relative;min-width:0}
 .ac-nav>[aria-current=page]{color:#facc15!important;font-weight:700!important}

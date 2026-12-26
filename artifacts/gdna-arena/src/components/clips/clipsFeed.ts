@@ -223,7 +223,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   tab("search", "search", "clips-tab-search", () => toggleSearch(true));
   tab("clips", "clips", "clips-tab-clips", () => { closeSheet(); toggleSearch(false); goTo(0, "auto"); }, true);
   const messagesTab = tab("mail", "messages", "clips-tab-messages", "messages");
-  tab("user", "profile", "clips-tab-profile", "profil");
+  tab("user", "profile", "clips-tab-profile", "u/me");
 
   mountNavArrows(); // ‹ › — same pair as every other screen
 
@@ -577,7 +577,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     const own = isOwn(item);
     caption.textContent = clip.title || "";
     who.href = profilePath(clip.author.username);
-    name.textContent = clip.author.username;
+    name.textContent = clip.author.displayName || clip.author.username;
     handle.textContent = `@${clip.author.username}`;
     if (avatar.dataset.user !== clip.author.username) {
       avatar.dataset.user = clip.author.username;
@@ -741,7 +741,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     row(card, `${t("quality")}: ${qualityName(prefs.quality)}`, () => void openQuality(), "set-quality");
     row(card, `${t("theme")}: ${t(prefs.theme)}`, openTheme, "set-theme");
     row(card, t("notifications"), () => void openNotifications(), "set-notifications");
-    link(card, t("account"), "profil", "set-account");
+    link(card, t("account"), "u/me", "set-account");
     link(card, t("friends"), "friends", "set-friends");
     link(card, t("games"), "games", "set-games");
     row(card, t("install"), () => void install(), "set-install");
