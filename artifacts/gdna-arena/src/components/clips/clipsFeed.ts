@@ -289,9 +289,13 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     return v;
   }
 
+  const SPEEDS = [1, 1.25, 1.5, 2, 0.5, 0.75];
+  let speed = 1;
+
   function play(v: Video) {
     if (suspended || document.hidden || userPaused) return;
     v.muted = !prefs.sound;
+    v.playbackRate = speed;
     const started = v.play();
     started?.catch((error: DOMException) => {
       // Only a browser autoplay block mutes; the saved preference is left alone.
@@ -735,8 +739,47 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     }
   }
 
+  // Tools act on the clip on screen. An owner tool stays listed, disabled, on other people's clips.
+  function toolRows(card: HTMLElement) {
+    const heading = (key: TextKey) => card.append(el("p", "ac-muted", t(key)));
+    const item = activeItem();
+    heading("tools");
+    row(card, t("create"), () => { closeSheet(); pauseMedia(); options.onOpenComposer(); }, "tool-create");
+    if (item) {
+      const owned = (label: TextKey, allowed: boolean, run: () => void, testid: string, extra = "") => {
+        const b = row(card, allowed ? t(label) : `${t(label)} · ${t("ownerOnly")}`, run, testid, extra);
+        b.disabled = !allowed;
+      };
+      owned("del", canDelete(item), confirmDelete, "tool-delete", "ac-danger");
+      owned("editTitle", isOwn(item), openCaption, "tool-edit");
+      row(card, t("save"), () => { closeSheet(); void toggle("save"); }, "tool-save");
+      row(card, t("share"), openShare, "tool-share");
+      row(card, t("copy"), () => copy(item), "tool-copy");
+      const speedRow = row(card, `${t("speed")}: ×${speed}`, () => {
+        speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+        const v = current();
+        if (v) v.playbackRate = speed;
+        speedRow.textContent = `${t("speed")}: ×${speed}`;
+      }, "tool-speed");
+      if (typeof document.documentElement.requestFullscreen === "function") {
+        row(card, t("fullscreen"), toggleFullscreen, "tool-fullscreen");
+      }
+      if (!isOwn(item)) row(card, t("report"), () => void openReport(), "tool-report", "ac-danger");
+    }
+    heading("settings");
+  }
+
+  function toggleFullscreen() {
+    closeSheet();
+    // The whole document goes full screen, so ‹ › stay over the video.
+    const page = document.documentElement;
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void page.requestFullscreen().catch(() => {});
+  }
+
   function openSettings() {
     const { card } = openSheet(t("settings"));
+    toolRows(card);
     row(card, t("language"), openLanguage, "set-language");
     const soundRow = row(card, "", () => { prefs.set("sound", !prefs.sound); label(); }, "set-sound");
     const label = () => { soundRow.textContent = t(prefs.sound ? "soundOn" : "soundOff"); };
@@ -976,13 +1019,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     row(card, t("share"), openShare, "more-share");
     // iPhone Safari cannot put a page full screen: no button that would do nothing.
     if (typeof document.documentElement.requestFullscreen === "function") {
-      row(card, t("fullscreen"), () => {
-        closeSheet();
-        // The whole document goes full screen, so ‹ › stay over the video.
-        const page = document.documentElement;
-        if (document.fullscreenElement) void document.exitFullscreen?.();
-        else void page.requestFullscreen().catch(() => {});
-      }, "more-fullscreen");
+      row(card, t("fullscreen"), toggleFullscreen, "more-fullscreen");
     }
     row(card, t("install"), () => void install(), "more-install");
     if (isOwn(item)) {

@@ -141,6 +141,16 @@ describe("Clips autoplay feed", () => {
     expect(q("clips-follow").hidden).toBe(false);
   });
 
+  it("lists the clip tools in the gear, with delete locked on another citizen's clip", async () => {
+    account = { id: 99, sound: null };
+    await mount();
+    q("clips-settings").click();
+    expect((q("tool-delete") as HTMLButtonElement).disabled).toBe(true);
+    expect(q("set-account")).toBeTruthy();
+    q("tool-speed").click();
+    expect(q("tool-speed").textContent).toContain("1.25");
+  });
+
   it("switches the theme and keeps it on the next visit", async () => {
     await mount();
     q("clips-settings").click();
