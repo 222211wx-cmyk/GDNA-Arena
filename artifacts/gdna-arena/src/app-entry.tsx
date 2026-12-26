@@ -4,6 +4,13 @@ import "./index.css";
 import { installOfflineNetworkGuards } from "@/lib/network";
 
 installOfflineNetworkGuards();
+// A tab left open across a deploy asks for files that no longer exist: load the new version instead.
+window.addEventListener("vite:preloadError", event => {
+  if (Date.now() - Number(sessionStorage.getItem("gdna_stale_reload")) < 30_000) return;
+  sessionStorage.setItem("gdna_stale_reload", String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
 createRoot(document.getElementById("root")!).render(<App />);
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

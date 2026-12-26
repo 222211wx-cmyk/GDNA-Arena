@@ -17,6 +17,8 @@ import { recoveryCopy } from "@/i18n/recovery-copy";
 import { recoveryEnrollmentReturnPath, recoveryRoute } from "@/lib/recovery-links";
 import { MESSAGES_ENTRY_PATH, messagesAuthUrl, messagesReturnPath } from "@/lib/messages-entry";
 import { AuthFlow } from "@/components/auth/AuthFlow";
+import { pendingResetToken } from "@/lib/reset-link";
+import { BuildId } from "@/components/BuildId";
 
 const BRAND_STATEMENT =
   "منصة إمبراطورية حديثة - سمارت ودكاء اصطناعي حيوي مستقل ذات نظام داخلي سمارت لتطوير الذات والتنبؤات المستقبلية";
@@ -77,7 +79,9 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
 
   const destination = returnTo ?? messagesReturnPath(search) ?? recoveryEnrollmentReturnPath(search);
   const messengerLogin = messagesEntry || messagesReturnPath(search) !== null;
-  const [mode, setMode] = useState<"choice" | "auth">(messengerLogin || destination !== null ? "auth" : "choice");
+  // A reset link must reach the new-password form before any door screen or redirect.
+  const resetting = pendingResetToken() !== null;
+  const [mode, setMode] = useState<"choice" | "auth">(resetting || messengerLogin || destination !== null ? "auth" : "choice");
   const [error, setError] = useState("");
 
   const enterDoor = (door: Door) => {
@@ -90,7 +94,7 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
   };
 
   // A restored cookie needs no second login; keep the room/call intent intact.
-  if (user && destination) return <Redirect to={destination} replace />;
+  if (user && destination && !resetting) return <Redirect to={destination} replace />;
 
   return (
     <div
@@ -233,6 +237,7 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
             </div>
           </motion.div>
         )}
+        <BuildId />
       </motion.div>
     </div>
   );

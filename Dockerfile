@@ -12,6 +12,8 @@ WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile --filter "@workspace/api-server..." --filter "@workspace/gdna-arena..."
 RUN pnpm --filter @workspace/api-server build
+# Stamped into the page so anyone can check which commit a device is running.
+ARG RAILWAY_GIT_COMMIT_SHA
 RUN NODE_ENV=production BASE_PATH=/ pnpm --filter @workspace/gdna-arena build
 ENV NODE_ENV=production
 ENV WEB_DIST_DIR=/app/artifacts/gdna-arena/dist/public

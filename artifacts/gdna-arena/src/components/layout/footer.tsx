@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { BuildId } from "@/components/BuildId";
 import { useLang } from "@/contexts/LangContext";
 import { Crown, ExternalLink } from "lucide-react";
 
@@ -85,6 +86,7 @@ export function Footer() {
           </div>
         </div>
       </div>
+      <BuildId />
     </footer>
   );
 }

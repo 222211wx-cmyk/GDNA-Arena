@@ -12,6 +12,8 @@ const port = Number(process.env.PORT || 3000);
 
 // BASE_PATH: "/" in production (served at root), "/gdna-arena" fallback for local dev
 const basePath = process.env.BASE_PATH || "/";
+// Railway passes the deployed commit to the build.
+const buildSha = (process.env.RAILWAY_GIT_COMMIT_SHA || "dev").slice(0, 7);
 
 function messagesDotRoute(): Plugin {
   return {
@@ -29,6 +31,10 @@ function messagesDotRoute(): Plugin {
       });
     },
   };
+}
+
+function buildStamp(): Plugin {
+  return { name: "gdna-build-stamp", transformIndexHtml: () => [{ tag: "meta", attrs: { name: "build", content: buildSha }, injectTo: "head" }] };
 }
 
 function pwaServiceWorker() {
@@ -96,7 +102,7 @@ const isStaticAsset = request => {
   const pathname = new URL(request.url).pathname;
   return pathname.startsWith(BASE + "assets/") || PRECACHE.includes(pathname);
 };
-self.addEventListener("install", event => event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.addAll(PRECACHE)).then(() => self.skipWaiting())));
+self.addEventListener("install", event => event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.addAll(PRECACHE.map(url => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(
   caches.keys()
     .then(keys => Promise.all(keys
@@ -129,7 +135,9 @@ self.addEventListener("fetch", event => {
     return;
   }
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then(response => response).catch(async () =>
+    // Sign-in and reset pages never go through the worker.
+    if (url.pathname === BASE + "login" || url.pathname === BASE + "register") return;
+    event.respondWith(fetch(request, { cache: "no-store" }).catch(async () =>
        (await caches.match(BASE + "index.html")) || Response.error()));
     return;
   }
@@ -156,6 +164,7 @@ export default defineConfig({
     tailwindcss(),
     runtimeErrorOverlay(),
     messagesDotRoute(),
+    buildStamp(),
     pwaServiceWorker(),
     ...(process.env.NODE_ENV !== "production" &&
     process.env.REPL_ID !== undefined
@@ -189,6 +198,7 @@ export default defineConfig({
   },
   define: {
     "process.env.DATABASE_URL": '""',
+    "import.meta.env.VITE_BUILD_SHA": JSON.stringify(buildSha),
   },
   server: {
     port,
