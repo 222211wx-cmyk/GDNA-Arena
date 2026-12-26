@@ -971,13 +971,16 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     const { card } = openSheet(t("more"));
     row(card, t("copy"), () => copy(item), "more-copy");
     row(card, t("share"), openShare, "more-share");
-    row(card, t("fullscreen"), () => {
-      closeSheet();
-      // The whole document goes full screen, so ‹ › stay over the video.
-      const page = document.documentElement;
-      if (document.fullscreenElement) void document.exitFullscreen?.();
-      else if (page.requestFullscreen) void page.requestFullscreen().catch(() => {});
-    }, "more-fullscreen");
+    // iPhone Safari cannot put a page full screen: no button that would do nothing.
+    if (typeof document.documentElement.requestFullscreen === "function") {
+      row(card, t("fullscreen"), () => {
+        closeSheet();
+        // The whole document goes full screen, so ‹ › stay over the video.
+        const page = document.documentElement;
+        if (document.fullscreenElement) void document.exitFullscreen?.();
+        else void page.requestFullscreen().catch(() => {});
+      }, "more-fullscreen");
+    }
     row(card, t("install"), () => void install(), "more-install");
     if (isOwn(item)) {
       row(card, t("editTitle"), openCaption, "more-edit");
