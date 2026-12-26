@@ -5,7 +5,7 @@ let controller: ClipsController | undefined;
 let paused: WeakMap<HTMLMediaElement, boolean>;
 let blockSound: boolean;
 let calls: Array<{ url: string; method: string; body?: string }>;
-let account: { id: number; sound: boolean | null } | null;
+let account: { id: number; sound: boolean | null; isAdmin?: boolean } | null;
 
 const clip = (id: number) => ({
   id, user_id: 7, title: `Clip ${id}`, video_url: `/api/clips/stream/${id}`, thumb: null,
@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
     if (url.includes("/auth/me")) {
-      return account ? Response.json({ id: account.id, username: "viewer" }) : Response.json({}, { status: 401 });
+      return account ? Response.json({ id: account.id, username: "viewer", isAdmin: account.isAdmin }) : Response.json({}, { status: 401 });
     }
     if (url.includes("/clips/feed")) return Response.json({ clips: [clip(3), clip(2), clip(1)], hasMore: false, nextBefore: null });
     if (url.includes("/clips/preferences")) return Response.json({ sound: account?.sound ?? null });
@@ -132,6 +132,13 @@ describe("Clips autoplay feed", () => {
     await mount();
     await vi.waitFor(() => expect(q("clips-delete").hidden).toBe(false));
     expect(q("clips-follow").hidden).toBe(true);
+  });
+
+  it("lets an admin delete another citizen's clip", async () => {
+    account = { id: 99, sound: null, isAdmin: true };
+    await mount();
+    await vi.waitFor(() => expect(q("clips-delete").hidden).toBe(false));
+    expect(q("clips-follow").hidden).toBe(false);
   });
 
   it("switches the theme and keeps it on the next visit", async () => {
