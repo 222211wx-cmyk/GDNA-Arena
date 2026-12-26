@@ -511,6 +511,6 @@ export function mountStudio(host: HTMLElement, options: { base: string; onClose:
 
   translate();
   return {
-    open() { loadEngine(); render(); find<HTMLButtonElement>(file ? '[data-act="tools"]' : '[data-act="import"]').focus(); },
+    open(shared?: File) { loadEngine(); render(); find<HTMLButtonElement>(file ? '[data-act="tools"]' : '[data-act="import"]').focus(); if (shared instanceof File) setFile(shared); },
   };
 }

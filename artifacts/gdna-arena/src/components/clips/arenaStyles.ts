@@ -67,6 +67,8 @@ export const arenaCss = `
 .ac button.ac-row,.ac a.ac-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:12px;border-radius:12px;background:#1c1c1f;text-align:start;unicode-bidi:plaintext}
 .ac button.ac-row[aria-pressed=true]{background:#facc15;color:#000;font-weight:700}
 .ac button.ac-row.ac-danger{color:#f87171}
+.ac-shares{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ac-shares>a{justify-content:center!important}
 .ac-form{display:flex;gap:8px}
 .ac-form input{flex:1}
 .ac-comment{background:#1c1c1f;border-radius:12px;padding:8px 12px;overflow-wrap:anywhere}
