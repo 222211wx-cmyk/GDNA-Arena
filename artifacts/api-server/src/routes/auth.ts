@@ -12,6 +12,7 @@ import { isAdultForGames, normalizeBirthDate } from "../lib/age";
 import { getDeveloperParticle } from "../lib/developer-registration";
 import { deleteAccountClips } from "../lib/clip-account-delete.js";
 import { deleteAccountCitizenSocial } from "../lib/citizen-media-cleanup.js";
+import { skipMissingTables } from "../lib/erasure-client.js";
 import { ClipUploadError } from "../lib/clip-upload-protocol.js";
 import { configureSessionLifetime, sessionLifetime, SHORT_SESSION_TTL_MS } from "../lib/session-policy";
 import { revokeCallPushSession } from "../lib/firebase-call-push";
@@ -515,7 +516,8 @@ router.delete("/auth/me", async (req, res): Promise<void> => {
     // Anonymise account/identity snapshots while preserving financial history.
     // This explicit erasure also releases owned clip media via a durable outbox.
     const anonymousName = `deleted_user_${userId}`;
-    const client = await pool.connect();
+    const connection = await pool.connect();
+    const client = skipMissingTables(connection);
     let revokedSessionIds: string[] = [];
 
     try {
@@ -538,9 +540,7 @@ router.delete("/auth/me", async (req, res): Promise<void> => {
       // Soft-deletion does not fire FK cascades. Release the phone mapping,
       // but preserve global consumed-event digests so erasure cannot replay it.
       await client.query("DELETE FROM auth_recovery_phones WHERE user_id = $1", [userId]);
-      // Legacy table that no schema or startup step creates: only clear it where it exists.
-      const legacy = await client.query("SELECT to_regclass('auth_recovery_codes') IS NOT NULL AS present");
-      if (legacy.rows[0]?.present) await client.query("DELETE FROM auth_recovery_codes WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM auth_recovery_codes WHERE user_id = $1", [userId]);
       await revokeRecoveryPushBindings(client, userId);
       await client.query("DELETE FROM dm_user_e2ee_keys WHERE user_id=$1", [userId]);
       await deleteAccountClips(client, userId);
@@ -598,7 +598,7 @@ router.delete("/auth/me", async (req, res): Promise<void> => {
       await client.query("ROLLBACK");
       throw err;
     } finally {
-      client.release();
+      connection.release();
     }
 
     // Also wipe any stored legal consent rows
