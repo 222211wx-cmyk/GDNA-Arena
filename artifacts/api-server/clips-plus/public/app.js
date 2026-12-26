@@ -294,20 +294,26 @@
   function go(d) { var n = idx + d; if (n < 0 || n >= L.length) return; jumpTo(n, d); }
 
   /* ================= fixed top bar: < Home Arena Clips > X ================= */
-  var canClip = function (d) { var n = idx + d; return !ov && page.hidden && !!shownId && n >= 0 && n < L.length; };
-  var canHist = function (d) { return d < 0 ? depth() > 0 : depth() < maxI; };
-  function dis(b, off) { b.setAttribute('aria-disabled', off ? 'true' : 'false'); b.style.opacity = off ? '.35' : ''; }
+  var canBack = function () { return depth() > 0 || history.length > 1; };
+  var canForward = function () { return depth() < maxI || !!(window.navigation && navigation.canGoForward); };
+  function dis(b, off) { b.setAttribute('aria-disabled', off ? 'true' : 'false'); b.style.opacity = off ? '.45' : ''; }
   function updateBar() {
-    dis($('b-prev'), !(ov || canClip(-1) || canHist(-1)));
-    dis($('b-next'), !(!ov && (canClip(1) || canHist(1))));
+    dis($('b-prev'), !(ov || canBack()));
+    dis($('b-next'), !!ov || !canForward());
+    dis($('b-x'), !ov && PATHN() === '/');
   }
-  // on the feed or the viewer the arrows step through clips; on other pages (and at the ends) they walk the history
-  function prevNext(d) {
+  // the arrows are the browser's own history on every screen; clips are stepped by swiping
+  $('b-prev').onclick = function () {
+    if ($('more-panel')) window.dispatchEvent(new Event('arena:close-panel'));
+    else if (ov) closeOverlay(); else if (canBack()) history.back();
+  };
+  $('b-next').onclick = function () { if (!ov && canForward()) history.forward(); };
+  window.addEventListener('popstate', function () { setTimeout(updateBar, 0); });
+  function prevNext(d) {   // swipe: previous / next clip, else history
     if (ov) { if (d < 0) closeOverlay(); return; }
-    if (canClip(d)) go(d); else if (canHist(d)) history.go(d);
+    var n = idx + d;
+    if (page.hidden && shownId && n >= 0 && n < L.length) go(d); else if (d < 0 ? depth() > 0 : depth() < maxI) history.go(d);
   }
-  $('b-prev').onclick = function () { prevNext(-1); };
-  $('b-next').onclick = function () { prevNext(1); };
   // X closes the open sheet, else the clip viewer, else leaves the page for the feed; it never closes the site
   $('b-x').onclick = function () { if (ov) closeOverlay(); else if (viewer) goBack(); else if (PATHN() !== '/') nav('/'); else { try { window.parent.postMessage({ type: 'clips-plus-back' }, window.location.origin); } catch (e) { /* ignore */ } } };
 
@@ -325,7 +331,7 @@
 
   /* keyboard: the visible area shrinks to what the keyboard leaves, the bar follows it, the focused field scrolls into view */
   var vv = window.visualViewport;
-  function fit() { if (!vv) return; $('phone').style.setProperty('--vh', vv.height + 'px'); $('hdr').style.transform = 'translateY(' + vv.offsetTop + 'px)'; }
+  function fit() { if (!vv) return; $('phone').style.setProperty('--vh', vv.height + 'px'); ['hdr', 'b-prev', 'b-next'].forEach(function (id) { $(id).style.transform = 'translateY(' + vv.offsetTop + 'px)'; }); }
   if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
   // never block focus or touch on inputs: the browser opens the keyboard itself. After it opens, bring the field to the middle and keep the bar visible.
   document.addEventListener('focusin', function (e) {
@@ -892,7 +898,7 @@
     on('tb-fs', function () {
       closeOverlay();
       setTimeout(function () {
-        var el = $('phone');
+        var el = document.documentElement;
         if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
         var rq = el.requestFullscreen || el.webkitRequestFullscreen;
         if (rq) rq.call(el).catch(function () { toast('Plein écran non disponible'); });
@@ -1400,6 +1406,8 @@
     var save = function () { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
     function el(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
     function close() { if (panel) { panel.remove(); panel = null; } }
+    window.addEventListener('popstate', close);
+    window.addEventListener('arena:close-panel', close);
     // run an action of the Toolbox (same permissions, same API calls) without depending on how it is drawn
     function viaToolbox(id, why) {
       close(); toolbox();
@@ -1413,7 +1421,7 @@
       if (panel) return;
       panel = el('aside', 'position:fixed;top:0;left:0;width:320px;max-width:100%;height:100%;overflow-y:auto;z-index:9999;background:white;color:#111;font-family:system-ui,sans-serif;box-shadow:4px 0 24px rgba(0,0,0,.45)');
       panel.id = 'more-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Settings');
-      var head = el('div', 'display:flex;align-items:center;justify-content:space-between;padding:14px 16px;position:sticky;top:0;background:white;border-bottom:1px solid #eee;z-index:1');
+      var head = el('div', 'display:flex;align-items:center;justify-content:space-between;padding:14px 16px 14px 56px;position:sticky;top:0;background:white;border-bottom:1px solid #eee;z-index:1');
       var x = el('button', 'border:0;background:none;font-size:18px;cursor:pointer;padding:4px 10px;color:#111', 'X'); x.setAttribute('aria-label', 'Fermer'); x.onclick = close;
       head.appendChild(el('strong', '', '⚙️ SETTINGS')); head.appendChild(x); panel.appendChild(head);
       function title(t) { panel.appendChild(el('h3', 'margin:0;padding:14px 16px 6px;font-size:12px;letter-spacing:.08em;color:#666', t)); }

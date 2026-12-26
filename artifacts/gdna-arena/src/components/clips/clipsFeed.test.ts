@@ -133,4 +133,22 @@ describe("Clips autoplay feed", () => {
     await vi.waitFor(() => expect(q("clips-delete").hidden).toBe(false));
     expect(q("clips-follow").hidden).toBe(true);
   });
+
+  it("switches the theme and keeps it on the next visit", async () => {
+    await mount();
+    q("clips-settings").click();
+    q("set-theme").click();
+    q("theme-light").click();
+    expect(document.querySelector(".ac")!.classList.contains("ac-light")).toBe(true);
+    controller!.destroy();
+    document.body.innerHTML = '<div id="root"></div>';
+    await mount();
+    expect(document.querySelector(".ac")!.classList.contains("ac-light")).toBe(true);
+  });
+
+  it("asks for the 360p copy once the viewer chose it", async () => {
+    localStorage.setItem("gdna_clips_quality", "360");
+    await mount();
+    expect(video(3).getAttribute("src")).toContain("q=360");
+  });
 });

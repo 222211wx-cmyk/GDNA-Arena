@@ -1,43 +1,15 @@
 import { useEffect } from "react";
-import { useLocation } from "wouter";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Button } from "@workspace/gdna-ds/components/ui/button";
-import { useLang } from "@/contexts/LangContext";
-import { closeBackLayer, navigateForward, navigationDepth, trackAppHistory } from "@/lib/back-navigation";
+import { mountNavArrows } from "@/lib/nav-arrows";
+import { trackAppHistory } from "@/lib/back-navigation";
 
-export function BackButton({ compact = false, children }: { compact?: boolean; children?: React.ReactNode }) {
-  const [, navigate] = useLocation();
-  const { lang } = useLang();
+/** The row that holds the ‹ › arrows (mounted once on the page body) and, on Messages, its tools. */
+export function BackButton({ children }: { compact?: boolean; children?: React.ReactNode }) {
   useEffect(trackAppHistory, []);
-  const label = ({ ar: "رجوع", en: "Back", fr: "Retour", es: "Volver", de: "Zurück" } as Record<string, string>)[lang] ?? "Back";
-  const forwardLabel = ({ ar: "أمام", en: "Forward", fr: "Suivant", es: "Adelante", de: "Vorwärts" } as Record<string, string>)[lang] ?? "Forward";
-  const BackIcon = lang === "ar" ? ArrowRight : ArrowLeft;
-  const ForwardIcon = lang === "ar" ? ArrowLeft : ArrowRight;
+  useEffect(mountNavArrows, []);
   return (
-    <nav dir={lang === "ar" ? "rtl" : "ltr"} aria-label={`${label} / ${forwardLabel}`}
-      className="flex shrink-0 items-center gap-2 border-b border-border bg-background px-2 py-1">
-    <Button
-      type="button"
-      variant="outline"
-      size={compact ? "icon" : "sm"}
-      className={compact ? "h-9 w-9 border-0 bg-transparent text-[#FFC107]" : "gap-2"}
-      aria-label={label}
-      title={label}
-      onClick={() => {
-        if (closeBackLayer()) return;
-        if (navigationDepth() > 0) history.back();
-        else navigate("/", { replace: true });
-      }}
-    >
-      <BackIcon className="h-4 w-4" aria-hidden="true" />
-      {!compact && label}
-    </Button>
-    <Button type="button" variant="outline" size={compact ? "icon" : "sm"} className={compact ? "h-9 w-9 border-0 bg-transparent text-[#FFC107]" : "gap-2"}
-      aria-label={forwardLabel} title={forwardLabel} onClick={navigateForward}>
-      <ForwardIcon className="h-4 w-4" aria-hidden="true" />
-      {!compact && forwardLabel}
-    </Button>
-    {children && <div className="ms-auto flex items-center gap-1">{children}</div>}
-    </nav>
+    <div className="flex h-11 shrink-0 items-center justify-end gap-1 border-b border-border bg-background px-12"
+      style={{ paddingTop: "env(safe-area-inset-top, 0px)", boxSizing: "content-box" }}>
+      {children}
+    </div>
   );
 }

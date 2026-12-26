@@ -172,8 +172,21 @@ const CLIP_SUPPORT_SQL = `
       );
       CREATE TABLE IF NOT EXISTS clip_preferences (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        sound_on BOOLEAN NOT NULL,
+        sound_on BOOLEAN,
+        theme TEXT,
+        quality TEXT,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      -- No foreign key: the rendition job must still see the copy of a deleted clip to remove its file.
+      CREATE TABLE IF NOT EXISTS clip_renditions (
+        clip_id INTEGER PRIMARY KEY,
+        source_object TEXT NOT NULL,
+        object_name TEXT,
+        source_short_side INTEGER,
+        size_bytes BIGINT,
+        state TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        retry_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE TABLE IF NOT EXISTS clip_storage_cleanup (
         object_name TEXT PRIMARY KEY,
@@ -238,6 +251,15 @@ export async function ensureClipLibrarySchema(): Promise<void> {
       IF to_regclass('public.r2_clip_uploads') IS NOT NULL THEN
         ALTER TABLE r2_clip_uploads ADD COLUMN IF NOT EXISTS category VARCHAR(1) NOT NULL DEFAULT 'B';
       END IF; END $$;`);
+    // Reports of clips: the older check on piracy_reports rejects the 'clip' type.
+    await client.query(`DO $$ BEGIN
+      IF to_regclass('public.piracy_reports') IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.piracy_reports')
+          AND conname='piracy_reports_content_type_check' AND pg_get_constraintdef(oid) LIKE '%''clip''%') THEN
+        ALTER TABLE piracy_reports DROP CONSTRAINT IF EXISTS piracy_reports_content_type_check;
+        ALTER TABLE piracy_reports ADD CONSTRAINT piracy_reports_content_type_check
+          CHECK (content_type IN ('gs_upload','pulse_post','clip'));
+      END IF; END $$;`);
   } finally {
     await client.query("SELECT pg_advisory_unlock(hashtextextended('clip-library-schema',0))").catch(() => {});
     client.release();
@@ -300,8 +322,21 @@ export async function ensureClipsTables(): Promise<void> {
       );
       CREATE TABLE IF NOT EXISTS clip_preferences (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        sound_on BOOLEAN NOT NULL,
+        sound_on BOOLEAN,
+        theme TEXT,
+        quality TEXT,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      -- No foreign key: the rendition job must still see the copy of a deleted clip to remove its file.
+      CREATE TABLE IF NOT EXISTS clip_renditions (
+        clip_id INTEGER PRIMARY KEY,
+        source_object TEXT NOT NULL,
+        object_name TEXT,
+        source_short_side INTEGER,
+        size_bytes BIGINT,
+        state TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        retry_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE TABLE IF NOT EXISTS clip_storage_cleanup (
         object_name TEXT PRIMARY KEY,
@@ -576,13 +611,14 @@ router.post("/clips/:id/favorite", async (req, res): Promise<void> => {
   }
 });
 
-// ─── GET/PUT /clips/preferences — the citizen's saved sound choice ────────────
+// ─── GET/PUT /clips/preferences — the citizen's saved sound, theme and quality ─
 router.get("/clips/preferences", async (req, res): Promise<void> => {
   const userId = requireAuth(req, res);
   if (!userId) return;
   try {
-    const { rows } = await requirePool().query(`SELECT sound_on FROM clip_preferences WHERE user_id=$1`, [userId]);
-    res.json({ sound: rows[0] ? rows[0].sound_on : null });
+    const { rows } = await requirePool().query(
+      `SELECT sound_on, theme, quality FROM clip_preferences WHERE user_id=$1`, [userId]);
+    res.json({ sound: rows[0]?.sound_on ?? null, theme: rows[0]?.theme ?? null, quality: rows[0]?.quality ?? null });
   } catch (error) {
     logger.error({ err: error, userId }, "[clips] preferences read failed");
     res.status(500).json({ error: "Failed" });
@@ -592,16 +628,44 @@ router.get("/clips/preferences", async (req, res): Promise<void> => {
 router.put("/clips/preferences", async (req, res): Promise<void> => {
   const userId = requireAuth(req, res);
   if (!userId) return;
-  const sound = req.body?.sound;
-  if (typeof sound !== "boolean") { res.status(400).json({ error: "sound must be true or false" }); return; }
+  const { sound, theme, quality } = req.body ?? {};
+  const valid = (sound === undefined || typeof sound === "boolean")
+    && (theme === undefined || theme === "dark" || theme === "light")
+    && (quality === undefined || quality === "original" || quality === "360")
+    && [sound, theme, quality].some(value => value !== undefined);
+  if (!valid) { res.status(400).json({ error: "Invalid preference" }); return; }
   try {
     await requirePool().query(
-      `INSERT INTO clip_preferences (user_id,sound_on) VALUES ($1,$2)
-       ON CONFLICT (user_id) DO UPDATE SET sound_on=EXCLUDED.sound_on, updated_at=NOW()`, [userId, sound],
+      `INSERT INTO clip_preferences (user_id,sound_on,theme,quality) VALUES ($1,$2,$3,$4)
+       ON CONFLICT (user_id) DO UPDATE SET sound_on=COALESCE($2,clip_preferences.sound_on),
+         theme=COALESCE($3,clip_preferences.theme), quality=COALESCE($4,clip_preferences.quality), updated_at=NOW()`,
+      [userId, sound ?? null, theme ?? null, quality ?? null],
     );
-    res.json({ sound });
+    res.json({ sound, theme, quality });
   } catch (error) {
     logger.error({ err: error, userId }, "[clips] preferences save failed");
+    res.status(500).json({ error: "Failed" });
+  }
+});
+
+// ─── GET /clips/:id/qualities — only the levels that really exist ─────────────
+router.get("/clips/:id/qualities", async (req, res): Promise<void> => {
+  const id = parseClipId(req.params.id);
+  if (!id) { res.status(400).json({ error: "Invalid id" }); return; }
+  try {
+    const { rows } = await requirePool().query(
+      `SELECT r.state, r.attempts, r.source_short_side FROM clips c
+       LEFT JOIN clip_renditions r ON r.clip_id=c.id AND r.source_object=c.object_name
+       WHERE c.id=$1 AND c.is_frozen=FALSE`, [id]);
+    if (!rows[0]) { res.status(404).json({ error: "Not found" }); return; }
+    const { state, attempts, source_short_side: source } = rows[0];
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      source: source ?? null,
+      state: state === "ready" ? "ready" : state === "single" || (state === "failed" && attempts >= 3) ? "single" : "preparing",
+    });
+  } catch (error) {
+    logger.error({ err: error, clipId: id }, "[clips] qualities read failed");
     res.status(500).json({ error: "Failed" });
   }
 });
@@ -822,10 +886,15 @@ router.get(["/clips/stream/:id", "/clips/stream/:id/video.mp4"], async (req, res
     const id = parseClipId(req.params.id);
     if (!id) { res.status(400).end(); return; }
     const { rows } = await requirePool().query(
-      `SELECT object_name, content_type, size_bytes, is_frozen FROM clips WHERE id=$1`, [id],
+      `SELECT c.object_name, c.content_type, c.size_bytes, c.is_frozen,
+         r.object_name AS low_object, r.size_bytes AS low_size FROM clips c
+       LEFT JOIN clip_renditions r ON r.clip_id=c.id AND r.state='ready' AND r.source_object=c.object_name AND $2
+       WHERE c.id=$1`, [id, req.query.q === "360"],
     );
     const clip = rows[0];
     if (!clip || clip.is_frozen || !clip.object_name) { res.status(404).end(); return; }
+    const low = Boolean(clip.low_object);
+    if (low) Object.assign(clip, { object_name: clip.low_object, size_bytes: clip.low_size, content_type: "video/mp4" });
     const file = clipFile(clip.object_name);
     let size = Number(clip.size_bytes);
     if (!Number.isSafeInteger(size) || size <= 0) { const [meta] = await file.getMetadata(); size = Number(meta.size); }
@@ -833,8 +902,9 @@ router.get(["/clips/stream/:id", "/clips/stream/:id/video.mp4"], async (req, res
     res.setHeader("Content-Type", clip.content_type);
     res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", "private, max-age=3600");
-    const etag = `"clip-${id}-${size}"`;
+    // Until the lower copy exists, ?q=360 answers with the original and must not be cached as 360p.
+    res.setHeader("Cache-Control", req.query.q && !low ? "no-cache" : "private, max-age=3600");
+    const etag = `"clip-${id}-${size}${low ? "-360" : ""}"`;
     res.setHeader("ETag", etag);
     if (req.query.download === "1") {
       res.setHeader("Content-Disposition", `attachment; filename="clip-${id}${clipDownloadExtension(clip.content_type)}"`);

@@ -24,3 +24,5 @@ export function navigateForward() {
   if (step) step.restore();
   else history.forward();
 }
+export const hasBackLayer = () => [...layers.values()].some(layer => layer.active());
+export const hasForwardStep = () => forwardSteps.length > 0;

@@ -9,7 +9,7 @@ const go = (path: string) => window.location.assign(`${BASE}${path}`);
 const TYPES: Array<[ClipType, string]> = [["audio", "Audio"], ["video", "Video"], ["image", "Image"]];
 
 export const clipsSearchBarCss = `
-.cs-bar{position:fixed;inset-block-start:0;inset-inline:0;z-index:60;padding:8px 10px;background:rgba(10,10,14,.92);backdrop-filter:blur(8px);display:grid;gap:6px;direction:rtl}
+.cs-bar{position:fixed;inset-block-start:var(--arena-navigation-height,0px);inset-inline:0;z-index:60;padding:8px 10px;background:rgba(10,10,14,.92);backdrop-filter:blur(8px);display:grid;gap:6px;direction:rtl}
 .cs-bar form.cs-row{display:flex;gap:6px;align-items:center;padding:0;margin:0;border:0;background:none}
 .cs-bar input[type=search]{flex:1;min-inline-size:0;font:inherit;color:inherit;background:#1d1d26;border:1px solid #3a3a4a;border-radius:10px;padding:9px 12px}
 .cs-chips{display:flex;gap:6px;overflow-x:auto;direction:ltr}

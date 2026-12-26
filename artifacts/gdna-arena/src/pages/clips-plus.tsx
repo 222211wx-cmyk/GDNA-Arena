@@ -5,6 +5,11 @@ import { useLocation } from "wouter";
 // The back arrow (above the sound button) lives inside the iframe and asks this page to go back to /clips inside the SPA (no reload).
 export default function ClipsPlusPage() {
   const [, navigate] = useLocation();
+  // Clips Plus draws its own ‹ › inside the frame.
+  useEffect(() => {
+    document.body.dataset.ownArrows = "1";
+    return () => { delete document.body.dataset.ownArrows; };
+  }, []);
   useEffect(() => {
     const onMsg = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.type === "clips-plus-back") navigate("/clips"); };
     window.addEventListener("message", onMsg);
