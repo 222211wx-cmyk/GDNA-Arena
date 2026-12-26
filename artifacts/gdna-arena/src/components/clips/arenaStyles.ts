@@ -49,7 +49,7 @@ export const arenaCss = `
 .ac-handle{font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ac button.ac-follow{flex:none;border:1px solid #fff;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700}
 .ac button.ac-follow[aria-pressed=true]{background:#fff;color:#000;text-shadow:none}
-.ac-trash{position:absolute;left:12px;bottom:80px}
+.ac .ac-rail .ac-trash{color:#f87171}
 .ac-mini{position:absolute;left:56px;right:56px;bottom:84px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
 .ac-mini a{background:#111;border:1px solid #333;border-radius:20px;padding:8px 7px;font-size:11px;font-weight:700;color:#fff!important;white-space:nowrap;text-shadow:none}
 @media (max-width:379px){.ac-mini{left:48px;right:46px;gap:2px}}

@@ -173,7 +173,6 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   const share = act("", "share", t("share"), () => openShare(), "clips-share");
   const save = act("ac-save", "bookmark", t("save"), () => void toggle("save"), "clips-save");
   const more = button("ac-act", "more", t("more"), () => openMore(), "clips-more");
-  rail.append(like.node, comment.node, share.node, save.node, more);
 
   const caption = el("p", "ac-caption");
   caption.dir = "auto";
@@ -193,6 +192,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   followButton.addEventListener("click", () => void toggleFollow());
   creator.append(who, followButton);
   const trash = button("ac-dot ac-trash", "trash", t("del"), () => confirmDelete(), "clips-delete");
+  rail.append(like.node, comment.node, share.node, save.node, more, trash);
 
   const mini = el("div", "ac-mini");
   const links: Array<[TextKey, string]> = [
@@ -206,7 +206,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   }
   const views = el("div", "ac-views");
   views.dataset.testid = "clips-views";
-  chrome.append(top, left, topRight, soundButton, rail, caption, creator, trash, mini, views);
+  chrome.append(top, left, topRight, soundButton, rail, caption, creator, mini, views);
 
   const tab = (name_: IconName, key: TextKey, testid: string, target: string | (() => void), current = false) => {
     const node = typeof target === "string" ? el("a") : el("button");
@@ -748,7 +748,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     link(card, t("privacy"), "legal/privacy", "set-privacy");
     link(card, t("help"), "legal/terms", "set-help");
     const build = document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content;
-    row(card, t("about"), () => toast(`Arena-Clips · GDNA Arena${build ? ` · ${build.slice(0, 12)}` : ""}`), "set-about");
+    row(card, t("about"), () => toast(`GDNA-Arena${build ? ` · ${build.slice(0, 12)}` : ""}`), "set-about");
     if (signedIn()) {
       row(card, t("logout"), () => {
         void api("/auth/logout", "POST").then(() => window.location.reload()).catch(() => toast(t("failed")));
