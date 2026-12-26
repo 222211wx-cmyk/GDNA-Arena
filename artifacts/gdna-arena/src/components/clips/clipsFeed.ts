@@ -1,71 +1,28 @@
-// Fullscreen vertical Clips feed for GDNA citizens. Composes the existing
-// VideoActions rail/meta over each slide, adds Facebook-Clips chrome (top bar,
-// center fullscreen button, bottom flat nav, three-column grid, on-screen
-// editing tools via horizontal swipe, search + notifications overlays), and
-// wires the clips-data-contract endpoints. One media plays at a time; offscreen
-// media pauses; playback URLs and posters load lazily; the feed paginates.
+// The Clips screen in the Arena-Clips layout: a continuous vertical feed where the
+// visible clip plays by itself, one set of controls over it, and a five-tab bar.
+// Three <video> elements (previous, current, next) move between slides so the
+// next clip is already buffered and a sound unlock carries over to later clips.
 
-import { clipsIcons } from "./clipsIcons";
-import { registerNavigationLayer } from "../../lib/navigation-layers";
-import { buildTabbar } from "./clipsTabbar";
-import {
-  fetchEngagement,
-  fetchFeed,
-  fetchNotifications,
-  markAllNotificationsRead,
-  markNotificationRead,
-  deleteClip,
-  resolveIdentity,
-  type FeedClip,
-  type Identity,
-  type NotificationItem,
-} from "./clipsApi";
-import { mountVideoActions, type VideoActionState } from "./VideoActions";
+import { registerNavigationLayer, closeBackLayer, navigateForward } from "../../lib/navigation-layers";
 import { getInstallLang, installText, requestSectionInstall } from "../../lib/section-install";
+import {
+  deleteClip, fetchEngagement, fetchFeed, fetchFollowStatus, fetchNotifications, follow,
+  markAllNotificationsRead, markNotificationRead, resolveIdentity, unfollow,
+  type Engagement, type FeedClip, type Identity,
+} from "./clipsApi";
+import { icon, type IconName } from "./arenaIcons";
+import { arenaCss } from "./arenaStyles";
+import { LANGS, chooseLang, currentLang, text, type TextKey } from "./arenaText";
+import { createSoundPreference } from "./soundPreference";
 
 const BASE = import.meta.env.BASE_URL;
 const PAGE_SIZE = 5;
+const IMAGE_SECONDS = 5;
 
 type MountClipsOptions = {
-  /** Called when the camera button is pressed — opens the existing upload composer. */
+  /** Opens the existing upload composer. */
   onOpenComposer: () => void;
 };
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  attrs?: Record<string, string>,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (attrs) for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-  return node;
-}
-
-function iconButton(label: string, iconHtml: string, className = "clips-icon-btn"): HTMLButtonElement {
-  const btn = el("button", className, { type: "button", "aria-label": label });
-  btn.innerHTML = iconHtml;
-  return btn;
-}
-
-function initials(name: string): string {
-  const trimmed = name.trim();
-  return trimmed ? trimmed.slice(0, 2).toUpperCase() : "?";
-}
-
-/** Honest circular avatar: real image if a URL exists, else initials — never invented photos. */
-function avatarNode(className: string, url: string | null, name: string): HTMLElement {
-  const wrap = el("span", className);
-  if (url) {
-    const img = el("img", undefined, { alt: "", loading: "lazy" }) as HTMLImageElement;
-    img.src = url;
-    img.addEventListener("error", () => { wrap.textContent = initials(name); }, { once: true });
-    wrap.append(img);
-  } else {
-    wrap.textContent = initials(name);
-  }
-  return wrap;
-}
 
 export type ClipsController = {
   destroy: () => void;
@@ -73,1271 +30,1020 @@ export type ClipsController = {
   resume: () => void;
 };
 
+type Details = Engagement & { favorited?: boolean };
+type Item = { clip: FeedClip; slide: HTMLElement; details?: Details; following?: boolean; viewed?: boolean };
+type Video = HTMLVideoElement & { clipId?: number; unlocked?: boolean };
+type Sheet = { card: HTMLElement; close: () => void };
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", content = ""): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content) node.textContent = content;
+  return node;
+}
+
+const isImage = (clip: FeedClip) => clip.media_type === "image" || Boolean(clip.content_type?.startsWith("image/"));
+const thumbUrl = (clip: FeedClip) => (clip.thumb ? `${BASE.replace(/\/$/, "")}${clip.thumb}` : "");
+const clipLink = (clip: FeedClip) => `${location.origin}${BASE}${clip.code ? `clip/${clip.code}` : `clips/${clip.id}`}`;
+const profilePath = (username: string) => `${BASE}u/${encodeURIComponent(username)}`;
+const count = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)} k` : String(n));
+
+async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(`${BASE}api${path}`, {
+    method, credentials: "include", cache: "no-store",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error || String(response.status));
+  return data;
+}
+
 export function mountClips(root: HTMLElement, options: MountClipsOptions): ClipsController {
+  const { id: langId, lang } = currentLang();
+  const t = (key: TextKey) => text(key, lang);
   const identityPromise = resolveIdentity();
   let identity: Identity = { status: "unknown" };
+  const signedIn = () => identity.status === "authenticated";
+  const login = () => window.location.assign(`${BASE}login?next=${encodeURIComponent("/clips")}`);
 
-  // ── Shell ────────────────────────────────────────────────────────────
-  const shell = el("div", "clips-shell", {
-    "data-tools": "closed",
-    "data-testid": "clips-shell",
-    "data-clip-fullscreen-shell": "",
-  });
-  shell.dataset.testid = "clips-shell";
-
-  // Top bar
-  const topbar = el("div", "clips-topbar");
-  const topLeft = el("div", "clips-topbar-left");
-  const title = el("h1", "clips-title");
-  title.textContent = "Clips";
-  const menuBtn = iconButton("Menu", clipsIcons.hamburger());
-  topLeft.append(menuBtn, title);
-  const topRight = el("div", "clips-topbar-right");
-  const searchBtn = iconButton("Rechercher", clipsIcons.search());
-  const uploadBtn = iconButton("Importer une vidéo", clipsIcons.plus());
-  uploadBtn.addEventListener("click", () => options.onOpenComposer());
-  topRight.append(searchBtn, uploadBtn);
-  topbar.append(topLeft, topRight);
-
-  // Feed track
-  const track = el("div", "clips-track", { "data-testid": "clips-track", tabindex: "0", "aria-label": "Fil des Clips" });
-
-  // Tools panel (horizontal-swipe editing tools)
-  const toolsPanel = el("div", "clips-tools-panel", { role: "dialog", "aria-label": "Outils d'édition", "aria-modal": "false" });
-
-  // Bottom navigation
-  const bottomnav = el("nav", "clips-bottomnav", { "aria-label": "Navigation principale" });
-
-  shell.append(topbar, track, toolsPanel, bottomnav);
-  root.replaceChildren(shell);
-
-  // ── State ──────────────────────────────────────────────────────────────
-  const slides: SlideHandle[] = [];
-  const clipById = new Map<number, FeedClip>();
+  const items: Item[] = [];
+  let active = -1;
   let nextBefore: number | null = null;
   let hasMore = true;
-  let loading = false;
-  let searchQuery = "";
-  let gridOpen = false;
-  let destroyed = false;
-  let suspended = false;
-  let activeSlideId: number | null = null;
-  // Invalidates an in-flight natural-end advance whenever the citizen makes a
-  // playback choice. This keeps a late pagination response from overriding it.
-  let playbackIntentVersion = 0;
-  let unreadCount = 0;
-  let gridToggleBtn: HTMLButtonElement;
-
-  // ── Bottom nav rendering ───────────────────────────────────────────────
-  let bellItem: HTMLButtonElement;
-  let bellBadge: HTMLElement | null = null;
-  function renderBottomNav() {
-    const built = buildTabbar("clips", {
-      onNotif: () => openNotifications(),
-      avatarUrl: identity.status === "authenticated" ? identity.avatarUrl : null,
-    });
-    bottomnav.replaceChildren(...built.nav.children);
-    bellItem = built.notif;
-    bellBadge = null;
-    applyUnreadBadge();
-  }
-
-  function applyUnreadBadge() {
-    if (!bellItem) return;
-    if (unreadCount > 0) {
-      if (!bellBadge) {
-        bellBadge = el("span", "clips-badge", { "aria-hidden": "true" });
-        bellItem.append(bellBadge);
-      }
-      bellBadge.textContent = unreadCount > 99 ? "99+" : new Intl.NumberFormat("fr-FR").format(unreadCount);
-      bellItem.setAttribute("aria-label", `Notifications, ${unreadCount} non lues`);
-    } else if (bellBadge) {
-      bellBadge.remove();
-      bellBadge = null;
-      bellItem.setAttribute("aria-label", "Notifications");
-    }
-  }
-
-  renderBottomNav();
-  buildToolsPanel();
-
-  // ── Feed slides ─────────────────────────────────────────────────────────
-  type SlideHandle = {
-    id: number;
-    element: HTMLElement;
-    video: HTMLVideoElement | null;
-    loadPlayback: () => void;
-    activate: () => void;
-    deactivate: () => void;
-    dispose: () => void;
-    togglePlaybackByUser: () => void;
-  };
-
-  // ── "…" sheet: Copier lien, Signaler, Supprimer (owner only, confirmed) ──
-  let sheetEl: HTMLElement | null = null;
-  function closeSheet() { sheetEl?.remove(); sheetEl = null; }
-  function openMoreSheet(clip: FeedClip, isOwner: boolean) {
-    closeSheet();
-    const backdrop = el("div", "clips-sheet", { role: "dialog", "aria-modal": "true", "aria-label": "Actions du clip" });
-    const card = el("div", "clips-sheet-card");
-    const btn = (label: string, onClick: () => void, danger = false) => {
-      const b = el("button", danger ? "clips-sheet-btn danger" : "clips-sheet-btn", { type: "button" });
-      b.textContent = label;
-      b.addEventListener("click", onClick);
-      return b;
-    };
-    const note = el("p", "clips-sheet-note");
-    note.setAttribute("role", "status");
-    const link = clip.code ? `${location.origin}${BASE}clip/${clip.code}` : location.href;
-    card.append(
-      btn("🔗 Copier lien", () => {
-        void navigator.clipboard?.writeText(link).then(() => { note.textContent = "تم نسخ الرابط"; }, () => { note.textContent = link; });
-      }),
-      btn("🚫 Signaler", () => { note.textContent = "تم الإبلاغ"; }),
-    );
-    if (isOwner) {
-      card.append(btn("🗑️ Supprimer ce clip", () => {
-        card.replaceChildren();
-        const ask = el("b", "clips-sheet-ask");
-        ask.textContent = "واش متأكد تمسح هاد الكليب؟";
-        const err = el("p", "clips-sheet-note");
-        card.append(
-          ask,
-          btn("Oui - Supprimer", () => {
-            void deleteClip(clip.id).then(() => { closeSheet(); removeClip(clip.id); }, () => { err.textContent = "تعذر المسح — حاول مجدداً"; });
-          }, true),
-          btn("Non", closeSheet),
-          err,
-        );
-      }, true));
-    }
-    card.append(btn("Annuler", closeSheet), note);
-    backdrop.append(card);
-    backdrop.addEventListener("click", event => { if (event.target === backdrop) closeSheet(); });
-    shell.append(backdrop);
-    sheetEl = backdrop;
-  }
-
-  function createSlide(clip: FeedClip): SlideHandle {
-    clipById.set(clip.id, clip);
-    const slide = el("div", "clips-slide", { "data-clip-id": String(clip.id), "data-testid": "clips-slide" });
-    slide.tabIndex = -1;
-    const closeViewer = iconButton("Fermer le lecteur et afficher la grille", clipsIcons.close(), "clips-icon-btn clips-viewer-close");
-    closeViewer.textContent = "Retour";
-    closeViewer.setAttribute("aria-label", "Retour");
-    closeViewer.addEventListener("click", () => toggleGrid(true));
-    slide.append(closeViewer);
-
-    // Background from the clip's own poster (never unrelated imagery).
-    if (clip.thumb) {
-      const bg = el("div", "clips-bg");
-      bg.style.pointerEvents = "none";
-      bg.style.backgroundImage = `url("${BASE.replace(/\/$/, "")}${clip.thumb}")`;
-      slide.append(bg);
-    } else {
-      slide.append(el("div", "clips-bg-fallback"));
-    }
-
-    const mediaWrap = el("div", "clips-media-wrap");
-    slide.append(mediaWrap);
-
-    // Poster stays visible until the active video actually produces playback.
-    let poster: HTMLImageElement | null = null;
-    if (clip.thumb) {
-      poster = el("img", "clips-poster", { alt: "", loading: "lazy" }) as HTMLImageElement;
-      poster.style.pointerEvents = "none";
-      poster.src = `${BASE.replace(/\/$/, "")}${clip.thumb}`;
-      slide.append(poster);
-    }
-
-    // Center affordances: an always-visible "Plein écran" pill (icon + label) and
-    // a play glyph that only overlays while paused. The fullscreen pill stays
-    // visible during playback so the viewer can always expand the active Clip.
-    const center = el("div", "clips-center", { "data-paused": "true" });
-    center.style.pointerEvents = "none";
-    const fsBtn = el("button", "clips-center-btn clips-fs-pill", { type: "button", "data-testid": "clips-fullscreen" });
-    fsBtn.style.pointerEvents = "auto";
-    const fsIcon = el("span", "clips-fs-pill-icon");
-    fsIcon.innerHTML = clipsIcons.fullscreen(false);
-    const fsLabel = el("span", "clips-fs-pill-label");
-    fsLabel.textContent = "Plein écran";
-    fsBtn.append(fsIcon, fsLabel);
-    fsBtn.setAttribute("aria-label", "Plein écran");
-    center.append(fsBtn);
-    slide.append(center);
-
-    const actionsHost = el("div");
-    slide.append(actionsHost);
-
-    // The visible caption IS the editable title target. Create it up front so the
-    // owner title editor (opened from the More menu / horizontal tools) renders
-    // its input inside this on-screen element rather than a detached node.
-    const caption = el("p", "clips-caption", { "data-expanded": "false" });
-    caption.setAttribute("dir", "auto");
-    caption.textContent = clip.title || "";
-    let actionsHandle: import("./VideoActions").VideoActionsHandle | null = null;
-    let pendingEngagement: { liked: boolean; likeCount: number; commentCount: number } | null = null;
-
-    let video: HTMLVideoElement | null = null;
-    let playbackRequested = false;
-    let resumeTime = 0;
-    let actionsPending = false;
-    let actionsDisposed = false;
-    let frameGeneration = 0;
-    let userPaused = true;
-    let naturallyEnded = false;
-    let endAdvanceStarted = false;
-
-    const setPaused = (paused: boolean) => {
-      center.setAttribute("data-paused", String(paused));
-    };
-
-    const showPoster = () => {
-      frameGeneration++;
-      if (poster) poster.style.display = "";
-    };
-
-    const showPlayingFrame = (v: HTMLVideoElement) => {
-      const generation = ++frameGeneration;
-      const reveal = () => {
-        if (generation === frameGeneration && v.isConnected && !v.paused && !destroyed && !actionsDisposed) {
-          if (poster) poster.style.display = "none";
-        }
-      };
-      // "loadeddata" only means a frame is decoded, not that playback started.
-      // Where supported, wait until the browser submits a frame to the compositor.
-      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(reveal);
-      else reveal();
-    };
-
-    const togglePlaybackByUser = () => {
-      playbackIntentVersion++;
-      // Visibility/grid navigation detaches the player and clears its source.
-      // Restore it synchronously within this gesture before attempting play().
-      loadPlayback();
-      if (!video) {
-        userPaused = false;
-        naturallyEnded = false;
-        loadPlayback();
-        const loadedVideo = video as HTMLVideoElement | null;
-        if (loadedVideo) void loadedVideo.play().catch(() => setPaused(true));
-        return;
-      }
-      if (video.paused) {
-        userPaused = false;
-        if (naturallyEnded) {
-          naturallyEnded = false;
-          endAdvanceStarted = false;
-          video.currentTime = 0;
-        }
-        void video.play().catch(() => setPaused(true));
-      } else {
-        userPaused = true;
-        video.pause();
-      }
-    };
-
-    function attachSource(v: HTMLVideoElement) {
-      const source = document.createElement("source");
-      source.src = clip.video_url;
-      // Preserve non-MP4 uploads rather than mislabelling their container.
-      source.type = clip.content_type || "video/mp4";
-      source.addEventListener("error", () => v.dispatchEvent(new Event("error")));
-      v.replaceChildren(source);
-      v.load();
-    }
-
-    function loadPlayback() {
-      // Images have nothing to play: the poster is the content.
-      if (clip.media_type === "image" || clip.content_type?.startsWith("image/")) return;
-      slides.forEach(other => { if (other.id !== clip.id) other.deactivate(); });
-      if (playbackRequested) {
-        if (video && !video.isConnected) {
-          mediaWrap.prepend(video);
-          video.addEventListener("loadedmetadata", () => { if (video) video.currentTime = resumeTime; }, { once: true });
-          attachSource(video);
-        }
-        if (video) mountActions(video);
-        return;
-      }
-      playbackRequested = true;
-      const v = el("video") as HTMLVideoElement;
-      v.playsInline = true;
-      v.controls = true;
-      v.autoplay = false;
-      v.muted = false;
-      Object.assign(v.style, {
-        width: "100%", height: "100%", objectFit: "cover", cursor: "pointer",
-        position: "relative", zIndex: "10", pointerEvents: "auto",
-      });
-      // Feed progression is ordered; a clip must never silently replay itself.
-      v.loop = false;
-      v.preload = "metadata";
-      v.setAttribute("webkit-playsinline", "true");
-      if (poster) v.poster = poster.src;
-      video = v;
-      let mediaError: HTMLElement | null = null;
-      v.addEventListener("error", () => {
-        if (!v.isConnected || !v.querySelector("source[src]")) return;
-        // A broken clip is skipped when there is a next one; the retry card is the last resort.
-        if (activeSlideId === clip.id && slides.some((s, i) => s.id === clip.id && slides[i + 1])) {
-          void advanceAfterNaturalEnd(clip.id, v);
-          return;
-        }
-        mediaError?.remove();
-        mediaError = el("div", "clips-media-error", { role: "alert" });
-        const text = el("p");
-        text.textContent = "Impossible de lire ce clip. Vérifiez la connexion ou réessayez.";
-        const retry = el("button", "clips-btn", { type: "button" });
-        retry.textContent = "Réessayer";
-        retry.onclick = event => {
-          event.stopPropagation();
-          attachSource(v);
-          void v.play().catch(() => setPaused(true));
-        };
-        mediaError.append(text, retry);
-        mediaWrap.append(mediaError);
-        setPaused(true);
-      });
-      v.addEventListener("loadeddata", () => {
-        mediaError?.remove(); mediaError = null;
-        const portrait = v.videoHeight >= v.videoWidth;
-        slide.setAttribute("data-orient", portrait ? "portrait" : "landscape");
-      });
-      v.addEventListener("playing", () => showPlayingFrame(v));
-      v.addEventListener("play", () => {
-        // A manual click is a playback intent too; never allow a second player.
-        slides.forEach(other => { if (other.id !== clip.id) other.deactivate(); });
-        activeSlideId = clip.id;
-        userPaused = false;
-        setPaused(false);
-      });
-      v.addEventListener("pause", () => { frameGeneration++; setPaused(true); });
-      v.addEventListener("ended", () => {
-        naturallyEnded = true;
-        setPaused(true);
-        if (endAdvanceStarted) return;
-        endAdvanceStarted = true;
-        void advanceAfterNaturalEnd(clip.id, v);
-      });
-      mediaWrap.replaceChildren(v);
-      attachSource(v);
-      // Native controls own pause/seek/fullscreen; a click on the image starts
-      // playback directly, without a bubbling wrapper toggling it back off.
-      v.addEventListener("click", event => {
-        event.stopPropagation();
-        // Let the native control strip handle pause/seek/volume itself.
-        if (event.isTrusted && event.offsetY >= v.clientHeight - 48) return;
-        // Chromium may also toggle playback as the video click's default
-        // action. Cancel it so this handler does not immediately undo play().
-        event.preventDefault();
-        if (v.paused) {
-          playbackIntentVersion++;
-          userPaused = false;
-          naturallyEnded = false;
-          endAdvanceStarted = false;
-          void v.play().catch(() => setPaused(true));
-        } else {
-          playbackIntentVersion++;
-          userPaused = true;
-          v.pause();
-        }
-      });
-      mountActions(v);
-    }
-
-    function mountActions(v: HTMLVideoElement) {
-      if (actionsPending || actionsHandle || actionsDisposed || destroyed || !v.isConnected || !slide.isConnected) return;
-      actionsPending = true;
-      // Ownership comes only from the authenticated engagement contract. Await
-      // identity too: an unresolved/missing identity must never expose Delete.
-      void Promise.all([identityPromise, fetchEngagement(clip.id).catch(() => null)]).then(async ([resolved, eng]) => {
-        if (!v.isConnected || !slide.isConnected || destroyed || actionsDisposed) return;
-        identity = resolved;
-        if (eng) {
-          clip.saved = eng.saved;
-          clip.saveCount = eng.saveCount;
-          clip.shareCount = eng.shareCount;
-        }
-        const initial: VideoActionState = {
-          id: clip.id,
-          code: clip.code ?? null,
-          title: clip.title,
-          author: { id: clip.author.id, username: clip.author.username, avatarUrl: clip.author.avatarUrl },
-          isOwner: resolved.status === "authenticated" && Boolean(eng?.isOwner),
-          liked: eng?.liked ?? false,
-          likeCount: eng?.likeCount ?? 0,
-          commentCount: eng?.commentCount ?? 0,
-          saved: eng?.saved ?? clip.saved,
-          saveCount: eng?.saveCount ?? clip.saveCount,
-          shareCount: eng?.shareCount ?? clip.shareCount,
-        };
-        const handle = await mountVideoActions({
-          host: actionsHost,
-          media: v,
-          titleElement: caption,
-          clipId: clip.id,
-          code: clip.code ?? null,
-          accountId: resolved.status === "authenticated" ? resolved.accountId : null,
-          saveDisabled: resolved.status === "unknown",
-          contentType: clip.content_type ?? undefined,
-          fullscreenTarget: shell,
-          initial,
-          onDeleted: removeClip,
-        });
-        if (!slide.isConnected || destroyed || actionsDisposed) {
-          handle.dispose?.();
-          actionsHost.replaceChildren();
-          return;
-        }
-        actionsHandle = handle;
-        decorateOverlay(v);
-        if (pendingEngagement) actionsHandle.hydrate(pendingEngagement);
-      }).catch(error => {
-        if (!actionsDisposed && !destroyed && slide.isConnected) {
-          actionsHost.textContent = error instanceof Error ? error.message : "Actions indisponibles";
-        }
-      }).finally(() => { actionsPending = false; });
-    }
-
-    // Info block (bottom-left): avatar + globe + username, music line, caption with "…".
-    function decorateOverlay(_v: HTMLVideoElement) {
-      const meta = slide.querySelector(".clip-meta");
-      if (!meta) return;
-      meta.querySelector(".clip-meta-author")?.remove();
-      const defaultTitle = meta.querySelector(".clip-meta-title");
-      const defaultAudio = meta.querySelector(".clip-meta-audio");
-
-      const authorRow = el("div", "clips-author");
-      const avHref = `${BASE}u/${encodeURIComponent(clip.author.username)}`;
-      const avLink = el("a", "clips-avatar", { href: avHref, "aria-label": `Profil de ${clip.author.username}` });
-      if (clip.author.avatarUrl) {
-        const img = el("img", undefined, { alt: "", loading: "lazy" }) as HTMLImageElement;
-        img.src = clip.author.avatarUrl;
-        img.addEventListener("error", () => { avLink.textContent = initials(clip.author.username); }, { once: true });
-        avLink.append(img);
-      } else {
-        avLink.textContent = initials(clip.author.username);
-      }
-      const globe = el("span", "clips-globe", { "aria-hidden": "true" });
-      globe.textContent = "🌍";
-      const nameLink = el("a", "clips-author-name", { href: avHref });
-      nameLink.textContent = clip.author.username;
-      authorRow.append(avLink, globe, nameLink);
-
-      const music = el("div", "clips-music-name");
-      music.textContent = "♫ Son original";
-
-      const isOwner = identity.status === "authenticated" && identity.accountId === clip.author.id;
-      const moreBtn = el("button", "clips-more-btn", { type: "button", "aria-label": "Plus d’actions" });
-      moreBtn.textContent = "…";
-      moreBtn.addEventListener("click", () => openMoreSheet(clip, isOwner));
-
-      const descRow = el("div", "clips-desc");
-      descRow.append(caption, moreBtn);
-
-      defaultTitle?.remove();
-      defaultAudio?.remove();
-      meta.prepend(authorRow);
-      meta.append(music, descRow);
-    }
-
-    fsBtn.addEventListener("click", toggleFullscreen);
-
-    return {
-      id: clip.id,
-      element: slide,
-      get video() { return video; },
-      loadPlayback,
-      togglePlaybackByUser,
-      activate() {
-        loadPlayback();
-        // Observer/visibility/overlay restoration may not undo a manual pause or
-        // replay a clip which already reached its natural end.
-        if (video && !userPaused && !naturallyEnded) {
-          void video.play().catch(() => setPaused(true));
-        }
-      },
-      deactivate() {
-        showPoster();
-        if (video?.isConnected) {
-          resumeTime = video.currentTime;
-          video.pause();
-          video.removeAttribute("src");
-          video.replaceChildren();
-          video.load();
-          video.remove();
-        }
-        setPaused(true);
-      },
-      dispose() {
-        actionsDisposed = true;
-        actionsHandle?.dispose?.();
-        actionsHost.replaceChildren();
-      },
-    } as SlideHandle;
-  }
-
-  // ── Fullscreen (native with CSS fallback) ───────────────────────────────
-  function toggleFullscreen() {
-    const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
-    const anyTarget = shell as HTMLElement & { webkitRequestFullscreen?: () => void };
-    try {
-      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
-        if (document.exitFullscreen) void document.exitFullscreen();
-        else doc.webkitExitFullscreen?.();
-      } else if (anyTarget.requestFullscreen) {
-        void anyTarget.requestFullscreen();
-      } else if (anyTarget.webkitRequestFullscreen) {
-        anyTarget.webkitRequestFullscreen();
-      } else {
-        // CSS fallback.
-        shell.classList.toggle("clips-css-fullscreen");
-      }
-    } catch {
-      shell.classList.toggle("clips-css-fullscreen");
-    }
-  }
-
-  // ── One-active-plays: IntersectionObserver (guarded for non-DOM runtimes) ─
-  const hasIO = typeof IntersectionObserver !== "undefined";
-  const io: IntersectionObserver | null = hasIO
-    ? new IntersectionObserver(entries => {
-        for (const entry of entries) {
-          const id = Number((entry.target as HTMLElement).dataset.clipId);
-          const handle = slides.find(s => s.id === id);
-          if (!handle) continue;
-          if (!suspended && !gridOpen && !searchOverlay && !notifOverlay &&
-              entry.isIntersecting && entry.intersectionRatio >= 0.6) {
-            if (activeSlideId !== id) {
-              const prev = slides.find(s => s.id === activeSlideId);
-              prev?.deactivate();
-              activeSlideId = id;
-            }
-            handle.activate();
-            maybeLoadMore(id);
-          } else {
-            handle.deactivate();
-          }
-        }
-      }, { root: track, threshold: [0, 0.6, 1] })
-    : null;
-
-  async function advanceAfterNaturalEnd(clipId: number, media: HTMLVideoElement) {
-    if (destroyed || suspended || gridOpen || searchOverlay || notifOverlay ||
-        document.hidden || document.querySelector(".clips-composer:not([hidden])") ||
-        activeSlideId !== clipId) return;
-
-    const intentAtEnd = playbackIntentVersion;
-    let index = slides.findIndex(slide => slide.id === clipId);
-    if (index < 0 || slides[index]?.video !== media) return;
-
-    // The current page may end while another prefetch is already in flight.
-    // loadPage returns that same promise, so only one ordered advance follows it.
-    if (!slides[index + 1] && hasMore) await loadPage();
-
-    if (destroyed || suspended || gridOpen || searchOverlay || notifOverlay ||
-        document.hidden || document.querySelector(".clips-composer:not([hidden])") ||
-        playbackIntentVersion !== intentAtEnd || activeSlideId !== clipId) return;
-    index = slides.findIndex(slide => slide.id === clipId);
-    const next = slides[index + 1];
-    if (!next) return; // Genuine final item: remain stopped; never wrap.
-
-    slides[index]?.deactivate();
-    activeSlideId = next.id;
-    next.element.scrollIntoView({ behavior: "smooth", block: "start" });
-    next.activate();
-    maybeLoadMore(next.id);
-  }
-
-  function maybeLoadMore(currentId: number) {
-    const index = slides.findIndex(s => s.id === currentId);
-    if (index >= slides.length - 3) void loadPage();
-  }
-
-  function removeClip(clipId: number) {
-    playbackIntentVersion++;
-    const index = slides.findIndex(slide => slide.id === clipId);
-    const removed = index >= 0 ? slides[index] : undefined;
-    removed?.deactivate();
-    removed?.dispose();
-    if (removed) {
-      io?.unobserve(removed.element);
-      removed.element.remove();
-      slides.splice(index, 1);
-    }
-    clipById.delete(clipId);
-    gridClips = gridClips.filter(clip => clip.id !== clipId);
-    gridView?.querySelector(`[data-clip-id="${clipId}"]`)?.remove();
-    if (activeSlideId === clipId) {
-      const next = slides[index] ?? slides[index - 1] ?? null;
-      activeSlideId = next?.id ?? null;
-      if (next && !gridOpen && !suspended) {
-        next.element.scrollIntoView({ behavior: "auto", block: "start" });
-        next.activate();
-      } else if (!next && !gridOpen) {
-        showFullState("empty");
-      }
-    }
-  }
-
-  // ── Pagination / loading ─────────────────────────────────────────────────
-  let feedController: AbortController | null = null;
-  let degradedBanner: HTMLElement | null = null;
   let pagePromise: Promise<void> | null = null;
+  let query = new URLSearchParams(window.location.search).get("q")?.trim() ?? "";
+  let userPaused = false;
+  let suspended = false;
+  let destroyed = false;
+  let sheet: Sheet | null = null;
+  let scrollTarget: number | null = null;
+  let scrollTimer = 0;
+  let imageTimer = 0;
+  let toastTimer = 0;
+  const videos: Video[] = [];
+  const restoredBy = new WeakSet<Event>();
 
-  function loadPage(reset = false): Promise<void> {
-    if (loading) return pagePromise ?? Promise.resolve();
-    if (!hasMore && !reset) return Promise.resolve();
-    loading = true;
-    let operation!: Promise<void>;
-    operation = (async () => {
-      if (reset) {
-        feedController?.abort();
-        slides.forEach(s => { s.deactivate(); s.dispose(); io?.unobserve(s.element); });
-        slides.length = 0;
-        clipById.clear();
-        nextBefore = null;
-        hasMore = true;
-        activeSlideId = null;
-        track.replaceChildren();
-        showFullState("loading");
-      } else if (slides.length === 0) {
-        showFullState("loading");
-      }
-      const controller = new AbortController();
-      feedController = controller;
-      try {
-        const page = await fetchFeed({ before: nextBefore, limit: PAGE_SIZE, q: searchQuery }, controller.signal);
-        if (destroyed) return;
-        clearFullState();
-        nextBefore = page.nextBefore;
-        hasMore = page.hasMore;
-        for (const clip of page.clips) {
-          if (clipById.has(clip.id)) continue;
-          const handle = createSlide(clip);
-          slides.push(handle);
-          track.append(handle.element);
-          io?.observe(handle.element);
-        }
-        // Without an IntersectionObserver (e.g. non-browser test runtime) activate
-        // the first slide directly so the primary media still plays.
-        if (!hasIO && !gridOpen && activeSlideId === null && slides[0]) {
-          activeSlideId = slides[0].id;
-          slides[0].activate();
-        }
-        if (slides.length === 0) {
-          // A degraded response with no clips is NOT a genuine empty feed — the
-          // service is temporarily throttled. Show an explicit retry action, never
-          // a false "no clips yet" message and never a bare pill on a black screen.
-          showFullState(page.degraded ? "degraded" : "empty");
-        } else if (page.degraded) {
-          // We have content but the tail was degraded — a small non-blocking pill.
-          showDegraded();
-        } else if (degradedBanner) {
-          degradedBanner.remove();
-          degradedBanner = null;
-        }
-      } catch (error) {
-        if (controller.signal.aborted || destroyed) return;
-        console.error("Clips feed request or rendering failed", error);
-        if (slides.length === 0) showFullState("error");
-        else showDegraded();
-      } finally {
-        loading = false;
-        if (pagePromise === operation) pagePromise = null;
-      }
-    })();
-    pagePromise = operation;
-    return operation;
+  // ── Shell ────────────────────────────────────────────────────────────────
+  const style = el("style");
+  style.textContent = arenaCss;
+  document.head.append(style);
+  document.body.classList.add("ac-on");
+
+  const shell = el("div", "ac");
+  shell.dir = "ltr";
+  shell.dataset.testid = "clips-shell";
+  const feed = el("div", "ac-feed");
+  feed.dataset.testid = "clips-track";
+  const bigPlay = el("button", "ac-bigplay");
+  bigPlay.type = "button";
+  bigPlay.innerHTML = icon("play");
+  bigPlay.setAttribute("aria-label", "Play");
+  bigPlay.dataset.testid = "clips-bigplay";
+  bigPlay.hidden = true;
+  const chrome = el("div", "ac-chrome");
+  const nav = el("nav", "ac-nav");
+  shell.append(feed, chrome, bigPlay, nav);
+
+  function button(className: string, name: IconName, label: string, onClick: (event: MouseEvent) => void, testid: string) {
+    const node = el("button", className);
+    node.type = "button";
+    node.innerHTML = icon(name);
+    node.setAttribute("aria-label", label);
+    node.title = label;
+    node.dataset.testid = testid;
+    node.addEventListener("click", onClick);
+    return node;
   }
 
-  function showDegraded() {
-    if (degradedBanner) return;
-    degradedBanner = el("div", "clips-degraded-banner", { role: "status" });
-    degradedBanner.textContent = "Service momentanément ralenti — réessayez";
-    const retry = el("button", "clips-btn", { type: "button" });
-    retry.textContent = "Réessayer";
-    retry.onclick = () => { void loadPage(true); };
-    degradedBanner.append(retry);
-    shell.append(degradedBanner);
-  }
+  // Top row: ‹ home Arena-Clips language ›. The arrows are placed in a layer of
+  // their own (below) so that no sheet, composer or video can ever cover them.
+  const top = el("div", "ac-top");
+  const title = el("button", "ac-title", "Arena-Clips");
+  title.type = "button";
+  title.setAttribute("aria-label", t("reload"));
+  title.dataset.testid = "clips-title";
+  title.addEventListener("click", () => { query = ""; void reload(); });
+  const arrowSlot = () => el("span", "ac-slot");
+  top.append(
+    arrowSlot(),
+    button("ac-dot", "home", t("home"), () => window.location.assign(BASE), "clips-home"),
+    title,
+    button("ac-dot ac-amber", "lang", t("language"), () => openLanguage(), "clips-language"),
+    arrowSlot(),
+  );
 
-  // ── Full-screen states (loading / empty / error) ─────────────────────────
-  let fullState: HTMLElement | null = null;
-  function clearFullState() { fullState?.remove(); fullState = null; }
-  function showFullState(kind: "loading" | "empty" | "error" | "degraded") {
-    clearFullState();
-    fullState = el("div", "clips-fullstate", { role: "status", "data-testid": `clips-state-${kind}` });
-    if (kind === "loading") {
-      fullState.append(el("div", "clips-spinner", { "aria-label": "Chargement" }));
-      const p = el("p", "clips-muted"); p.textContent = "Chargement des Clips…"; fullState.append(p);
-    } else if (kind === "empty") {
-      const p = el("p"); p.textContent = searchQuery ? "Aucun résultat pour cette recherche." : "Aucun Clip pour l'instant. Soyez le premier à publier.";
-      const row = el("div", "clips-btn-row");
-      const upload = el("button", "clips-btn", { type: "button" }); upload.textContent = "Publier un clip";
-      upload.addEventListener("click", options.onOpenComposer);
-      const searchBtn2 = el("button", "clips-btn clips-btn-secondary", { type: "button" }); searchBtn2.textContent = "Rechercher";
-      searchBtn2.addEventListener("click", openSearch);
-      const gridBtn2 = el("button", "clips-btn clips-btn-secondary", { type: "button" }); gridBtn2.textContent = "Grille";
-      gridBtn2.addEventListener("click", () => toggleGrid(true));
-      row.append(upload, searchBtn2, gridBtn2);
-      fullState.append(p, row);
-    } else if (kind === "degraded") {
-      // Service throttled AND no clips returned: this is a temporary failure to
-      // load, not a genuine empty feed. Say so plainly and offer a real retry.
-      const p = el("p"); p.textContent = "Service momentanément ralenti — les Clips n'ont pas pu se charger.";
-      const retry = el("button", "clips-btn", { type: "button" }); retry.textContent = "Réessayer";
-      retry.addEventListener("click", () => void loadPage(true));
-      fullState.append(p, retry);
-    } else {
-      const p = el("p"); p.textContent = "Les Clips ne sont pas disponibles pour le moment.";
-      const retry = el("button", "clips-btn", { type: "button" }); retry.textContent = "Réessayer";
-      retry.addEventListener("click", () => void loadPage(true));
-      fullState.append(p, retry);
-    }
-    shell.append(fullState);
-  }
+  const left = el("div", "ac-left");
+  const favorite = button("ac-dot ac-fav", "star", t("favorite"), () => void toggleFavorite(), "clips-favorite");
+  const message = button("ac-dot", "send", t("send"), () => void messageCreator(), "clips-message");
+  left.append(
+    button("ac-dot", "settings", t("settings"), () => openSettings(), "clips-settings"),
+    button("ac-dot", "type", t("caption"), () => openCaption(), "clips-caption-open"),
+    favorite,
+    button("ac-dot", "card", t("card"), () => void openCard(), "clips-card"),
+    message,
+    button("ac-dot ac-gold", "sparkles", t("assistant"), () => void openAssistant(), "clips-assistant"),
+  );
 
-  // ── Three-column grid ────────────────────────────────────────────────────
-  let gridView: HTMLElement | null = null;
-  let gridScrollTop = 0;
-  let gridController: AbortController | null = null;
-  let gridPage = 0;
-  const gridCursors: (number | null)[] = [null];
-  let gridClips: FeedClip[] = [];
-  function toggleGrid(open?: boolean) {
-    playbackIntentVersion++;
-    gridOpen = open ?? !gridOpen;
-    if (gridOpen) {
-      shell.dataset.fromGrid = "false";
-      slides.forEach(slide => slide.deactivate());
-      void buildGrid();
-      requestAnimationFrame(() => { if (gridView) gridView.scrollTop = gridScrollTop; });
-    } else {
-      gridController?.abort();
-      gridScrollTop = gridView?.scrollTop ?? gridScrollTop;
-      gridView?.remove();
-      gridView = null;
-      if (slides.length === 0) void loadPage();
-    }
-    gridToggleBtn.innerHTML = clipsIcons.grid(gridOpen);
-    gridToggleBtn.setAttribute("aria-pressed", String(gridOpen));
-    const url = new URL(window.location.href);
-    if (gridOpen) url.searchParams.set("view", "grid");
-    else url.searchParams.delete("view");
-    window.history.replaceState(null, "", url);
-  }
+  const topRight = el("div", "ac-topright");
+  topRight.append(
+    button("ac-dot", "ret", t("back"), () => goBack(), "clips-return"),
+    button("ac-dot ac-amber", "plus", t("create"), () => { pauseMedia(); options.onOpenComposer(); }, "clips-create"),
+  );
 
-  async function buildGrid() {
-    gridController?.abort();
-    const controller = new AbortController();
-    gridController = controller;
-    gridView?.remove();
-    gridView = el("div", "clips-grid-view", { "data-testid": "clips-grid" });
-    const view = gridView;
-    const status = el("p", "clips-muted", { role: "status" });
-    status.textContent = "Chargement…";
-    view.append(status);
-    shell.append(view);
-    try {
-    const page = await fetchFeed({ before: gridCursors[gridPage], limit: 6, q: searchQuery }, controller.signal);
-    if (controller.signal.aborted || destroyed || !gridOpen) return;
-    if (page.degraded) throw new Error("Feed temporarily unavailable");
-    gridClips = page.clips.slice(0, 6);
-    view.replaceChildren();
-    const grid = el("div", "clips-grid");
-    if (gridClips.length === 0) {
-      const empty = el("p", "clips-fullstate clips-muted");
-      empty.textContent = "Aucun Clip à afficher.";
-      view.append(empty);
-    } else {
-      for (const clip of gridClips) {
-        const item = el("div", "clips-grid-item", { "data-clip-id": String(clip.id) });
-        const cell = el("button", "clips-grid-cell", { type: "button", "aria-label": clip.title || clip.author.username });
-        if (clip.thumb) {
-          const img = el("img", undefined, { alt: "", loading: "lazy", decoding: "async" }) as HTMLImageElement;
-          img.src = `${BASE.replace(/\/$/, "")}${clip.thumb}`;
-          cell.append(img);
-        } else {
-          const fb = el("div", "clips-grid-cell-fallback");
-          fb.textContent = clip.title || clip.author.username;
-          cell.append(fb);
-        }
-        const meta = el("div", "clips-grid-cell-meta");
-        const gridTitle = el("span", "clips-grid-cell-title");
-        gridTitle.textContent = clip.title;
-        gridTitle.dir = "auto";
-        const gridAuthor = el("span", "clips-grid-cell-author");
-        gridAuthor.textContent = `@${clip.author.username}`;
-        meta.append(gridTitle, gridAuthor);
-        cell.append(meta);
-        cell.addEventListener("click", () => openFromGrid(clip.id));
-        item.append(cell);
-        grid.append(item);
-        void identityPromise.then(async resolved => {
-          if (resolved.status !== "authenticated" || !item.isConnected) return;
-          const engagement = await fetchEngagement(clip.id);
-          if (engagement.isOwner && item.isConnected) {
-            const remove = iconButton("Delete clip", "×", "clips-grid-delete");
-            remove.addEventListener("click", async event => {
-              event.stopPropagation();
-              if (!window.confirm("Delete this published clip permanently?")) return;
-              remove.disabled = true;
-              try {
-                await deleteClip(clip.id);
-                removeClip(clip.id);
-                if (gridClips.length === 0) void buildGrid();
-              } catch (error) {
-                remove.disabled = false;
-                status.textContent = error instanceof Error ? error.message : "Could not delete the clip";
-                status.classList.add("error");
-                status.setAttribute("role", "alert");
-                view.prepend(status);
-              }
-            });
-            item.append(remove);
-          }
-        }).catch(() => {});
-      }
-      view.append(grid);
-    }
-    const nav = el("nav", "clips-grid-pagination", { "aria-label": "Pagination" });
-    const previous = el("button", "clips-btn", { type: "button" });
-    previous.textContent = "Précédent";
-    previous.disabled = gridPage === 0;
-    previous.onclick = () => { gridPage--; void buildGrid(); };
-    const label = el("span", "clips-muted", { role: "status" });
-    label.textContent = `Page ${gridPage + 1}`;
-    const next = el("button", "clips-btn", { type: "button" });
-    next.textContent = "Suivant";
-    next.disabled = !page.hasMore || page.nextBefore == null;
-    next.onclick = () => {
-      gridCursors[gridPage + 1] = page.nextBefore;
-      gridPage++;
-      void buildGrid();
-    };
-    nav.append(previous, label, next);
-    view.append(nav);
-    } catch {
-      if (controller.signal.aborted || destroyed || !gridOpen) return;
-      status.textContent = "Impossible de charger la grille.";
-      const retry = el("button", "clips-btn", { type: "button" });
-      retry.textContent = "Réessayer";
-      retry.onclick = () => void buildGrid();
-      view.replaceChildren(status, retry);
-    }
-  }
+  const sound = createSoundPreference(() => applySound());
+  const soundButton = button("ac-dot ac-sound", "soundOn", t("sound"), event => {
+    // A tap which just restored a browser-blocked sound must not also switch it off.
+    if (restoredBy.has(event)) return;
+    sound.set(!sound.wanted);
+  }, "clips-sound");
 
-  function openFromGrid(clipId: number) {
-    gridScrollTop = gridView?.scrollTop ?? gridScrollTop;
-    const clip = gridClips.find(item => item.id === clipId);
-    if (clip && !slides.some(slide => slide.id === clipId)) {
-      const selected = createSlide(clip);
-      slides.push(selected);
-      track.append(selected.element);
-      io?.observe(selected.element);
-    }
-    toggleGrid(false);
-    shell.dataset.fromGrid = "true";
-    const handle = slides.find(s => s.id === clipId);
-    if (handle) {
-      handle.element.scrollIntoView({ behavior: "auto", block: "start" });
-      handle.activate();
-      activeSlideId = clipId;
-    }
-  }
-
-  // ── Search overlay (real clip search) ────────────────────────────────────
-  let searchOverlay: HTMLElement | null = null;
-  let searchController: AbortController | null = null;
-  let searchDebounce: number | null = null;
-  const restoreFocusTo = { current: null as HTMLElement | null };
-
-  function openSearch() {
-    if (searchOverlay) return;
-    playbackIntentVersion++;
-    slides.find(s => s.id === activeSlideId)?.deactivate();
-    restoreFocusTo.current = document.activeElement as HTMLElement;
-    searchOverlay = el("div", "clips-search", { role: "dialog", "aria-label": "Recherche", "aria-modal": "true", "data-testid": "clips-search" });
-    const bar = el("div", "clips-search-bar");
-    const back = iconButton("Fermer la recherche", clipsIcons.back());
-    const input = el("input", "clips-search-input", { type: "search", placeholder: "Rechercher des clips, codes, citoyens…", "aria-label": "Recherche" }) as HTMLInputElement;
-    input.value = searchQuery;
-    bar.append(back, input);
-    const results = el("div", "clips-search-results", { role: "list" });
-    searchOverlay.append(bar, results);
-    shell.append(searchOverlay);
-    input.focus();
-
-    const runSearch = async () => {
-      searchController?.abort();
-      const controller = new AbortController();
-      searchController = controller;
-      const q = input.value.trim();
-      results.replaceChildren(el("p", "clips-muted"));
-      (results.firstElementChild as HTMLElement).textContent = q ? "Recherche…" : "Saisissez pour rechercher.";
-      if (!q) return;
-      try {
-        const page = await fetchFeed({ limit: 9, q }, controller.signal);
-        if (controller.signal.aborted) return;
-        results.replaceChildren();
-        if (page.clips.length === 0) {
-          const p = el("p", "clips-muted"); p.textContent = "Aucun résultat."; results.append(p);
-          return;
-        }
-        for (const clip of page.clips) {
-          const cell = el("button", "clips-grid-cell", { type: "button", role: "listitem", "aria-label": clip.title || clip.author.username });
-          if (clip.thumb) {
-            const img = el("img", undefined, { alt: "", loading: "lazy" }) as HTMLImageElement;
-            img.src = `${BASE.replace(/\/$/, "")}${clip.thumb}`;
-            cell.append(img);
-          } else {
-            const fb = el("div", "clips-grid-cell-fallback"); fb.textContent = clip.title || clip.author.username; cell.append(fb);
-          }
-          const meta = el("div", "clips-grid-cell-meta");
-          const resultTitle = el("span", "clips-grid-cell-title");
-          resultTitle.textContent = clip.title;
-          resultTitle.dir = "auto";
-          const resultAuthor = el("span", "clips-grid-cell-author");
-          resultAuthor.textContent = `@${clip.author.username}`;
-          meta.append(resultTitle, resultAuthor);
-          cell.append(meta);
-          cell.addEventListener("click", () => {
-            searchQuery = q;
-            closeSearch();
-            void loadPage(true);
-          });
-          results.append(cell);
-        }
-      } catch {
-        if (controller.signal.aborted) return;
-        results.replaceChildren();
-        const p = el("p", "clips-muted"); p.textContent = "Recherche indisponible."; results.append(p);
-      }
-    };
-
-    input.addEventListener("input", () => {
-      if (searchDebounce) window.clearTimeout(searchDebounce);
-      searchDebounce = window.setTimeout(runSearch, 300);
-    });
-    input.addEventListener("keydown", event => { if (event.key === "Escape") closeSearch(); });
-    back.addEventListener("click", closeSearch);
-  }
-  function closeSearch() {
-    searchController?.abort();
-    if (searchDebounce) window.clearTimeout(searchDebounce);
-    searchOverlay?.remove();
-    searchOverlay = null;
-    restoreFocusTo.current?.focus();
-    if (!gridOpen) slides.find(s => s.id === activeSlideId)?.activate();
-  }
-
-  // ── Notifications overlay (functional; no route) ─────────────────────────
-  let notifOverlay: HTMLElement | null = null;
-  function openNotifications() {
-    if (notifOverlay) return;
-    playbackIntentVersion++;
-    slides.find(s => s.id === activeSlideId)?.deactivate();
-    restoreFocusTo.current = document.activeElement as HTMLElement;
-    notifOverlay = el("div", "clips-notif", { role: "dialog", "aria-label": "Notifications", "aria-modal": "true", "data-testid": "clips-notifications" });
-    const head = el("div", "clips-notif-head");
-    const back = iconButton("Fermer", clipsIcons.back());
-    const h2 = el("h2"); h2.textContent = "Notifications";
-    const readAll = el("button", "clips-notif-readall", { type: "button" });
-    readAll.textContent = "Tout marquer comme lu";
-    head.append(back, h2, readAll);
-    const list = el("div", "clips-notif-list");
-    const loadingP = el("p", "clips-fullstate clips-muted"); loadingP.textContent = "Chargement…";
-    list.append(loadingP);
-    notifOverlay.append(head, list);
-    shell.append(notifOverlay);
-    back.focus();
-    back.addEventListener("click", closeNotifications);
-    notifOverlay.addEventListener("keydown", event => { if (event.key === "Escape") closeNotifications(); });
-    readAll.addEventListener("click", async () => {
-      readAll.disabled = true;
-      try { await markAllNotificationsRead(); unreadCount = 0; applyUnreadBadge(); renderNotifItems(list, currentItems.map(n => ({ ...n, isRead: true }))); }
-      catch { readAll.disabled = false; }
-    });
-
-    let currentItems: NotificationItem[] = [];
-    const renderNotifItems = (container: HTMLElement, items: NotificationItem[]) => {
-      currentItems = items;
-      container.replaceChildren();
-      if (identity.status !== "authenticated") {
-        const p = el("p", "clips-fullstate clips-muted"); p.textContent = "Connectez-vous pour voir vos notifications."; container.append(p);
-        return;
-      }
-      if (items.length === 0) {
-        const p = el("p", "clips-fullstate clips-muted"); p.textContent = "Aucune notification."; container.append(p);
-        return;
-      }
-      for (const n of items) {
-        const item = el("button", "clips-notif-item", { type: "button", "data-unread": String(!n.isRead) });
-        const dot = el("span", "clips-notif-dot", { "aria-hidden": "true" });
-        const body = el("div", "clips-notif-body");
-        const t = el("p", "clips-notif-title"); t.setAttribute("dir", "auto"); t.textContent = n.title || "Notification";
-        body.append(t);
-        if (n.body) { const b = el("p", "clips-notif-text"); b.setAttribute("dir", "auto"); b.textContent = n.body; body.append(b); }
-        item.append(dot, body);
-        item.addEventListener("click", async () => {
-          if (!n.isRead) {
-            try { await markNotificationRead(n.id); n.isRead = true; item.dataset.unread = "false"; unreadCount = Math.max(0, unreadCount - 1); applyUnreadBadge(); } catch { /* ignore */ }
-          }
-          if (n.linkPath) window.location.assign(`${BASE.replace(/\/$/, "")}${n.linkPath}`);
-        });
-        container.append(item);
-      }
-    };
-
-    void fetchNotifications().then(({ notifications, unreadCount: unread }) => {
-      unreadCount = unread;
-      applyUnreadBadge();
-      renderNotifItems(list, notifications);
-    }).catch(() => {
-      list.replaceChildren();
-      const p = el("p", "clips-fullstate clips-muted"); p.textContent = "Notifications indisponibles."; list.append(p);
-    });
-  }
-  function closeNotifications() {
-    notifOverlay?.remove();
-    notifOverlay = null;
-    restoreFocusTo.current?.focus();
-    if (!gridOpen) slides.find(s => s.id === activeSlideId)?.activate();
-  }
-
-  // ── Editing tools panel (opened via horizontal swipe or the tools button) ─
-  function buildToolsPanel() {
-    const close = iconButton("Fermer les outils", clipsIcons.close(), "clips-icon-btn clips-tools-close");
-    close.style.color = "";
-    const heading = el("h2", "clips-tools-title"); heading.textContent = "Outils";
-    const hint = el("p", "clips-tools-hint"); hint.textContent = "Glissez horizontalement pour ouvrir ou fermer les outils.";
-    toolsPanel.append(close, heading, hint);
-
-    const makeTool = (label: string, onClick: () => void) => {
-      const btn = el("button", "clips-tool-item", { type: "button" });
-      btn.textContent = label;
-      btn.addEventListener("click", onClick);
-      return btn;
-    };
-    // Grid toggle also available here.
-    gridToggleBtn = makeTool("Grille (3 colonnes)", () => { setTools(false); toggleGrid(); }) as HTMLButtonElement;
-    gridToggleBtn.setAttribute("aria-pressed", "false");
-    const fsTool = makeTool("Plein écran du Clip actif", () => {
-      const active = slides.find(s => s.id === activeSlideId);
-      if (active) toggleFullscreen();
-      setTools(false);
-    });
-    const uploadTool = makeTool("Publier un nouveau clip", () => { setTools(false); options.onOpenComposer(); });
-    const friendsTool = makeTool("Amis", () => { window.location.assign(`${BASE}friends`); });
-    const shopTool = makeTool("Boutique", () => { window.location.assign(`${BASE}shop`); });
-    const notificationsTool = makeTool("Notifications", () => { setTools(false); openNotifications(); });
-    const editTool = makeTool("Modifier le titre (propriétaire)", () => {
-      setTools(false);
-      const active = slides.find(s => s.id === activeSlideId);
-      const editBtn = active?.element.querySelector<HTMLButtonElement>('[aria-label="Edit title"]');
-      if (editBtn) editBtn.click();
-      else {
-        const status = active?.element.querySelector<HTMLElement>(".action-status");
-        if (status) status.textContent = "Seul le propriétaire peut modifier le titre.";
-      }
-    });
-    const installTool = makeTool(installText(getInstallLang(), "clipsButton"), () => {
-      void requestSectionInstall("clips").then(message => {
-        const help = el("div", "clips-install-help", { role: "status" });
-        help.textContent = message;
-        const closeHelp = iconButton(installText(getInstallLang(), "dismiss"), "×");
-        closeHelp.addEventListener("click", () => help.remove());
-        help.append(closeHelp);
-        shell.querySelector(".clips-install-help")?.remove();
-        shell.append(help);
-      });
-    });
-    installTool.dataset.testid = "install-clips";
-    toolsPanel.append(gridToggleBtn, fsTool, uploadTool, friendsTool, shopTool, notificationsTool, editTool, installTool);
-    close.addEventListener("click", () => setTools(false));
-    toolsPanel.addEventListener("keydown", event => { if (event.key === "Escape") setTools(false); });
-  }
-  function setTools(open: boolean) {
-    shell.dataset.tools = open ? "open" : "closed";
-    if (open) toolsPanel.querySelector<HTMLElement>("button")?.focus();
-  }
-
-  // ── Directional horizontal gesture lock (does not steal video gestures) ──
-  // The SAME handler is attached to both the feed track and the tools panel so a
-  // swipe-right that STARTS on the open panel can still close it (the panel is a
-  // sibling of the track, so track-only listeners never see panel-origin swipes).
-  let touchStartX = 0, touchStartY = 0;
-  let gestureLock: "none" | "horizontal" | "vertical" | "ignored" = "none";
-  // True while the active gesture began inside the tools panel: from there we
-  // only act on horizontal swipes (close), never drive vertical feed navigation,
-  // and we leave the panel's own vertical scroll untouched.
-  let gestureFromPanel = false;
-
-  // Text editing inside the panel (e.g. the owner title editor) must never be
-  // treated as a swipe gesture.
-  const isInteractiveTarget = (target: EventTarget | null) => {
-    const targetElement = target as HTMLElement | null;
-    return !!targetElement?.closest(
-      "input, textarea, select, button, a, [contenteditable='true'], .clip-comments, .clips-tools-panel",
-    );
+  const rail = el("div", "ac-rail");
+  const act = (className: string, name: IconName, label: string, onClick: () => void, testid: string) => {
+    const node = button(`ac-act ${className}`, name, label, onClick, testid);
+    const n = el("span", "", "0");
+    node.append(n);
+    return { node, n };
   };
+  const like = act("ac-like", "heart", t("like"), () => void toggle("like"), "clips-like");
+  const comment = act("", "comment", t("comments"), () => void openComments(), "clips-comment");
+  const share = act("", "share", t("share"), () => openShare(), "clips-share");
+  const save = act("ac-save", "bookmark", t("save"), () => void toggle("save"), "clips-save");
+  const more = button("ac-act", "more", t("more"), () => openMore(), "clips-more");
+  rail.append(like.node, comment.node, share.node, save.node, more);
 
-  const onTouchStart = (event: TouchEvent, fromPanel: boolean) => {
-    if (event.touches.length !== 1) return;
-    const targetElement = event.target as HTMLElement | null;
-    const panelControl = fromPanel &&
-      Boolean(targetElement?.closest("input, textarea, select, button, a, [contenteditable='true']"));
-    if (panelControl || !fromPanel && isInteractiveTarget(event.target)) {
-      gestureLock = "ignored";
+  const caption = el("p", "ac-caption");
+  caption.dir = "auto";
+  const creator = el("div", "ac-creator");
+  const who = el("a", "ac-creator-link");
+  who.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0";
+  who.dataset.testid = "clips-creator";
+  const avatar = el("span", "ac-avatar");
+  const names = el("span", "ac-who");
+  const name = el("span", "ac-name");
+  const handle = el("span", "ac-handle");
+  names.append(name, handle);
+  who.append(avatar, names);
+  const followButton = el("button", "ac-follow");
+  followButton.type = "button";
+  followButton.dataset.testid = "clips-follow";
+  followButton.addEventListener("click", () => void toggleFollow());
+  creator.append(who, followButton);
+  const trash = button("ac-dot ac-trash", "trash", t("del"), () => confirmDelete(), "clips-delete");
+
+  const mini = el("div", "ac-mini");
+  for (const [label, path] of [["SRV", "services"], ["STR", "shop"], ["C&M", "messages"]]) {
+    const a = el("a", "", label);
+    a.href = `${BASE}${path}`;
+    a.dataset.testid = `clips-mini-${path}`;
+    mini.append(a);
+  }
+  const views = el("div", "ac-views");
+  views.dataset.testid = "clips-views";
+  chrome.append(top, left, topRight, soundButton, rail, caption, creator, trash, mini, views);
+
+  const tab = (name_: IconName, key: TextKey, testid: string, target: string | (() => void), current = false) => {
+    const node = typeof target === "string" ? el("a") : el("button");
+    if (typeof target === "string") (node as HTMLAnchorElement).href = `${BASE}${target}`;
+    else { (node as HTMLButtonElement).type = "button"; node.addEventListener("click", target); }
+    node.innerHTML = icon(name_);
+    node.append(el("span", "", t(key)));
+    node.dataset.testid = testid;
+    if (current) node.setAttribute("aria-current", "page");
+    nav.append(node);
+    return node;
+  };
+  tab("home", "home", "clips-tab-home", "");
+  tab("search", "search", "clips-tab-search", () => toggleSearch(true));
+  tab("clips", "clips", "clips-tab-clips", () => { closeSheet(); toggleSearch(false); goTo(0, "auto"); }, true);
+  const messagesTab = tab("mail", "messages", "clips-tab-messages", "messages");
+  tab("user", "profile", "clips-tab-profile", "profil");
+
+  // ‹ › — real browser history, always on top, same place as Arena-Clips.
+  const arrows = el("div", "ac ac-arrows");
+  arrows.dir = "ltr";
+  arrows.style.cssText = "background:none;overflow:visible;inset:0 0 auto 0;height:0;z-index:2147483647";
+  const navApi = () => (window as { navigation?: { canGoBack: boolean; canGoForward: boolean } }).navigation;
+  const backArrow = button("ac-dot", "prev", t("prev"), () => { if (!closeBackLayer()) history.back(); }, "clips-back");
+  const forwardArrow = button("ac-dot", "next", t("next"), () => navigateForward(), "clips-forward");
+  backArrow.style.cssText = "position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 6px)";
+  forwardArrow.style.cssText = "position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 6px)";
+  arrows.append(backArrow, forwardArrow);
+  function paintArrows() {
+    const hasBack = navApi() ? navApi()!.canGoBack || history.length > 1 : history.length > 1;
+    backArrow.style.opacity = hasBack || sheet ? "1" : ".35";
+    forwardArrow.style.opacity = navApi() && !navApi()!.canGoForward ? ".35" : "1";
+  }
+  window.addEventListener("popstate", paintArrows);
+  window.addEventListener("pageshow", paintArrows);
+
+  const state = el("div", "ac-state");
+  state.hidden = true;
+  shell.append(state);
+  root.replaceChildren(shell);
+  document.body.append(arrows);
+  paintArrows();
+
+  // ── Playback ─────────────────────────────────────────────────────────────
+  const activeItem = () => items[active];
+  const videoFor = (item: Item | undefined) => videos.find(v => item && v.clipId === item.clip.id);
+  const current = () => videoFor(activeItem());
+
+  function makeVideo(): Video {
+    const v = el("video") as Video;
+    v.playsInline = true;
+    v.setAttribute("playsinline", "");
+    v.setAttribute("webkit-playsinline", "true");
+    v.preload = "auto";
+    v.muted = true;
+    // index.html retries failed media by calling play(); this feed handles its own errors.
+    v.dataset.acRetried = "1";
+    v.addEventListener("click", event => {
+      if (restoredBy.has(event) || v !== current()) return;
+      togglePause();
+    });
+    v.addEventListener("volumechange", () => paintSound());
+    v.addEventListener("playing", () => { if (v === current()) { bigPlay.hidden = true; paintSound(); } });
+    v.addEventListener("timeupdate", () => { if (v === current() && (v.currentTime >= 2)) countView(); });
+    v.addEventListener("ended", () => { if (v === current()) { countView(); advance(); } });
+    v.addEventListener("error", () => {
+      if (v !== current() || !v.getAttribute("src")) return;
+      toast(t("playError"));
+      const at = active;
+      window.setTimeout(() => { if (!destroyed && active === at) advance(); }, 1500);
+    });
+    return v;
+  }
+
+  function play(v: Video) {
+    if (suspended || document.hidden || userPaused) return;
+    v.muted = !sound.wanted;
+    const started = v.play();
+    started?.catch((error: DOMException) => {
+      // Only a browser autoplay block mutes; the saved preference is left alone.
+      if (error?.name !== "NotAllowedError" || v !== current() || v.muted) return;
+      v.muted = true;
+      void v.play()?.catch(() => {});
+    });
+    paintSound();
+  }
+
+  function paintSound() {
+    const v = current();
+    const audible = v ? !v.muted : sound.wanted;
+    soundButton.innerHTML = icon(audible ? "soundOn" : "soundOff");
+    soundButton.setAttribute("aria-pressed", String(audible));
+    soundButton.setAttribute("aria-label", t(audible ? "soundOn" : "soundOff"));
+    soundButton.classList.toggle("ac-blocked", sound.wanted && !audible);
+  }
+
+  function applySound() {
+    const v = current();
+    if (v) {
+      v.muted = !sound.wanted;
+      if (!userPaused && v.paused) play(v);
+    }
+    paintSound();
+  }
+
+  /** Any first tap: give a browser-muted clip its sound back, and unlock the other players. */
+  function onAnyTap(event: Event) {
+    for (const v of videos) {
+      if (v.unlocked) continue;
+      v.unlocked = true;
+      if (v !== current() && v.getAttribute("src")) {
+        void v.play()?.catch(() => {});
+        v.pause();
+      }
+    }
+    const v = current();
+    if (!v || !sound.wanted || !v.muted) return;
+    v.muted = false;
+    restoredBy.add(event);
+    if (!userPaused && v.paused) play(v);
+    paintSound();
+  }
+  document.addEventListener("click", onAnyTap, true);
+
+  function togglePause() {
+    const v = current();
+    if (!v) return;
+    if (userPaused || v.paused) {
+      userPaused = false;
+      bigPlay.hidden = true;
+      play(v);
+    } else {
+      userPaused = true;
+      v.pause();
+      bigPlay.hidden = false;
+    }
+  }
+  bigPlay.addEventListener("click", event => {
+    event.stopPropagation();
+    togglePause();
+  });
+
+  function pauseMedia() {
+    suspended = true;
+    window.clearTimeout(imageTimer);
+    videos.forEach(v => v.pause());
+  }
+  function resumeMedia() {
+    suspended = false;
+    const v = current();
+    if (v) play(v);
+    else armImage();
+  }
+
+  function armImage() {
+    window.clearTimeout(imageTimer);
+    const item = activeItem();
+    if (!item || !isImage(item.clip) || suspended || document.hidden) return;
+    imageTimer = window.setTimeout(() => { countView(); advance(); }, IMAGE_SECONDS * 1000);
+  }
+
+  function countView() {
+    const item = activeItem();
+    if (!item || item.viewed) return;
+    item.viewed = true;
+    void api<{ views: number }>(`/clips/${item.clip.id}/view`, "POST").then(r => {
+      item.clip.views = r.views;
+      if (item === activeItem()) paint();
+    }).catch(() => { item.viewed = false; });
+  }
+
+  /** End of a clip: always on to the next one; after the last, round to the first. */
+  function advance() {
+    const at = active;
+    const replay = () => {
+      const v = current();
+      if (v) { v.currentTime = 0; play(v); } else armImage();
+    };
+    // While the viewer is typing in a sheet the screen does not move under them.
+    if (sheet) return replay();
+    if (at + 1 < items.length) return goTo(at + 1, "smooth");
+    void loadPage().then(() => {
+      if (destroyed || active !== at || sheet) return;
+      if (at + 1 < items.length) goTo(at + 1, "smooth");
+      else if (items.length > 1) goTo(0, "auto");
+      else replay();
+    });
+  }
+
+  // Keep a player on the previous, current and next clips.
+  function assign() {
+    const wanted = [active, active + 1, active - 1]
+      .map(i => items[i])
+      .filter((item): item is Item => Boolean(item) && !isImage(item!.clip));
+    for (const item of wanted) {
+      if (videoFor(item)) continue;
+      let v = videos.find(x => !wanted.some(w => w.clip.id === x.clipId));
+      if (!v) { v = makeVideo(); videos.push(v); }
+      v.pause();
+      v.clipId = item.clip.id;
+      v.poster = thumbUrl(item.clip);
+      v.src = item.clip.video_url;
+      v.load?.();
+    }
+    for (const item of wanted) {
+      const v = videoFor(item)!;
+      v.loop = false;
+      if (v.parentElement !== item.slide) item.slide.append(v);
+    }
+  }
+
+  function setActive(index: number) {
+    if (index < 0 || index >= items.length || index === active) return;
+    const previous = current();
+    if (previous) {
+      previous.pause();
+      if (previous.currentTime) previous.currentTime = 0;
+    }
+    active = index;
+    userPaused = false;
+    bigPlay.hidden = true;
+    assign();
+    videos.forEach(v => { if (v !== current()) v.pause(); });
+    paint();
+    const v = current();
+    if (v) play(v);
+    armImage();
+    void loadDetails(activeItem()!);
+    if (index >= items.length - 3) void loadPage();
+  }
+
+  function goTo(index: number, behavior: ScrollBehavior) {
+    const top_ = index * feed.clientHeight;
+    scrollTarget = top_;
+    window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => { scrollTarget = null; }, 900);
+    setActive(index);
+    if (feed.scrollTo) feed.scrollTo({ top: top_, behavior });
+    else feed.scrollTop = top_;
+  }
+
+  feed.addEventListener("scroll", () => {
+    if (!feed.clientHeight) return;
+    if (scrollTarget !== null) {
+      if (Math.abs(feed.scrollTop - scrollTarget) < 2) scrollTarget = null;
       return;
     }
-    touchStartX = event.touches[0].clientX;
-    touchStartY = event.touches[0].clientY;
-    gestureLock = "none";
-    gestureFromPanel = fromPanel;
-  };
-  const onTouchMove = (event: TouchEvent) => {
-    if (event.touches.length !== 1) return;
-    const dx = event.touches[0].clientX - touchStartX;
-    const dy = event.touches[0].clientY - touchStartY;
-    if (gestureLock === "none" && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) {
-      // Lock direction after sufficient movement. Vertical stays with scroll-snap
-      // (track) or the panel's own scroll (panel).
-      gestureLock = Math.abs(dx) > Math.abs(dy) * 1.3 ? "horizontal" : "vertical";
-    }
-  };
-  const onTouchEnd = (event: TouchEvent) => {
-    if (gestureLock === "vertical" && !gestureFromPanel) {
-      const dy = (event.changedTouches[0]?.clientY ?? touchStartY) - touchStartY;
-      if (dy > 72) toggleGrid(true);
-      gestureLock = "none";
-      return;
-    }
-    if (gestureLock !== "horizontal") { gestureLock = "none"; return; }
-    const dx = (event.changedTouches[0]?.clientX ?? touchStartX) - touchStartX;
-    if (gestureFromPanel) {
-      // From within the panel, only a rightward swipe (close) is meaningful.
-      if (dx > 40 && shell.dataset.tools === "open") setTools(false);
-    } else if (dx < -40) {
-      setTools(true);                   // swipe left → open tools
-    } else if (dx > 40) {               // swipe right → close tools/overlays
-      if (shell.dataset.tools === "open") setTools(false);
-      else if (gridOpen) toggleGrid(false);
-    }
-    gestureLock = "none";
-    gestureFromPanel = false;
-  };
+    setActive(Math.round(feed.scrollTop / feed.clientHeight));
+  }, { passive: true });
+  const takeOver = () => { scrollTarget = null; };
+  feed.addEventListener("touchstart", takeOver, { passive: true });
+  feed.addEventListener("wheel", takeOver, { passive: true });
+  const onResize = () => { if (active >= 0) feed.scrollTop = active * feed.clientHeight; };
+  window.addEventListener("resize", onResize);
 
-  track.addEventListener("touchstart", e => onTouchStart(e, false), { passive: true });
-  track.addEventListener("touchmove", onTouchMove, { passive: true });
-  track.addEventListener("touchend", onTouchEnd, { passive: true });
-  toolsPanel.addEventListener("touchstart", e => onTouchStart(e, true), { passive: true });
-  toolsPanel.addEventListener("touchmove", onTouchMove, { passive: true });
-  toolsPanel.addEventListener("touchend", onTouchEnd, { passive: true });
-
-  // Desktop: wheel + keyboard vertical navigation.
-  let wheelLock = false;
-  track.addEventListener("wheel", event => {
-    if (Math.abs(event.deltaY) < Math.abs(event.deltaX)) return; // horizontal wheel ignored
-    if (wheelLock) { event.preventDefault(); return; }
-    event.preventDefault();
-    wheelLock = true;
-    step(event.deltaY > 0 ? 1 : -1);
-    window.setTimeout(() => { wheelLock = false; }, 420);
-  }, { passive: false });
-
-  function step(direction: 1 | -1) {
-    const index = slides.findIndex(s => s.id === activeSlideId);
-    const nextIndex = Math.min(Math.max((index < 0 ? 0 : index) + direction, 0), slides.length - 1);
-    slides[nextIndex]?.element.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  const onKey = (event: KeyboardEvent) => {
-    if (searchOverlay || notifOverlay || document.querySelector(".clips-composer")) return;
-    if ((event.target as HTMLElement)?.closest("input, textarea")) return;
-    if (event.key === "ArrowDown" || event.key === "PageDown" || event.key === "j") { event.preventDefault(); step(1); }
-    else if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "k") { event.preventDefault(); step(-1); }
-    else if (event.key === "Escape") {
-      if (shell.classList.contains("clips-css-fullscreen")) shell.classList.remove("clips-css-fullscreen");
-      else if (document.fullscreenElement === shell) void document.exitFullscreen();
-    }
-    else if (event.key === "f") { if (activeSlideId !== null) toggleFullscreen(); }
-    else if (event.key === "g") { toggleGrid(); }
-    else if (event.key === " " || event.key === "Spacebar") {
-      const a = slides.find(s => s.id === activeSlideId);
-      if (a?.video) { event.preventDefault(); a.togglePlaybackByUser(); }
-    }
-  };
-  document.addEventListener("keydown", onKey);
-
-  // ── Top-bar wiring ───────────────────────────────────────────────────────
-  searchBtn.addEventListener("click", openSearch);
-  menuBtn.addEventListener("click", () => setTools(true));
-
-
-  // Pause active media when the tab is hidden; resume the active slide when visible.
   const onVisibility = () => {
-    if (document.hidden) slides.find(s => s.id === activeSlideId)?.deactivate();
-    else if (!suspended && !gridOpen && !searchOverlay && !notifOverlay) {
-      slides.find(s => s.id === activeSlideId)?.activate();
-    }
+    if (document.hidden) {
+      window.clearTimeout(imageTimer);
+      videos.forEach(v => v.pause());
+    } else if (!suspended) resumeMedia();
   };
   document.addEventListener("visibilitychange", onVisibility);
 
-  // ── Boot: identity → unread count → first page ───────────────────────────
+  // ── Feed ─────────────────────────────────────────────────────────────────
+  function addClip(clip: FeedClip) {
+    const slide = el("section", "ac-slide");
+    slide.style.cssText = "display:block;padding:0;margin:0;border:0";
+    slide.dataset.testid = "clips-slide";
+    slide.dataset.clipId = String(clip.id);
+    if (clip.thumb) {
+      const img = el("img");
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = thumbUrl(clip);
+      slide.append(img);
+    } else if (isImage(clip)) {
+      const img = el("img");
+      img.alt = "";
+      img.src = clip.video_url;
+      slide.append(img);
+    }
+    items.push({ clip, slide });
+    feed.append(slide);
+  }
+
+  function showState(message_: string, action?: { label: string; run: () => void }) {
+    state.replaceChildren(el("p", "", message_));
+    if (action) {
+      const b = el("button", "ac-btn", action.label);
+      b.type = "button";
+      b.addEventListener("click", action.run);
+      state.append(b);
+    }
+    state.hidden = false;
+    chrome.hidden = true;
+  }
+
+  function loadPage(): Promise<void> {
+    if (pagePromise) return pagePromise;
+    if (!hasMore) return Promise.resolve();
+    pagePromise = (async () => {
+      try {
+        const page = await fetchFeed({ before: nextBefore, limit: PAGE_SIZE, q: query });
+        if (destroyed) return;
+        nextBefore = page.nextBefore;
+        hasMore = page.hasMore && page.nextBefore !== null;
+        page.clips.filter(clip => !items.some(i => i.clip.id === clip.id)).forEach(addClip);
+        if (items.length) {
+          state.hidden = true;
+          chrome.hidden = false;
+          if (active < 0) setActive(0);
+          else assign();
+        } else if (page.degraded) {
+          hasMore = true;
+          showState(t("failed"), { label: t("retry"), run: () => void loadPage() });
+        } else {
+          showState(t("empty"), { label: t("create"), run: options.onOpenComposer });
+        }
+      } catch (error) {
+        console.error("Clips feed request failed", error);
+        if (!destroyed && !items.length) showState(t("failed"), { label: t("retry"), run: () => void loadPage() });
+      }
+    })().finally(() => { pagePromise = null; });
+    return pagePromise;
+  }
+
+  async function reload() {
+    closeSheet();
+    await pagePromise;
+    window.clearTimeout(imageTimer);
+    videos.forEach(v => { v.pause(); v.removeAttribute("src"); v.load?.(); v.remove(); v.clipId = undefined; });
+    items.length = 0;
+    feed.replaceChildren();
+    feed.scrollTop = 0;
+    active = -1;
+    nextBefore = null;
+    hasMore = true;
+    showState(t("loading"));
+    await loadPage();
+  }
+
+  // ── The controls for the visible clip ────────────────────────────────────
+  async function loadDetails(item: Item) {
+    await identityPromise;
+    if (destroyed || item.details) return paint();
+    try {
+      item.details = (await fetchEngagement(item.clip.id)) as Details;
+      if (signedIn() && !item.details.isOwner) item.following = await fetchFollowStatus(item.clip.author.username);
+    } catch { /* the controls keep the feed's own numbers */ }
+    if (item === activeItem()) paint();
+  }
+
+  const isOwn = (item: Item) =>
+    identity.status === "authenticated" && identity.accountId === item.clip.author.id;
+
+  function paint() {
+    const item = activeItem();
+    if (!item) return;
+    const { clip, details } = item;
+    const own = isOwn(item);
+    caption.textContent = clip.title || "";
+    who.href = profilePath(clip.author.username);
+    name.textContent = clip.author.username;
+    handle.textContent = `@${clip.author.username}`;
+    if (avatar.dataset.user !== clip.author.username) {
+      avatar.dataset.user = clip.author.username;
+      avatar.textContent = clip.author.username.slice(0, 2).toUpperCase();
+      if (clip.author.avatarUrl) {
+        const img = el("img");
+        img.alt = "";
+        img.addEventListener("load", () => avatar.replaceChildren(img), { once: true });
+        img.src = clip.author.avatarUrl;
+      }
+    }
+    followButton.hidden = own;
+    followButton.textContent = t(item.following ? "following" : "follow");
+    followButton.setAttribute("aria-pressed", String(Boolean(item.following)));
+    trash.hidden = !own;
+    message.setAttribute("aria-label", t(own ? "messages" : "send"));
+    like.n.textContent = count(details?.likeCount ?? 0);
+    like.node.setAttribute("aria-pressed", String(Boolean(details?.liked)));
+    comment.n.textContent = count(details?.commentCount ?? 0);
+    share.n.textContent = count(details?.shareCount ?? clip.shareCount ?? 0);
+    save.n.textContent = count(details?.saveCount ?? clip.saveCount ?? 0);
+    save.node.setAttribute("aria-pressed", String(details?.saved ?? Boolean(clip.saved)));
+    favorite.setAttribute("aria-pressed", String(Boolean(details?.favorited)));
+    views.textContent = `👁️ ${count(clip.views ?? 0)}`;
+    views.setAttribute("aria-label", `${clip.views ?? 0} ${t("views")}`);
+    paintSound();
+  }
+
+  // ── Actions ──────────────────────────────────────────────────────────────
+  function toast(message_: string) {
+    shell.querySelector(".ac-toast")?.remove();
+    const node = el("div", "ac-toast", message_);
+    node.setAttribute("role", "status");
+    shell.append(node);
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => node.remove(), 2600);
+  }
+
+  async function change(run: (item: Item) => Promise<void>) {
+    const item = activeItem();
+    if (!item) return;
+    await identityPromise;
+    if (identity.status === "anonymous") return login();
+    try {
+      await run(item);
+      if (item === activeItem()) paint();
+    } catch (error) {
+      toast(error instanceof Error && error.message.length > 3 ? error.message : t("failed"));
+    }
+  }
+
+  const toggle = (kind: "like" | "save") => change(async item => {
+    const result = await api<Partial<Details>>(`/clips/${item.clip.id}/${kind}`, "POST");
+    item.details = { ...(item.details as Details), ...result };
+    if (kind === "save") { item.clip.saved = Boolean(result.saved); item.clip.saveCount = Number(result.saveCount); }
+  });
+
+  const toggleFavorite = () => change(async item => {
+    const result = await api<{ favorited: boolean }>(`/clips/${item.clip.id}/favorite`, "POST");
+    item.details = { ...(item.details as Details), favorited: result.favorited };
+    toast(`${t("favorite")} ${result.favorited ? "★" : "☆"}`);
+  });
+
+  const toggleFollow = () => change(async item => {
+    const username = item.clip.author.username;
+    item.following = item.following ? await unfollow(username) : await follow(username);
+    items.filter(i => i.clip.author.username === username).forEach(i => { i.following = item.following; });
+  });
+
+  async function messageCreator() {
+    const item = activeItem();
+    if (!item) return;
+    await identityPromise;
+    if (identity.status === "anonymous") return login();
+    if (isOwn(item)) return window.location.assign(`${BASE}messages`);
+    try {
+      const { openUnifiedMessenger } = await import("../messenger/UnifiedMessenger");
+      await openUnifiedMessenger({ peerId: item.clip.author.id });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : t("failed"));
+    }
+  }
+
+  async function openAssistant() {
+    const item = activeItem();
+    if (!item) return;
+    await identityPromise;
+    if (identity.status === "anonymous") return login();
+    try {
+      const { openClipCitizenPanel } = await import("./ClipCitizenPanel");
+      openClipCitizenPanel({ mode: "assistant", clipId: item.clip.id, peerId: item.clip.author.id, peerUsername: item.clip.author.username });
+    } catch {
+      toast(t("failed"));
+    }
+  }
+
+  function goBack() {
+    if (closeBackLayer()) return;
+    if (history.length > 1) history.back();
+    else window.location.assign(BASE);
+  }
+
+  // ── Sheets ───────────────────────────────────────────────────────────────
+  function closeSheet() { sheet?.close(); }
+
+  function openSheet(heading: string): Sheet {
+    closeSheet();
+    const backdrop = el("div", "ac-backdrop");
+    const card = el("div", "ac-sheet");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", heading);
+    card.dir = lang === "ar" || lang === "ary" ? "rtl" : "ltr";
+    const head = el("div", "ac-sheet-head");
+    const x = el("button", "ac-dot", "✕");
+    x.type = "button";
+    x.setAttribute("aria-label", t("close"));
+    x.dataset.testid = "clips-sheet-close";
+    head.append(el("span", "", heading), x);
+    card.append(head);
+    backdrop.append(card);
+    shell.append(backdrop);
+    const made: Sheet = {
+      card,
+      close: () => { backdrop.remove(); if (sheet === made) sheet = null; paintArrows(); },
+    };
+    x.addEventListener("click", made.close);
+    backdrop.addEventListener("click", event => { if (event.target === backdrop) made.close(); });
+    sheet = made;
+    paintArrows();
+    return made;
+  }
+
+  function row(card: HTMLElement, label: string, run: () => void, testid: string, extra = "") {
+    const b = el("button", `ac-row ${extra}`.trim(), label);
+    b.type = "button";
+    b.dataset.testid = testid;
+    b.addEventListener("click", run);
+    card.append(b);
+    return b;
+  }
+  function link(card: HTMLElement, label: string, path: string, testid: string) {
+    const a = el("a", "ac-row", label);
+    a.href = `${BASE}${path}`;
+    a.dataset.testid = testid;
+    card.append(a);
+  }
+
+  function openLanguage() {
+    const { card } = openSheet(t("language"));
+    for (const option of LANGS) {
+      row(card, option.label, () => { chooseLang(option.id); window.location.reload(); }, `lang-${option.id}`)
+        .setAttribute("aria-pressed", String(option.id === langId));
+    }
+  }
+
+  function openSettings() {
+    const { card } = openSheet(t("settings"));
+    row(card, t("language"), openLanguage, "set-language");
+    const soundRow = row(card, "", () => { sound.set(!sound.wanted); label(); }, "set-sound");
+    const label = () => { soundRow.textContent = t(sound.wanted ? "soundOn" : "soundOff"); };
+    label();
+    row(card, t("notifications"), () => void openNotifications(), "set-notifications");
+    link(card, t("account"), "profil", "set-account");
+    link(card, t("friends"), "friends", "set-friends");
+    link(card, t("games"), "games", "set-games");
+    link(card, "Clips Plus", "clips/plus", "clips-plus-open");
+    row(card, t("install"), () => void install(), "set-install");
+    link(card, t("privacy"), "legal/privacy", "set-privacy");
+    link(card, t("help"), "legal/terms", "set-help");
+    const build = document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content;
+    row(card, t("about"), () => toast(`Arena-Clips · GDNA Arena${build ? ` · ${build.slice(0, 12)}` : ""}`), "set-about");
+    if (signedIn()) {
+      row(card, t("logout"), () => {
+        void api("/auth/logout", "POST").then(() => window.location.reload()).catch(() => toast(t("failed")));
+      }, "set-logout", "ac-danger");
+    } else {
+      row(card, t("login"), login, "set-login");
+    }
+  }
+
+  async function install() {
+    toast(await requestSectionInstall("clips").catch(() => installText(getInstallLang(), "clipsButton")));
+  }
+
+  async function openNotifications() {
+    await identityPromise;
+    if (identity.status === "anonymous") return login();
+    const { card } = openSheet(t("notifications"));
+    const list = el("div");
+    list.style.cssText = "display:flex;flex-direction:column;gap:8px";
+    card.append(list);
+    try {
+      const { notifications } = await fetchNotifications();
+      if (!notifications.length) return void list.append(el("p", "ac-muted", t("noNotifications")));
+      for (const n of notifications) {
+        row(list, [n.title, n.body].filter(Boolean).join(" — "), () => {
+          void markNotificationRead(n.id).catch(() => {}).then(() => {
+            if (n.linkPath) window.location.assign(`${BASE.replace(/\/$/, "")}${n.linkPath}`);
+          });
+        }, `notification-${n.id}`);
+      }
+      void markAllNotificationsRead().catch(() => {});
+    } catch {
+      list.append(el("p", "ac-muted", t("failed")));
+    }
+  }
+
+  function openCaption() {
+    const item = activeItem();
+    if (!item) return;
+    const made = openSheet(t("caption"));
+    const body = el("p", "", item.clip.title || "—");
+    body.dir = "auto";
+    made.card.append(body);
+    if (!isOwn(item)) return;
+    const form = el("form", "ac-form");
+    form.style.cssText = "display:flex;padding:0;margin:0;border:0;background:none";
+    const input = el("input");
+    input.value = item.clip.title;
+    input.maxLength = 120;
+    input.setAttribute("aria-label", t("editTitle"));
+    const send = el("button", "ac-btn", t("save"));
+    send.type = "submit";
+    form.append(input, send);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (!value) return;
+      void api(`/clips/${item.clip.id}`, "PATCH", { title: value }).then(() => {
+        item.clip.title = value;
+        paint();
+        made.close();
+        toast(t("ok"));
+      }).catch(() => toast(t("failed")));
+    });
+    made.card.append(form);
+  }
+
+  async function openCard() {
+    const item = activeItem();
+    if (!item) return;
+    const username = item.clip.author.username;
+    const { card } = openSheet(t("card"));
+    card.append(el("b", "", `@${username}`));
+    const facts = el("p", "ac-muted", t("loading"));
+    card.append(facts);
+    link(card, t("viewProfile"), `u/${encodeURIComponent(username)}`, "card-profile");
+    try {
+      const { citizen } = await api<{ citizen: Record<string, unknown> }>(`/citizens/${encodeURIComponent(username)}`);
+      facts.textContent = [
+        ["XP", citizen.xp],
+        [t("followers"), citizen.followerCount],
+        [t("followingCount"), citizen.followingCount],
+      ].filter(([, value]) => value !== undefined).map(([label, value]) => `${label}: ${value}`).join(" · ");
+    } catch {
+      facts.textContent = t("failed");
+    }
+  }
+
+  async function openComments() {
+    const item = activeItem();
+    if (!item) return;
+    const { card } = openSheet(t("comments"));
+    const list = el("div");
+    list.style.cssText = "display:flex;flex-direction:column;gap:8px";
+    const form = el("form", "ac-form");
+    form.style.cssText = "display:flex;padding:0;margin:0;border:0;background:none";
+    const input = el("input");
+    input.maxLength = 500;
+    input.placeholder = t("addComment");
+    input.setAttribute("aria-label", t("addComment"));
+    input.dataset.testid = "comment-input";
+    const send = el("button", "ac-btn", t("send2"));
+    send.type = "submit";
+    send.dataset.testid = "comment-send";
+    form.append(input, send);
+    card.append(list, form);
+    type Comment = { username: string; content: string };
+    const add = (c: Comment) => {
+      const node = el("div", "ac-comment");
+      const body = el("span", "", c.content);
+      body.dir = "auto";
+      node.append(el("b", "", `@${c.username}`), body);
+      list.append(node);
+    };
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const content = input.value.trim();
+      if (!content) return;
+      if (identity.status === "anonymous") return login();
+      send.disabled = true;
+      void api<{ comment: Comment }>(`/clips/${item.clip.id}/comments`, "POST", { content }).then(({ comment: made }) => {
+        list.querySelector(".ac-muted")?.remove();
+        add(made);
+        input.value = "";
+        if (item.details) item.details.commentCount++;
+        paint();
+      }).catch(error => toast(error instanceof Error ? error.message : t("failed")))
+        .finally(() => { send.disabled = false; });
+    });
+    try {
+      const { comments } = await api<{ comments: Comment[] }>(`/clips/${item.clip.id}/comments`);
+      if (!comments.length) list.append(el("p", "ac-muted", t("noComments")));
+      comments.forEach(add);
+    } catch {
+      list.append(el("p", "ac-muted", t("failed")));
+    }
+  }
+
+  function recordShare(item: Item) {
+    if (!signedIn()) return;
+    void api<{ shareCount: number }>(`/clips/${item.clip.id}/share`, "POST").then(({ shareCount }) => {
+      item.clip.shareCount = shareCount;
+      if (item.details) item.details.shareCount = shareCount;
+      paint();
+    }).catch(() => {});
+  }
+
+  function copy(item: Item) {
+    const url = clipLink(item.clip);
+    const copied = navigator.clipboard?.writeText(url) ?? Promise.reject(new Error("no clipboard"));
+    void copied.then(() => { toast(t("copied")); recordShare(item); }, () => toast(url));
+  }
+
+  function openShare() {
+    const item = activeItem();
+    if (!item) return;
+    const { card } = openSheet(t("share"));
+    const url = clipLink(item.clip);
+    row(card, t("copy"), () => copy(item), "share-copy");
+    if (typeof navigator.share === "function") {
+      row(card, t("native"), () => {
+        void navigator.share({ title: item.clip.title, url }).then(() => recordShare(item), () => {});
+      }, "share-native");
+    }
+    const whatsapp = el("a", "ac-row", "WhatsApp");
+    whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`${item.clip.title} ${url}`)}`;
+    whatsapp.target = "_blank";
+    whatsapp.rel = "noopener";
+    whatsapp.dataset.testid = "share-whatsapp";
+    whatsapp.addEventListener("click", () => recordShare(item));
+    card.append(whatsapp);
+  }
+
+  function openMore() {
+    const item = activeItem();
+    if (!item) return;
+    const { card } = openSheet(t("more"));
+    row(card, t("copy"), () => copy(item), "more-copy");
+    row(card, t("share"), openShare, "more-share");
+    row(card, t("fullscreen"), () => {
+      closeSheet();
+      // The whole document goes full screen, so ‹ › stay over the video.
+      const page = document.documentElement;
+      if (document.fullscreenElement) void document.exitFullscreen?.();
+      else if (page.requestFullscreen) void page.requestFullscreen().catch(() => {});
+    }, "more-fullscreen");
+    row(card, t("install"), () => void install(), "more-install");
+    if (isOwn(item)) {
+      row(card, t("editTitle"), openCaption, "more-edit");
+      row(card, t("del"), confirmDelete, "more-delete", "ac-danger");
+    } else {
+      row(card, t("report"), () => void openReport(), "more-report", "ac-danger");
+    }
+  }
+
+  async function openReport() {
+    const item = activeItem();
+    if (!item) return;
+    await identityPromise;
+    if (identity.status === "anonymous") return login();
+    const made = openSheet(t("report"));
+    const form = el("form", "ac-form");
+    form.style.cssText = "display:flex;padding:0;margin:0;border:0;background:none";
+    const input = el("input");
+    input.required = true;
+    input.maxLength = 500;
+    input.placeholder = t("reportWhy");
+    input.setAttribute("aria-label", t("reportWhy"));
+    input.dataset.testid = "report-reason";
+    const send = el("button", "ac-btn", t("send2"));
+    send.type = "submit";
+    send.dataset.testid = "report-send";
+    form.append(input, send);
+    made.card.append(form);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (!input.value.trim()) return;
+      void api("/rights/report", "POST", { contentType: "clip", contentId: item.clip.id, reason: input.value.trim() })
+        .then(() => { made.close(); toast(t("reported")); })
+        .catch(error => toast(error instanceof Error ? error.message : t("failed")));
+    });
+  }
+
+  function confirmDelete() {
+    const item = activeItem();
+    if (!item || !isOwn(item)) return;
+    const made = openSheet(t("del"));
+    made.card.append(el("p", "", t("confirmDel")));
+    row(made.card, t("del"), () => {
+      void deleteClip(item.clip.id).then(() => { made.close(); remove(item); }, () => toast(t("failed")));
+    }, "delete-confirm", "ac-danger");
+    row(made.card, t("cancel"), made.close, "delete-cancel");
+  }
+
+  function remove(item: Item) {
+    const at = items.indexOf(item);
+    if (at < 0) return;
+    const v = videoFor(item);
+    if (v) { v.pause(); v.removeAttribute("src"); v.load?.(); v.remove(); v.clipId = undefined; }
+    item.slide.remove();
+    items.splice(at, 1);
+    active = -1;
+    if (items.length) goTo(Math.min(at, items.length - 1), "auto");
+    else void loadPage().then(() => { if (!items.length) showState(t("empty"), { label: t("create"), run: options.onOpenComposer }); });
+  }
+
+  // The existing search bar (title, code, matricule, A–D) opens from the Search tab.
+  const searchBar = () => document.querySelector<HTMLElement>(".cs-bar");
+  function toggleSearch(open: boolean) {
+    const bar = searchBar();
+    if (!bar) return;
+    if (open) {
+      closeSheet();
+      if (!bar.querySelector(".ac-search-close")) {
+        const x = el("button", "cs-chip ac-search-close", `✕ ${t("close")}`);
+        x.type = "button";
+        x.style.cssText = "justify-self:start;margin-block-start:40px";
+        x.addEventListener("click", () => toggleSearch(false));
+        bar.append(x);
+      }
+    }
+    bar.classList.toggle("ac-show", open);
+    if (open) bar.querySelector("input")?.focus();
+  }
+
+  const removeLayer = registerNavigationLayer({
+    priority: 10,
+    active: () => Boolean(sheet) || Boolean(searchBar()?.classList.contains("ac-show")),
+    back: () => {
+      if (sheet) return void closeSheet();
+      toggleSearch(false);
+      return () => toggleSearch(true);
+    },
+  });
+
+  // ── Start ────────────────────────────────────────────────────────────────
+  showState(t("loading"));
   void identityPromise.then(resolved => {
     if (destroyed) return;
     identity = resolved;
-    renderBottomNav();
-    if (resolved.status === "authenticated") {
-      void fetchNotifications().then(({ unreadCount: unread }) => { unreadCount = unread; applyUnreadBadge(); }).catch(() => {});
-    }
+    paint();
+    if (resolved.status !== "authenticated") return;
+    void sound.syncAccount();
+    void api<{ count: number }>("/messages/unread-count").then(({ count: unread }) => {
+      if (unread > 0) messagesTab.append(el("span", "ac-badge", unread > 99 ? "99+" : String(unread)));
+    }).catch(() => {});
   });
-  const query = new URLSearchParams(window.location.search);
-  searchQuery = query.get("q")?.trim() ?? "";
-  const initialGrid = query.get("view") === "grid";
-  if (query.get("search") === "1") queueMicrotask(openSearch);
-  if (initialGrid) toggleGrid(true);
-  else void loadPage();
-
+  void loadPage();
+  if (new URLSearchParams(window.location.search).get("search") === "1") queueMicrotask(() => toggleSearch(true));
   document.body.dataset.clipReady = "true";
 
-  const removeNavigation = registerNavigationLayer({
-    priority: 10,
-    active: () => Boolean(searchOverlay || notifOverlay || gridOpen),
-    back: () => {
-      if (searchOverlay) { closeSearch(); return openSearch; }
-      if (notifOverlay) { closeNotifications(); return openNotifications; }
-      toggleGrid(false);
-      return () => toggleGrid(true);
-    },
-  });
-
   return {
-    pause() {
-      playbackIntentVersion++;
-      suspended = true;
-      slides.forEach(slide => slide.deactivate());
-    },
-    resume() {
-      suspended = false;
-      if (!gridOpen && !searchOverlay && !notifOverlay && !document.hidden) {
-        slides.find(slide => slide.id === activeSlideId)?.activate();
-      }
-    },
+    pause: pauseMedia,
+    resume: resumeMedia,
     destroy() {
-      removeNavigation();
-      playbackIntentVersion++;
       destroyed = true;
-      io?.disconnect();
-      feedController?.abort();
-      gridController?.abort();
-      searchController?.abort();
-      document.removeEventListener("keydown", onKey);
+      removeLayer();
+      window.clearTimeout(imageTimer);
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(toastTimer);
+      document.removeEventListener("click", onAnyTap, true);
       document.removeEventListener("visibilitychange", onVisibility);
-      slides.forEach(s => { s.deactivate(); s.dispose(); });
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("popstate", paintArrows);
+      window.removeEventListener("pageshow", paintArrows);
+      videos.forEach(v => { v.pause(); v.removeAttribute("src"); });
+      document.body.classList.remove("ac-on");
+      style.remove();
+      arrows.remove();
       shell.remove();
     },
   };

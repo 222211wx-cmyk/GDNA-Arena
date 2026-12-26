@@ -28,7 +28,7 @@ export async function ensureRightsTables(): Promise<void> {
       );
       CREATE TABLE IF NOT EXISTS piracy_reports (
         id SERIAL PRIMARY KEY,
-        content_type TEXT NOT NULL CHECK (content_type IN ('gs_upload','pulse_post')),
+        content_type TEXT NOT NULL CHECK (content_type IN ('gs_upload','pulse_post','clip')),
         content_id INTEGER NOT NULL,
         reporter_name TEXT NOT NULL,
         reason TEXT NOT NULL,
@@ -36,6 +36,9 @@ export async function ensureRightsTables(): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         resolved_at TIMESTAMPTZ
       );
+      ALTER TABLE piracy_reports DROP CONSTRAINT IF EXISTS piracy_reports_content_type_check;
+      ALTER TABLE piracy_reports ADD CONSTRAINT piracy_reports_content_type_check
+        CHECK (content_type IN ('gs_upload','pulse_post','clip'));
       ALTER TABLE pulse_posts ADD COLUMN IF NOT EXISTS earnings NUMERIC(10,4) NOT NULL DEFAULT 0;
       ALTER TABLE pulse_posts ADD COLUMN IF NOT EXISTS media_type TEXT;
       ALTER TABLE gs_uploads ADD COLUMN IF NOT EXISTS is_frozen BOOLEAN NOT NULL DEFAULT false;
@@ -133,11 +136,11 @@ router.post("/rights/report", async (req, res): Promise<void> => {
     const { contentType, contentId, reason } = req.body ?? {};
     const id = parseInt(contentId, 10);
     const why = typeof reason === "string" ? reason.trim().slice(0, 500) : "";
-    if (!["gs_upload", "pulse_post"].includes(contentType) || isNaN(id) || !why) {
+    if (!["gs_upload", "pulse_post", "clip"].includes(contentType) || isNaN(id) || !why) {
       res.status(400).json({ error: "contentType و contentId و reason مطلوبين" }); return;
     }
     // Content must exist
-    const table = contentType === "gs_upload" ? "gs_uploads" : "pulse_posts";
+    const table = contentType === "gs_upload" ? "gs_uploads" : contentType === "clip" ? "clips" : "pulse_posts";
     const { rows: exists } = await pool.query(`SELECT id FROM ${table} WHERE id=$1`, [id]);
     if (!exists[0]) { res.status(404).json({ error: "المحتوى غير موجود" }); return; }
     // One open report per citizen per content
@@ -158,11 +161,15 @@ router.get("/rights/admin/reports", async (req, res): Promise<void> => {
     if (!(await isAdminRequest(req))) { res.status(403).json({ error: "بوابة الإدارة — الدخول مرفوض" }); return; }
     const { rows } = await pool.query(`
       SELECT r.*,
-        CASE WHEN r.content_type='gs_upload'
+        CASE WHEN r.content_type='clip'
+          THEN (SELECT c.title FROM clips c WHERE c.id=r.content_id)
+          WHEN r.content_type='gs_upload'
           THEN (SELECT u.title FROM gs_uploads u WHERE u.id=r.content_id)
           ELSE (SELECT LEFT(p.content, 120) FROM pulse_posts p WHERE p.id=r.content_id)
         END AS content_preview,
-        CASE WHEN r.content_type='gs_upload'
+        CASE WHEN r.content_type='clip'
+          THEN (SELECT c.username FROM clips c WHERE c.id=r.content_id)
+          WHEN r.content_type='gs_upload'
           THEN (SELECT u.uploader_name FROM gs_uploads u WHERE u.id=r.content_id)
           ELSE (SELECT p.username FROM pulse_posts p WHERE p.id=r.content_id)
         END AS accused_name
@@ -198,6 +205,8 @@ router.patch("/rights/admin/reports/:id", async (req, res): Promise<void> => {
       if (status === "confirmed") {
         if (rows[0].content_type === "pulse_post") {
           await client.query(`UPDATE pulse_posts SET is_visible=false, earnings=0 WHERE id=$1`, [rows[0].content_id]);
+        } else if (rows[0].content_type === "clip") {
+          await client.query(`UPDATE clips SET is_frozen=true, earnings=0 WHERE id=$1`, [rows[0].content_id]);
         } else {
           // Freeze the upload so future views never restore the pirate's earnings
           await client.query(`UPDATE gs_uploads SET earnings=0, is_frozen=true WHERE id=$1`, [rows[0].content_id]);

@@ -77,7 +77,8 @@ export default function Login({ messagesEntry = false, returnTo }: { messagesEnt
   const copy = coreCopy(lang);
   const dir = lang === "ar" ? "rtl" : "ltr";
 
-  const destination = returnTo ?? messagesReturnPath(search) ?? recoveryEnrollmentReturnPath(search);
+  const destination = returnTo ?? messagesReturnPath(search) ?? recoveryEnrollmentReturnPath(search)
+    ?? (new URLSearchParams(search).get("next") === "/clips" ? "/clips" : null);
   const messengerLogin = messagesEntry || messagesReturnPath(search) !== null;
   // A reset link must reach the new-password form before any door screen or redirect.
   const resetting = pendingResetToken() !== null;
