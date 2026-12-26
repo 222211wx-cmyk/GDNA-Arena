@@ -1487,7 +1487,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   const [tab,         setTab]         = useState<BottomTab>(() => {
     if (typeof window === "undefined") return "chats";
-    { const sp = new URLSearchParams(window.location.search); if (readIncomingShare(window.location.search) || sp.get("post")) return "actus"; const q = sp.get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : "chats"; }
+    { const sp = new URLSearchParams(window.location.search); if (readIncomingShare(window.location.search) || sp.get("post")) return "actus"; const q = sp.get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : q === "settings" ? "settings" : "chats"; }
   });
   const [rooms,       setRooms]       = useState<DmRoom[]>([]);
   const [roomQuery,   setRoomQuery]   = useState("");

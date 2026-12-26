@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft, ArrowRight, Menu, MoreHorizontal, Home, Clapperboard, Users, Store, Bell, UserRound,
-  MapPin, Cake, Heart, Loader2, UserPlus, UserCheck, Lock, ChevronLeft, LayoutDashboard, Settings2, HelpCircle, Pin, Video as VideoIcon, Camera, ImageIcon,
+  MapPin, Cake, Heart, Loader2, UserPlus, UserCheck, Lock, ChevronLeft, LayoutDashboard, Settings, KeyRound, MessageCircle, LogOut, HelpCircle, Pin, Video as VideoIcon, Camera, ImageIcon,
 } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@workspace/gdna-ds/components/ui/avatar";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
@@ -11,8 +11,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@workspace/gdna-ds/com
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@workspace/gdna-ds/components/ui/sheet";
 import { citizenMediaSrc } from "@/lib/citizen";
 import { useFollowCitizen, useUploadProfileMedia, type CitizenProfile } from "@/hooks/use-citizen";
-import { ProfileToolbar, useProfilePosts, PostsList, MediaGrid, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
+import { ShareButton, ProfileToolbar, useProfilePosts, PostsList, MediaGrid, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
 import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
+import { useAuth } from "@/contexts/AuthContext";
 
 const STATUS: Record<string, CitizenKey> = { available: "st_available", busy: "st_busy", private: "st_private" };
 
@@ -25,7 +26,10 @@ export function FacebookProfile({
   citizen, onMessage, tools,
 }: { citizen: CitizenProfile; onMessage: (c: CitizenProfile) => void; tools?: React.ReactNode }) {
   const ct = useCt();
-  const [menuOpen, setMenuOpen] = useState(false);
+  // ⋯ acts on this profile (photos, link); ☰ is the tools and settings. They share one panel.
+  const [menu, setMenu] = useState<"actions" | "tools" | null>(null);
+  const [panel, setPanel] = useState<"actions" | "tools">("tools");
+  const openMenu = (which: "actions" | "tools") => { setPanel(which); setMenu(which); };
   // A profile always opens at its top (cover first), never at the scroll position of the previous list.
   useEffect(() => { window.scrollTo(0, 0); }, [citizen.username]);
   const [ver, setVer] = useState(0);
@@ -44,8 +48,8 @@ export function FacebookProfile({
       <div className="flex items-center justify-between px-2 py-1">
         <Button variant="ghost" size="icon" aria-label={ct("back")} onClick={() => window.history.back()} data-testid="fb-back"><ArrowRight className="size-5" /></Button>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label={ct("more")} onClick={() => setMenuOpen(true)} data-testid="fb-dots"><MoreHorizontal className="size-5" /></Button>
-          <Button variant="ghost" size="icon" aria-label={ct("profile_menu")} onClick={() => setMenuOpen(true)} data-testid="fb-menu"><Menu className="size-5" /></Button>
+          <Button variant="ghost" size="icon" aria-label={ct("more")} onClick={() => openMenu("actions")} data-testid="fb-dots"><MoreHorizontal className="size-5" /></Button>
+          <Button variant="ghost" size="icon" aria-label={ct("profile_menu")} onClick={() => openMenu("tools")} data-testid="fb-menu"><Menu className="size-5" /></Button>
         </div>
       </div>
 
@@ -150,14 +154,14 @@ export function FacebookProfile({
         </TabsContent>
       </Tabs>
 
-      <ProfileMenu open={menuOpen} onOpenChange={setMenuOpen} citizen={citizen} />
+      <ProfileMenu panel={panel} open={menu !== null} onOpenChange={v => { if (!v) setMenu(null); }} citizen={citizen} onPrivacyChanged={() => setVer(v => v + 1)} />
       <BottomNav />
     </div>
   );
 }
 
 /** Tools and settings of THIS profile only. Site settings and phone settings are separate screens. */
-function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenChange: (v: boolean) => void; citizen: CitizenProfile }) {
+function ProfileMenu({ panel, open, onOpenChange, citizen, onPrivacyChanged }: { panel: "actions" | "tools"; open: boolean; onOpenChange: (v: boolean) => void; citizen: CitizenProfile; onPrivacyChanged: () => void }) {
   const ct = useCt();
   const [, navigate] = useLocation();
   const upload = useUploadProfileMedia();
@@ -168,6 +172,27 @@ function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenCha
     if (file) upload.mutate({ kind, file }, { onSuccess: () => onOpenChange(false) });
   };
   const go = (path: string) => { onOpenChange(false); navigate(path); };
+  const { logout } = useAuth();
+  const [settings, setSettings] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
+  // The panel always reopens on its first list.
+  useEffect(() => { if (!open) { setSettings(false); setPrivacy(false); setLogoutFailed(false); } }, [open]);
+  const signOut = async () => {
+    setLogoutFailed(false);
+    try { await logout(); onOpenChange(false); navigate("/"); }
+    catch { setLogoutFailed(true); }
+  };
+  const row = (icon: React.ReactNode, title: CitizenKey, hint: CitizenKey, onClick: () => void, tid: string) => (
+    <button type="button" onClick={onClick} data-testid={tid}
+      className="flex w-full items-center gap-4 rounded-lg px-3 py-3 text-start hover:bg-muted">
+      <span className="text-muted-foreground">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-base">{ct(title)}</span>
+        <span className="block text-sm text-muted-foreground">{ct(hint)}</span>
+      </span>
+    </button>
+  );
   const item = (icon: React.ReactNode, label: string, path: string, tid: string) => (
     <button key={tid} type="button" onClick={() => go(path)} data-testid={tid}
       className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-muted">
@@ -179,13 +204,28 @@ function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenCha
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md" data-testid="fb-profile-menu">
         <SheetHeader>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" aria-label={ct("back")} onClick={() => window.history.back()}><ArrowRight className="size-4" /></Button>
+            <Button variant="ghost" size="icon" aria-label={ct("back")} onClick={() => settings ? setSettings(false) : window.history.back()} data-testid="fb-menu-back"><ArrowRight className="size-4" /></Button>
             <Button variant="ghost" size="icon" aria-label={ct("forward")} onClick={() => window.history.forward()}><ArrowLeft className="size-4" /></Button>
           </div>
-          <SheetTitle>{citizen.displayName}</SheetTitle>
+          <SheetTitle>{settings ? ct("settings_privacy") : citizen.displayName}</SheetTitle>
           <SheetDescription>{ct("profile_tools")}</SheetDescription>
         </SheetHeader>
-        <div className="mt-2 space-y-1">
+        {settings ? (
+          <div className="mt-2 space-y-1" data-testid="fb-settings">
+            {row(<KeyRound className="size-5" />, "set_account", "set_account_hint", () => go("/dashboard#account-settings"), "fb-set-account")}
+            {row(<Lock className="size-5" />, "privacy", "set_privacy_hint", () => setPrivacy(v => !v), "fb-set-privacy")}
+            {privacy && <OwnerPrivacyPanel onChanged={onPrivacyChanged} />}
+            {row(<MessageCircle className="size-5" />, "set_chats", "set_chats_hint", () => go("/messages"), "fb-set-chats")}
+            {row(<Bell className="size-5" />, "nav_notifications", "set_notifications_hint", () => go("/messages?tab=settings"), "fb-set-notifications")}
+            {row(<HelpCircle className="size-5" />, "help_support", "set_help_hint", () => go("/legal"), "fb-set-help")}
+            <button type="button" onClick={() => void signOut()} data-testid="fb-set-logout"
+              className="flex w-full items-center gap-4 rounded-lg px-3 py-3 text-start text-base text-destructive hover:bg-muted">
+              <LogOut className="size-5" />{ct("set_logout")}
+            </button>
+            {logoutFailed && <p role="alert" className="px-3 text-sm text-destructive">{ct("set_logout_failed")}</p>}
+          </div>
+        ) : panel === "actions" ? (
+        <div className="mt-2 space-y-1" data-testid="fb-actions">
           {citizen.isSelf && (<>
             <input ref={avatarInput} type="file" accept="image/*" hidden onChange={pick("avatar")} data-testid="fb-input-avatar" />
             <input ref={coverInput} type="file" accept="image/*" hidden onChange={pick("cover")} data-testid="fb-input-cover" />
@@ -198,11 +238,21 @@ function ProfileMenu({ open, onOpenChange, citizen }: { open: boolean; onOpenCha
               <ImageIcon className="size-5 text-muted-foreground" /><span className="flex-1">{ct("change_cover")}</span>
             </button>
           </>)}
+          <ShareButton username={citizen.username} iconOnly={false} />
+        </div>
+        ) : (
+        <div className="mt-2 space-y-1" data-testid="fb-tools">
           {item(<Users className="size-5" />, ct("friends_contacts"), "/messages?contacts=add", "fb-menu-friends")}
           {citizen.isSelf && item(<LayoutDashboard className="size-5" />, ct("creator_dash"), "/dashboard", "fb-menu-dashboard")}
-          {citizen.isSelf && item(<Settings2 className="size-5" />, ct("settings_privacy"), "/u/me", "fb-menu-settings")}
+          {citizen.isSelf && (
+            <button type="button" onClick={() => setSettings(true)} data-testid="fb-menu-settings"
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-muted">
+              <Settings className="size-5 text-muted-foreground" /><span className="flex-1">{ct("settings_privacy")}</span><ChevronLeft className="size-4 text-muted-foreground" />
+            </button>
+          )}
           {item(<HelpCircle className="size-5" />, ct("help_support"), "/legal", "fb-menu-help")}
         </div>
+        )}
       </SheetContent>
     </Sheet>
   );
