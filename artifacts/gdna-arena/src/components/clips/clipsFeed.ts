@@ -195,12 +195,10 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
   const trash = button("ac-dot ac-trash", "trash", t("del"), () => confirmDelete(), "clips-delete");
 
   const mini = el("div", "ac-mini");
-  for (const [label, path] of [["SRV", "services"], ["STR", "shop"], ["C&M", "messages"]]) {
-    const a = el("a", "", label);
-    a.href = `${BASE}${path}`;
-    a.dataset.testid = `clips-mini-${path}`;
-    mini.append(a);
-  }
+  const plus = el("a", "", "Clips Plus");
+  plus.href = `${BASE}clips/plus`;
+  plus.dataset.testid = "clips-plus-button";
+  mini.append(plus);
   const views = el("div", "ac-views");
   views.dataset.testid = "clips-views";
   chrome.append(top, left, topRight, soundButton, rail, caption, creator, trash, mini, views);
