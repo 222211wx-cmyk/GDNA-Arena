@@ -52,7 +52,7 @@ export type Engagement = {
 };
 
 export type Identity =
-  | { status: "authenticated"; accountId: number; username: string | null; avatarUrl: string | null }
+  | { status: "authenticated"; accountId: number; username: string | null; avatarUrl: string | null; isAdmin: boolean }
   | { status: "anonymous" }
   | { status: "unknown" };
 
@@ -139,7 +139,7 @@ export async function resolveIdentity(timeoutMs = 8_000): Promise<Identity> {
     if (response.status === 401) return { status: "anonymous" };
     if (!response.ok) return { status: "unknown" };
     const me = (await response.json().catch(() => null)) as
-      | { id?: unknown; username?: unknown; avatarUrl?: unknown; avatar_url?: unknown; avatar?: unknown }
+      | { id?: unknown; username?: unknown; avatarUrl?: unknown; avatar_url?: unknown; avatar?: unknown; isAdmin?: unknown }
       | null;
     if (me && Number.isSafeInteger(me.id) && (me.id as number) > 0 && typeof me.username === "string") {
       const avatar = (me.avatarUrl ?? me.avatar_url ?? me.avatar) as unknown;
@@ -148,6 +148,7 @@ export async function resolveIdentity(timeoutMs = 8_000): Promise<Identity> {
         accountId: me.id as number,
         username: typeof me.username === "string" ? me.username : null,
         avatarUrl: typeof avatar === "string" && avatar ? avatar : null,
+        isAdmin: me.isAdmin === true,
       };
     }
     return { status: "unknown" };

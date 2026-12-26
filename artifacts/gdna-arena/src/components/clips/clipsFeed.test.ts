@@ -5,7 +5,7 @@ let controller: ClipsController | undefined;
 let paused: WeakMap<HTMLMediaElement, boolean>;
 let blockSound: boolean;
 let calls: Array<{ url: string; method: string; body?: string }>;
-let account: { id: number; sound: boolean | null } | null;
+let account: { id: number; sound: boolean | null; isAdmin?: boolean } | null;
 
 const clip = (id: number) => ({
   id, user_id: 7, title: `Clip ${id}`, video_url: `/api/clips/stream/${id}`, thumb: null,
@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
     if (url.includes("/auth/me")) {
-      return account ? Response.json({ id: account.id, username: "viewer" }) : Response.json({}, { status: 401 });
+      return account ? Response.json({ id: account.id, username: "viewer", isAdmin: account.isAdmin }) : Response.json({}, { status: 401 });
     }
     if (url.includes("/clips/feed")) return Response.json({ clips: [clip(3), clip(2), clip(1)], hasMore: false, nextBefore: null });
     if (url.includes("/clips/preferences")) return Response.json({ sound: account?.sound ?? null });
@@ -132,6 +132,32 @@ describe("Clips autoplay feed", () => {
     await mount();
     await vi.waitFor(() => expect(q("clips-delete").hidden).toBe(false));
     expect(q("clips-follow").hidden).toBe(true);
+  });
+
+  it("lets an admin delete another citizen's clip", async () => {
+    account = { id: 99, sound: null, isAdmin: true };
+    await mount();
+    await vi.waitFor(() => expect(q("clips-delete").hidden).toBe(false));
+    expect(q("clips-follow").hidden).toBe(false);
+  });
+
+  it("lists the clip tools in the gear, with delete locked on another citizen's clip", async () => {
+    account = { id: 99, sound: null };
+    await mount();
+    q("clips-settings").click();
+    expect((q("tool-delete") as HTMLButtonElement).disabled).toBe(true);
+    expect(q("set-account")).toBeTruthy();
+    q("tool-speed").click();
+    expect(q("tool-speed").textContent).toContain("1.25");
+  });
+
+  it("shares to the social networks, and the ⋯ menu no longer repeats it", async () => {
+    await mount();
+    q("clips-share").click();
+    for (const id of ["whatsapp", "facebook", "telegram", "x", "instagram", "tiktok"]) expect(q(`share-${id}`)).toBeTruthy();
+    q("clips-more").click();
+    expect(document.querySelector('[data-testid="more-share"]')).toBeNull();
+    expect(q("more-install")).toBeTruthy();
   });
 
   it("switches the theme and keeps it on the next visit", async () => {

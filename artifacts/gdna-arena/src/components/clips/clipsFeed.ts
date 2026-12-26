@@ -289,9 +289,13 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     return v;
   }
 
+  const SPEEDS = [1, 1.25, 1.5, 2, 0.5, 0.75];
+  let speed = 1;
+
   function play(v: Video) {
     if (suspended || document.hidden || userPaused) return;
     v.muted = !prefs.sound;
+    v.playbackRate = speed;
     const started = v.play();
     started?.catch((error: DOMException) => {
       // Only a browser autoplay block mutes; the saved preference is left alone.
@@ -569,6 +573,9 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
 
   const isOwn = (item: Item) =>
     identity.status === "authenticated" && identity.accountId === item.clip.author.id;
+  // Mirrors DELETE /clips/:id: the author, or an admin.
+  const canDelete = (item: Item) =>
+    isOwn(item) || (identity.status === "authenticated" && identity.isAdmin);
 
   function paint() {
     const item = activeItem();
@@ -592,7 +599,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     followButton.hidden = own;
     followButton.textContent = t(item.following ? "following" : "follow");
     followButton.setAttribute("aria-pressed", String(Boolean(item.following)));
-    trash.hidden = !own;
+    trash.hidden = !canDelete(item);
     message.setAttribute("aria-label", t(own ? "messages" : "send"));
     like.n.textContent = count(details?.likeCount ?? 0);
     like.node.setAttribute("aria-pressed", String(Boolean(details?.liked)));
@@ -732,8 +739,47 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     }
   }
 
+  // Tools act on the clip on screen. An owner tool stays listed, disabled, on other people's clips.
+  function toolRows(card: HTMLElement) {
+    const heading = (key: TextKey) => card.append(el("p", "ac-muted", t(key)));
+    const item = activeItem();
+    heading("tools");
+    row(card, t("create"), () => { closeSheet(); pauseMedia(); options.onOpenComposer(); }, "tool-create");
+    if (item) {
+      const owned = (label: TextKey, allowed: boolean, run: () => void, testid: string, extra = "") => {
+        const b = row(card, allowed ? t(label) : `${t(label)} · ${t("ownerOnly")}`, run, testid, extra);
+        b.disabled = !allowed;
+      };
+      owned("del", canDelete(item), confirmDelete, "tool-delete", "ac-danger");
+      owned("editTitle", isOwn(item), openCaption, "tool-edit");
+      row(card, t("save"), () => { closeSheet(); void toggle("save"); }, "tool-save");
+      row(card, t("share"), openShare, "tool-share");
+      row(card, t("copy"), () => copy(item), "tool-copy");
+      const speedRow = row(card, `${t("speed")}: ×${speed}`, () => {
+        speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+        const v = current();
+        if (v) v.playbackRate = speed;
+        speedRow.textContent = `${t("speed")}: ×${speed}`;
+      }, "tool-speed");
+      if (typeof document.documentElement.requestFullscreen === "function") {
+        row(card, t("fullscreen"), toggleFullscreen, "tool-fullscreen");
+      }
+      if (!isOwn(item)) row(card, t("report"), () => void openReport(), "tool-report", "ac-danger");
+    }
+    heading("settings");
+  }
+
+  function toggleFullscreen() {
+    closeSheet();
+    // The whole document goes full screen, so ‹ › stay over the video.
+    const page = document.documentElement;
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void page.requestFullscreen().catch(() => {});
+  }
+
   function openSettings() {
     const { card } = openSheet(t("settings"));
+    toolRows(card);
     row(card, t("language"), openLanguage, "set-language");
     const soundRow = row(card, "", () => { prefs.set("sound", !prefs.sound); label(); }, "set-sound");
     const label = () => { soundRow.textContent = t(prefs.sound ? "soundOn" : "soundOff"); };
@@ -956,36 +1002,56 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
         void navigator.share({ title: item.clip.title, url }).then(() => recordShare(item), () => {});
       }, "share-native");
     }
-    const whatsapp = el("a", "ac-row", "WhatsApp");
-    whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`${item.clip.title} ${url}`)}`;
-    whatsapp.target = "_blank";
-    whatsapp.rel = "noopener";
-    whatsapp.dataset.testid = "share-whatsapp";
-    whatsapp.addEventListener("click", () => recordShare(item));
-    card.append(whatsapp);
+    const grid = el("div", "ac-shares");
+    const network = (id: string, name: string, href: string, copyFirst = false) => {
+      const a = el("a", "ac-row", name);
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.dataset.testid = `share-${id}`;
+      // copy() records the share itself.
+      a.addEventListener("click", () => copyFirst ? copy(item) : recordShare(item));
+      grid.append(a);
+    };
+    const u = encodeURIComponent(url);
+    const title = encodeURIComponent(item.clip.title);
+    const both = encodeURIComponent(`${item.clip.title} ${url}`);
+    network("whatsapp", "WhatsApp", `https://wa.me/?text=${both}`);
+    network("facebook", "Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`);
+    network("messenger", "Messenger", `fb-messenger://share?link=${u}`);
+    network("telegram", "Telegram", `https://t.me/share/url?url=${u}&text=${title}`);
+    network("x", "X (Twitter)", `https://twitter.com/intent/tweet?url=${u}&text=${title}`);
+    network("threads", "Threads", `https://www.threads.net/intent/post?text=${both}`);
+    network("snapchat", "Snapchat", `https://www.snapchat.com/scan?attachmentUrl=${u}`);
+    network("linkedin", "LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${u}`);
+    network("reddit", "Reddit", `https://www.reddit.com/submit?url=${u}&title=${title}`);
+    network("pinterest", "Pinterest", `https://pinterest.com/pin/create/button/?url=${u}&description=${title}`);
+    network("viber", "Viber", `viber://forward?text=${both}`);
+    network("line", "LINE", `https://social-plugins.line.me/lineit/share?url=${u}`);
+    network("vk", "VK", `https://vk.com/share.php?url=${u}&title=${title}`);
+    network("weibo", "Weibo", `https://service.weibo.com/share/share.php?url=${u}&title=${title}`);
+    network("email", "Email", `mailto:?subject=${title}&body=${both}`);
+    network("sms", "SMS", `sms:?&body=${both}`);
+    // These take no link from a web page: copy it, then open them to paste.
+    network("instagram", "Instagram", "https://www.instagram.com/", true);
+    network("tiktok", "TikTok", "https://www.tiktok.com/", true);
+    card.append(grid, el("p", "ac-muted", t("pasteHint")));
   }
 
   function openMore() {
     const item = activeItem();
     if (!item) return;
     const { card } = openSheet(t("more"));
-    row(card, t("copy"), () => copy(item), "more-copy");
-    row(card, t("share"), openShare, "more-share");
     // iPhone Safari cannot put a page full screen: no button that would do nothing.
     if (typeof document.documentElement.requestFullscreen === "function") {
-      row(card, t("fullscreen"), () => {
-        closeSheet();
-        // The whole document goes full screen, so ‹ › stay over the video.
-        const page = document.documentElement;
-        if (document.fullscreenElement) void document.exitFullscreen?.();
-        else void page.requestFullscreen().catch(() => {});
-      }, "more-fullscreen");
+      row(card, t("fullscreen"), toggleFullscreen, "more-fullscreen");
     }
     row(card, t("install"), () => void install(), "more-install");
     if (isOwn(item)) {
       row(card, t("editTitle"), openCaption, "more-edit");
       row(card, t("del"), confirmDelete, "more-delete", "ac-danger");
     } else {
+      if (canDelete(item)) row(card, t("del"), confirmDelete, "more-delete", "ac-danger");
       row(card, t("report"), () => void openReport(), "more-report", "ac-danger");
     }
   }
@@ -1020,7 +1086,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
 
   function confirmDelete() {
     const item = activeItem();
-    if (!item || !isOwn(item)) return;
+    if (!item || !canDelete(item)) return;
     const made = openSheet(t("del"));
     made.card.append(el("p", "", t("confirmDel")));
     row(made.card, t("del"), () => {
