@@ -43,7 +43,6 @@ import PulsePage from "@/pages/pulse";
 import ClipsPage from "@/pages/clips";
 import ClipsPlusPage from "@/pages/clips-plus";
 import ClipsPlusSharePage from "@/pages/clips-plus-share";
-import ClipsPlusButton from "@/components/clips/ClipsPlusButton";
 import CitizensPage from "@/pages/citizens";
 import CitizenPage from "@/pages/citizen";
 import CitizenDiscoverPage from "@/pages/citizen-discover";
@@ -273,7 +272,6 @@ function PageWrapper() {
           <Route path="/admin/clips/thumbnails" component={AdminClipThumbnailsPage} />
           <Route component={NotFound} />
         </Switch>
-        <ClipsPlusButton />
       </ErrorBoundary>
     </main>
   );
