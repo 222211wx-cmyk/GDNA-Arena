@@ -43,9 +43,11 @@ interface Props {
   label?: string;
   /** Whether to collapse to a thin bar. Default false. */
   compact?: boolean;
+  /** Show the module as active even before the first lesson (used on /learn). */
+  alwaysActive?: boolean;
 }
 
-export default function SmartDomainWidget({ domainId, label, compact = false }: Props) {
+export default function SmartDomainWidget({ domainId, label, compact = false, alwaysActive = false }: Props) {
   const { user } = useAuth();
   const { lang } = useLang();
   const copy = sharedCopy(lang).smart;
@@ -84,7 +86,8 @@ export default function SmartDomainWidget({ domainId, label, compact = false }: 
   // No module found → nothing
   if (!mod) return null;
 
-  const isActive = mod.status === "ACTIF";
+  const justActivated = alwaysActive && mod.status !== "ACTIF";
+  const isActive = alwaysActive || mod.status === "ACTIF";
   const color = isActive ? "#22c55e" : "#f97316";
   const emoji = DOMAIN_EMOJI[domainId] ?? "🔌";
   const title = label ?? copy.domains[domainId as keyof typeof copy.domains] ?? mod.name;
@@ -161,7 +164,7 @@ export default function SmartDomainWidget({ domainId, label, compact = false }: 
             {isActive ? `● ${copy.active}` : `○ ${copy.inactive}`}
           </motion.span>
         </div>
-        <div style={{ color: "#666", fontSize: 11, marginTop: 3 }}>{mod.badge}</div>
+        <div style={{ color: "#666", fontSize: 11, marginTop: 3 }}>{justActivated ? "En cours" : mod.badge}</div>
       </div>
 
       {/* Recommendation pill */}
@@ -170,7 +173,7 @@ export default function SmartDomainWidget({ domainId, label, compact = false }: 
           🧠 {copy.title}
         </div>
         <div style={{ color: "#555", fontSize: 10 }}>
-          {isActive ? copy.progressing : copy.activate} {isRTL ? "←" : "→"}
+          {justActivated ? "Module active ✓" : <>{isActive ? copy.progressing : copy.activate} {isRTL ? "←" : "→"}</>}
         </div>
       </div>
 

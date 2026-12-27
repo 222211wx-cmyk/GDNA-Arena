@@ -1045,6 +1045,16 @@ async function ensureTables() {
       console.log("[LEARN] Seeded 12 courses");
     }
 
+    // 13th course: inserted separately so already-seeded databases get it too. 16 weeks, in minutes.
+    await pool.query(
+      `INSERT INTO "learn_courses" (title, domain, instructor, description, duration, xp_reward, level, icon)
+       SELECT $1::text,$2,$3,$4,$5,$6,$7,$8
+       WHERE NOT EXISTS (SELECT 1 FROM "learn_courses" WHERE title = $1::text)`,
+      ["Machine Learning Foundations", "tech", "Great Learning x MIT IDSS",
+       "Machine Learning, Deep Learning, NLP and Recommendation Systems — a 16-week program path for beginners.",
+       16 * 7 * 24 * 60, 50, "beginner", "🤖"]
+    );
+
     // ── Platform Stories + Story Likes tables ─────────────────────────────────
     await pool.query(`
       CREATE TABLE IF NOT EXISTS "platform_stories" (
