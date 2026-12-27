@@ -36,7 +36,15 @@ const LEVEL_COLOR: Record<string, string> = { beginner: "#4ade80", intermediate:
 
 const DOMAINS = ["all", "sport", "tech", "science", "music", "business", "art", "education"];
 
+// Courses hosted outside YouTube: external link, keyed by title. Listed first under ALL COURSES.
+const EXTERNAL_LINKS: Record<string, string> = {
+  "Machine Learning Foundations": "https://www.mygreatlearning.com/academy",
+};
+
+const WEEK_MIN = 7 * 24 * 60;
+
 function timeStr(min: number) {
+  if (min >= WEEK_MIN) return `${Math.round(min / WEEK_MIN)}w`;
   if (min < 60) return `${min}m`;
   const h = Math.floor(min / 60);
   const m = min % 60;
@@ -83,7 +91,8 @@ export default function LearnPage() {
   };
 
   const live    = courses.filter(c => c.isLive);
-  const regular = courses.filter(c => !c.isLive);
+  const regular = courses.filter(c => !c.isLive)
+    .sort((a, b) => Number(b.title in EXTERNAL_LINKS) - Number(a.title in EXTERNAL_LINKS));
 
   return (
     <div className="min-h-screen" style={{ background: DARK_BG, color: "#e5ffe5" }}>
@@ -143,7 +152,7 @@ export default function LearnPage() {
 
       <div className="max-w-5xl mx-auto px-4 py-10 space-y-10">
         {/* ── Smart Domain Widget ── */}
-        <SmartDomainWidget domainId="education" label="Module Éducation" />
+        <SmartDomainWidget domainId="education" label="Module Éducation" alwaysActive />
 
         {/* ── Domain filter ── */}
         <div className="flex gap-2 flex-wrap">
@@ -223,6 +232,8 @@ function CourseCard({ course, onComplete, watching }: { course: Course; onComple
   const { user } = useAuth();
   const dm   = DOMAIN_META[course.domain] ?? { color: GREEN, icon: "🎓", label: course.domain };
   const done = course.completed ?? false;
+  const externalUrl = EXTERNAL_LINKS[course.title]
+    ?? (course.youtubeId ? `https://youtube.com/watch?v=${course.youtubeId}` : null);
 
   return (
     <div className="rounded-2xl border overflow-hidden transition-all hover:border-green-500/30 group"
@@ -280,8 +291,8 @@ function CourseCard({ course, onComplete, watching }: { course: Course; onComple
             <Zap className="w-3.5 h-3.5" /> +{course.xpReward} XP
           </div>
           <div className="flex gap-2">
-            {course.youtubeId && (
-              <a href={`https://youtube.com/watch?v=${course.youtubeId}`} target="_blank" rel="noopener noreferrer"
+            {externalUrl && (
+              <a href={externalUrl} target="_blank" rel="noopener noreferrer"
                 className="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all hover:opacity-80"
                 style={{ borderColor: "#22c55e30", color: "#aaa" }}>
                 <ExternalLink className="w-3.5 h-3.5" />
