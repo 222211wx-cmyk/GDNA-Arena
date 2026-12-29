@@ -6,6 +6,8 @@ import { Link } from "wouter";
 import { useConnectivity } from "@/contexts/ConnectivityContext";
 import { useLang } from "@/contexts/LangContext";
 import { storiesCopy, storiesLocale } from "@/i18n/stories-copy";
+import LinkedVideos from "../components/social/LinkedVideos";
+import { splitVideoLinks } from "../lib/video-links";
 
 interface Story {
   id: number; username: string; content: string;
@@ -338,7 +340,8 @@ export default function StoriesPage() {
                   </div>
 
                   {/* Content */}
-                  <p className="text-sm leading-relaxed" style={{ color: "#d1ffd1" }}>{s.content}</p>
+                  <p className="text-sm leading-relaxed" style={{ color: "#d1ffd1" }}>{splitVideoLinks(s.content).text}</p>
+                  <LinkedVideos urls={splitVideoLinks(s.content).videos} />
 
                   {/* Embedded YouTube for audio/video */}
                   {ytId && (

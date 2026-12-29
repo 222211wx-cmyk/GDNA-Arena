@@ -9,6 +9,8 @@ import Avatar from "./Avatar";
 import { GOLD, GOLD_A, DOMAIN_ICONS, DOMAINS, timeAgo, api, useSocialI18n } from "./social-i18n";
 import type { Story } from "./social-types";
 import { useConnectivity } from "@/contexts/ConnectivityContext";
+import LinkedVideos from "./LinkedVideos";
+import { splitVideoLinks } from "../../lib/video-links";
 
 // ── Toast ─────────────────────────────────────────────────────────────────────
 function Toast({ msg, onDone }: { msg: string; onDone: () => void }) {
@@ -73,8 +75,9 @@ function StoryViewer({ story, st, dir, onClose, onLike, liked }: {
               </button>
             </div>
             <p style={{ color: "hsl(var(--foreground))", fontSize: 14, lineHeight: 1.6, margin: "0 0 14px" }} dir={dir}>
-              {story.content}
+              {splitVideoLinks(story.content).text}
             </p>
+            <LinkedVideos urls={splitVideoLinks(story.content).videos} style={{ marginBottom: 14, maxHeight: "45vh" }} />
             <button onClick={onLike} disabled={!isOnline || liked}
               style={{ background: liked ? "#ef444420" : "hsl(var(--secondary))", border: `1px solid ${liked ? "#ef4444" : "hsl(var(--border))"}`, borderRadius: 8, padding: "8px 18px", color: liked ? "#ef4444" : "hsl(var(--foreground))", cursor: "pointer", fontWeight: 700, fontSize: 13 }}>
               ❤️ {story.likes} {st.like}
@@ -241,7 +244,7 @@ export default function StoriesRow({ user }: Props) {
                   <Avatar name={story.username} size={20} />
                   <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: "hsl(var(--foreground))" }}>{story.username}</p>
                 </div>
-                <p style={{ margin: 0, fontSize: 11, color: "hsl(var(--foreground))", overflow: "hidden", textOverflow: "ellipsis", WebkitLineClamp: 2, display: "-webkit-box", WebkitBoxOrient: "vertical" as any }}>{story.content}</p>
+                <p style={{ margin: 0, fontSize: 11, color: "hsl(var(--foreground))", overflow: "hidden", textOverflow: "ellipsis", WebkitLineClamp: 2, display: "-webkit-box", WebkitBoxOrient: "vertical" as any }}>{splitVideoLinks(story.content).text || "▶"}</p>
                 <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
                    <span style={{ fontSize: 10, color: GOLD_A(0.5) }}>⏳ {msLeft(story.expiresAt, st, locale)}</span>
                   <button onClick={e => { e.stopPropagation(); likeStory(story.id); }}

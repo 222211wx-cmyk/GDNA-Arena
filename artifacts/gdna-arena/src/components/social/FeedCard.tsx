@@ -20,6 +20,8 @@ import Avatar from "./Avatar";
 import { GOLD, GOLD_A, DOMAIN_ICONS, timeAgo, api, useSocialI18n } from "./social-i18n";
 import type { FeedPost, Comment } from "./social-types";
 import { useConnectivity } from "@/contexts/ConnectivityContext";
+import LinkedVideos from "./LinkedVideos";
+import { splitVideoLinks } from "../../lib/video-links";
 
 const EMOJIS = ["❤️", "😂", "😮", "😡", "👏"] as const;
 
@@ -240,7 +242,8 @@ export default function FeedCard({ post, user, saved, onSaveToggle, onDeleted }:
 
       {/* Content */}
        <div style={{ padding: "0 16px 12px", color: "hsl(var(--foreground))", fontSize: 14, lineHeight: 1.6 }} dir={dir}>
-        {post.content}
+        {splitVideoLinks(post.content).text}
+        <LinkedVideos urls={splitVideoLinks(post.content).videos.filter(u => u !== post.imageUrl)} style={{ marginTop: 10, marginBottom: 0 }} />
       </div>
 
       {/* Attached media — image or YouTube embed */}

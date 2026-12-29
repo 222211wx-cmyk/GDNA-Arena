@@ -25,6 +25,8 @@ import type { Lang } from "@/contexts/LangContext";
 import { useConnectivity } from "@/contexts/ConnectivityContext";
 import { gameLocaleText } from "@/i18n/game-locale-copy";
 import { formatSurfaceDate, formatSurfaceNumber } from "@/i18n/locale-surfaces-b-copy";
+import LinkedVideos from "../components/social/LinkedVideos";
+import { splitVideoLinks } from "../lib/video-links";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface Post {
@@ -248,7 +250,8 @@ function PostCard({ post, onLike, onDeleted, currentUserId, lang }: {
             <span className="text-xs text-muted-foreground ml-auto">{timeAgo(post.createdAt, t, lang)}</span>
           </div>
           {/* Content */}
-          <p className="text-sm text-foreground/90 leading-relaxed mb-3">{post.content}</p>
+          <p className="text-sm text-foreground/90 leading-relaxed mb-3">{splitVideoLinks(post.content).text}</p>
+          <LinkedVideos urls={splitVideoLinks(post.content).videos} />
           {/* Actions */}
           <div className="flex items-center gap-2">
             <button onClick={() => void handleLike()} aria-label={gameLocaleText(lang, "likeAction")}
