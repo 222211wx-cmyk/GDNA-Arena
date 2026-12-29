@@ -10,6 +10,8 @@ import { Camera, Heart, MapPin, MessageCircle, Plus, Search, Share2, Trash2, Vid
 import Avatar from "../social/Avatar";
 import { SHARE_TARGETS, readIncomingShare } from "../../lib/share-targets";
 import { GOLD, GOLD_A, api } from "../social/social-i18n";
+import LinkedVideos from "../social/LinkedVideos";
+import { splitVideoLinks } from "../../lib/video-links";
 
 export type ActusCommand = { id: number; name: "search" | "compose" | "story" | "publishSettings" | "deleteMode" };
 
@@ -201,6 +203,8 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
         if (j) setStories(list => list.map(x => x.id === s.id ? { ...x, viewCount: j.viewCount } : x));
       }).catch(() => {});
     }
+    // a video story is not cut off by the clock: it moves on when the video ends
+    if (splitVideoLinks(s.content).videos.length) return;
     const total = Math.min(15000, Math.max(5000, 3000 + (s.content?.length ?? 0) * 60));
     const t0 = Date.now();
     const iv = setInterval(() => {
@@ -400,6 +404,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     const mine = p.username === username;
     const media = p.imageUrl;
     const yt = media ? ytId(media) : null;
+    const linked = splitVideoLinks(p.content);
     return (
       <article key={p.id} data-testid={`post-${p.id}`}
         style={{ background: "#121212", border: `1px solid ${pinned ? GOLD_A(0.6) : "#ffffff14"}`, borderRadius: 18, padding: 14, margin: "0 8px 14px", overflow: "hidden" }}>
@@ -417,11 +422,12 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             </button>
           )}
         </header>
-        <p dir="auto" style={{ margin: "0 0 10px", color: "#f1f1f1", fontSize: 15.5, lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{p.content}</p>
+        <p dir="auto" style={{ margin: "0 0 10px", color: "#f1f1f1", fontSize: 15.5, lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{linked.text}</p>
+        <LinkedVideos urls={linked.videos.filter(u => u !== media)} />
         {media && (yt
           ? <a href={media} target="_blank" rel="noreferrer noopener"><img src={`https://img.youtube.com/vi/${yt}/hqdefault.jpg`} alt="" style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", display: "block" }} /></a>
           : isVideoUrl(media)
-            ? <video src={media} controls playsInline style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", display: "block", background: "#000" }} />
+            ? <video src={media} controls playsInline preload="metadata" style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", display: "block", background: "#000" }} />
             : <img src={media} alt="" loading="lazy" style={{ width: "calc(100% + 28px)", maxWidth: "none", margin: "0 -14px 10px", maxHeight: 420, objectFit: "cover", display: "block" }} />)}
         <footer style={{ display: "flex", alignItems: "center", justifyContent: "space-around", borderTop: "1px solid #ffffff12", paddingTop: 8 }}>
           {([
@@ -679,9 +685,11 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
               <button type="button" onClick={e => { e.stopPropagation(); setViewer(null); }} aria-label={t.close} data-testid="story-close"
                 style={{ ...noMin, width: 40, height: 40, padding: 0, borderRadius: "50%", border: 0, background: "#ffffff14", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={20} /></button>
             </div>
-            <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
               {s.imageUrl && <img src={s.imageUrl} alt="" style={{ maxWidth: "100%", maxHeight: "50vh", borderRadius: 12, marginBottom: 12 }} />}
-              <p dir="auto" style={{ color: "#fff", fontSize: 22, fontWeight: 700, textAlign: "center", lineHeight: 1.6, overflowWrap: "anywhere" }}>{s.content}</p>
+              <LinkedVideos autoPlay urls={splitVideoLinks(s.content).videos} style={{ maxHeight: "50vh" }}
+                onEnded={() => setViewer(v => v && v.idx + 1 < v.items.length ? { ...v, idx: v.idx + 1 } : null)} />
+              <p dir="auto" style={{ color: "#fff", fontSize: 22, fontWeight: 700, textAlign: "center", lineHeight: 1.6, overflowWrap: "anywhere" }}>{splitVideoLinks(s.content).text}</p>
             </div>
             <button type="button" data-testid="story-like"
               onClick={async e => {

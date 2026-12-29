@@ -24,6 +24,8 @@ import { SOCIAL_T } from "@/components/social/social-i18n";
 import { localeFor as sharedLocaleFor, surfaceText } from "@/i18n/community-admin-surfaces-copy";
 import { finalLabelText } from "@/i18n/final-labels-copy";
 import { developerCopy } from "@/i18n/developer-copy";
+import LinkedVideos from "../components/social/LinkedVideos";
+import { splitVideoLinks } from "../lib/video-links";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface HonorInfo { title: string; color: string; badge: string }
@@ -1254,7 +1256,8 @@ export default function CitizenPage() {
               {recentPosts.map(p => (
                 <motion.div key={p.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                   className="p-4 rounded-2xl bg-card border border-border/50">
-                  <p className="text-sm text-foreground/90 leading-relaxed mb-2">{p.content}</p>
+                  <p className="text-sm text-foreground/90 leading-relaxed mb-2">{splitVideoLinks(p.content).text}</p>
+                  <LinkedVideos urls={splitVideoLinks(p.content).videos} />
                   <div className="flex items-center gap-3 text-xs text-muted-foreground">
                     <span className="uppercase font-bold" style={{ color: DOMAIN_META[p.domain]?.color ?? "#C9A84C" }}>{surfaceText(lang, p.domain in DOMAIN_META ? p.domain as "sport"|"tech"|"music"|"business"|"cinema"|"general" : "general")}</span>
                     <span>·</span>

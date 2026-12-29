@@ -8,6 +8,8 @@ import {
 import { useLang } from "@/contexts/LangContext";
 import { task39Text } from "@/i18n/task39";
 import { formatNumber, formatRelative, isArabic, techT } from "@/i18n/tech-surfaces-copy";
+import LinkedVideos from "../components/social/LinkedVideos";
+import { splitVideoLinks } from "../lib/video-links";
 
 const BASE = () => (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
 
@@ -285,7 +287,8 @@ function TextCard({ post, onLike }: { post: PressPost; onLike: (id: number) => v
   const [newComment, setNewComment] = useState("");
   const [liked, setLiked] = useState(false);
   const isStory = post.type === "story";
-  const isLong  = post.content.length > 250;
+  const linked  = splitVideoLinks(post.content);
+  const isLong  = linked.text.length > 250;
 
   async function loadComments() {
     const r = await fetch(`${BASE()}/api/press/post/${post.id}/comments`, { credentials: "include" });
@@ -327,8 +330,9 @@ function TextCard({ post, onLike }: { post: PressPost; onLike: (id: number) => v
         {post.title && <h3 className="font-black text-foreground text-lg mb-2 leading-tight">{post.title}</h3>}
 
         <p className="text-sm leading-loose mb-3" style={{ color: "rgba(255,255,255,0.80)" }}>
-          {!expanded && isLong ? post.content.slice(0, 250) + "..." : post.content}
+          {!expanded && isLong ? linked.text.slice(0, 250) + "..." : linked.text}
         </p>
+        <LinkedVideos urls={linked.videos.filter(u => u !== post.image_url)} />
 
         {isLong && (
           <button onClick={() => setExpanded(!expanded)}

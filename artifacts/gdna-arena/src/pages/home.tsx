@@ -10,6 +10,8 @@ import { PlatformLauncher } from "@/components/home/PlatformLauncher";
 import { GlobalSearch } from "@/components/home/GlobalSearch";
 import { TrustSections } from "@/components/home/TrustSections";
 import HomeCitizenSection from "@/components/citizen/HomeCitizenSection";
+import LinkedVideos from "../components/social/LinkedVideos";
+import { splitVideoLinks } from "../lib/video-links";
 import {
   Crown,
   Flame,
@@ -521,8 +523,9 @@ function RecentActivity() {
               </span>
             </div>
             <p className="text-xs text-white/50 leading-relaxed line-clamp-2">
-              {p.content}
+              {splitVideoLinks(p.content).text}
             </p>
+            <LinkedVideos urls={splitVideoLinks(p.content).videos} style={{ marginTop: 8, marginBottom: 0 }} />
           </div>
         </motion.div>
       ))}
