@@ -18,6 +18,7 @@ import {
   Clock, Brain, Scale, Send, Bot, Loader2,
   Rocket, BarChart3, Coins, Play, ShieldCheck,
 } from "lucide-react";
+import UserPhoto from "@/components/UserPhoto";
 
 // ── Imperial AI Decrees ──────────────────────────────────────────────────────
 const GAMES = [
@@ -679,7 +680,7 @@ export default function Hub() {
               <div className="w-14 h-14 flex items-center justify-center font-black text-sm"
                 style={{ border: `2px solid ${rank.color}`, color: rank.color,
                   boxShadow: `0 0 20px ${rank.color}30` }}>
-                {user.username.slice(0, 2).toUpperCase()}
+                <UserPhoto name={user.username}>{user.username.slice(0, 2).toUpperCase()}</UserPhoto>
               </div>
               <div>
                 <p className="text-xs font-mono tracking-widest uppercase mb-0.5" style={{ color: "hsl(var(--primary) / 0.31)" }}>{s.citizenEmpire}</p>

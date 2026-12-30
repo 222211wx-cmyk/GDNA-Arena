@@ -27,6 +27,7 @@ import { gameLocaleText } from "@/i18n/game-locale-copy";
 import { formatSurfaceDate, formatSurfaceNumber } from "@/i18n/locale-surfaces-b-copy";
 import LinkedVideos from "../components/social/LinkedVideos";
 import { splitVideoLinks } from "../lib/video-links";
+import UserPhoto from "@/components/UserPhoto";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface Post {
@@ -235,7 +236,7 @@ function PostCard({ post, onLike, onDeleted, currentUserId, lang }: {
         {/* Avatar */}
         <div className="w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shrink-0 text-black"
           style={{ background: `linear-gradient(135deg, ${domColor}, ${domColor}99)` }}>
-          {post.username.charAt(0).toUpperCase()}
+          <UserPhoto name={post.username}>{post.username.charAt(0).toUpperCase()}</UserPhoto>
         </div>
         <div className="flex-1 min-w-0">
           {/* Header */}
@@ -347,7 +348,7 @@ function ComposeBox({ onPosted }: { onPosted: () => void }) {
     <div className="rounded-2xl bg-card border border-primary/20 p-4 space-y-3">
       <div className="flex items-center gap-2 mb-1">
         <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary/60 to-yellow-500/60 flex items-center justify-center text-xs font-black text-black">
-          {user?.username?.charAt(0).toUpperCase() ?? "?"}
+          <UserPhoto name={user?.username}>{user?.username?.charAt(0).toUpperCase() ?? "?"}</UserPhoto>
         </div>
         <span className="text-sm font-bold text-foreground">{user ? user.username : ct("pulse_guest")}</span>
         {user && <span className="text-xs text-green-400 ml-auto">{ct("pulse_xp_per_post")}</span>}

@@ -12,6 +12,7 @@ import { getLegendImageUrl } from "@/lib/legend-images";
 import { useLang } from "@/contexts/LangContext";
 import { coreCopy } from "@/i18n/core-auth-copy";
 import { formatDate, formatNumber, interpolate, relativeTime, surfaceCopy } from "@/i18n/content-surfaces-copy";
+import UserPhoto from "@/components/UserPhoto";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Legend {
@@ -417,7 +418,7 @@ function CommsTab({ legend }: { legend: Legend }) {
               <div key={d.id} className="flex items-start gap-2">
                 <Link href={`/citizen/${d.username}`}>
                   <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-black text-primary-foreground bg-primary shrink-0 cursor-pointer hover:scale-110 transition-transform">
-                    {d.username.charAt(0).toUpperCase()}
+                    <UserPhoto name={d.username}>{d.username.charAt(0).toUpperCase()}</UserPhoto>
                   </div>
                 </Link>
                 <div className="flex-1 bg-card/60 rounded-xl px-3 py-2 border border-border/40">
@@ -460,7 +461,7 @@ function CommsTab({ legend }: { legend: Legend }) {
             <div className="p-4 rounded-2xl border border-primary/20 bg-primary/5 space-y-3">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-[10px] font-black text-primary-foreground">
-                  {user.username.charAt(0).toUpperCase()}
+                  <UserPhoto name={user.username}>{user.username.charAt(0).toUpperCase()}</UserPhoto>
                 </div>
                 <span className="text-sm font-bold">{user.username}</span>
                  <span className="ms-auto text-xs text-yellow-400 font-bold">{s.storyReward}</span>
@@ -499,7 +500,7 @@ function CommsTab({ legend }: { legend: Legend }) {
                     className="p-4 rounded-2xl border border-border/50 bg-card">
                     <div className="flex items-center gap-2 mb-2">
                       <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/60 to-yellow-500/60 flex items-center justify-center text-[10px] font-black text-black">
-                        {story.username.charAt(0).toUpperCase()}
+                        <UserPhoto name={story.username}>{story.username.charAt(0).toUpperCase()}</UserPhoto>
                       </div>
                       <Link href={`/citizen/${story.username}`} className="text-xs font-bold hover:text-primary transition-colors">{story.username}</Link>
                        <span className="ms-auto flex items-center gap-1 text-[10px] text-muted-foreground">

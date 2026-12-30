@@ -12,6 +12,7 @@ import { Card, CardContent } from "@workspace/gdna-ds/components/ui/card";
 import { Badge } from "@workspace/gdna-ds/components/ui/badge";
 import { task39Text } from "@/i18n/task39";
 import { localeForLang } from "@/i18n/locale-surfaces-a-copy";
+import UserPhoto from "@/components/UserPhoto";
 
 const PATHS = [
   {
@@ -184,7 +185,7 @@ export default function Welcome() {
           className="inline-flex items-center gap-3 px-5 py-2.5 rounded-full border border-primary/30 bg-primary/5 mb-2"
         >
           <div className="w-8 h-8 rounded-full bg-primary/20 border border-primary/40 flex items-center justify-center font-black text-primary text-sm">
-            {user.username.charAt(0).toUpperCase()}
+            <UserPhoto name={user.username}>{user.username.charAt(0).toUpperCase()}</UserPhoto>
           </div>
           <div className="text-start">
             <p className="text-xs text-muted-foreground uppercase tracking-widest">{t("welcome_back")}</p>

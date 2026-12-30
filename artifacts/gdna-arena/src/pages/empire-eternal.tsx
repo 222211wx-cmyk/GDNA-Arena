@@ -10,6 +10,7 @@ import {
 import { useLang } from "@/contexts/LangContext";
 import { contentCopy } from "@/i18n/content-discovery-copy";
 import { formatDate, formatNumber, relativeTime, surfaceCopy } from "@/i18n/content-surfaces-copy";
+import UserPhoto from "@/components/UserPhoto";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Legend { id: number; name: string; rank: number; score: number; domain: string; imageUrl: string | null; }
@@ -200,7 +201,7 @@ export default function EmpireEternalPage() {
                 <div key={p.id} className="p-3 rounded-xl border border-border/40 bg-white/3 hover:border-primary/20 transition-colors">
                   <div className="flex items-center gap-2 mb-1">
                     <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black text-black bg-primary shrink-0">
-                      {p.username.charAt(0).toUpperCase()}
+                      <UserPhoto name={p.username}>{p.username.charAt(0).toUpperCase()}</UserPhoto>
                     </div>
                     <Link href={`/citizen/${p.username}`} className="text-xs font-bold hover:text-primary transition-colors">{p.username}</Link>
                      <span className="ms-auto text-[10px] text-muted-foreground">{relativeTime(p.createdAt, lang)}</span>

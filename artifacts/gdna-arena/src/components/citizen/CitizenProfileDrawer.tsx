@@ -20,6 +20,7 @@ import CitizenAssistant from "./CitizenAssistant";
 import { ProfileToolbar, ProfilePosts, HostButton } from "./CitizenProfileExtras";
 import { FacebookProfile } from "./FacebookProfile";
 import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
+import { FallbackImage } from "@/components/UserPhoto";
 
 // The drawer is rendered against the dark arena theme (never the citizen-light
 // skin). It composes design-system primitives + tokens only.
@@ -176,7 +177,7 @@ function CitizenProfileHeader({
     <div className="space-y-3">
       {citizen.coverUrl && (
         <div className="h-24 w-full overflow-hidden rounded-lg bg-muted">
-          <img src={citizenMediaSrc(citizen.coverUrl)} alt="" className="h-full w-full object-cover" />
+          <FallbackImage src={citizenMediaSrc(citizen.coverUrl)} />
         </div>
       )}
       <div className="flex items-center gap-3">

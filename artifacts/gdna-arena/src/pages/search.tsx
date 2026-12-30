@@ -8,6 +8,7 @@ import { coreCopy } from "@/i18n/core-auth-copy";
 import { localeForLang } from "@/i18n/locale-surfaces-a-copy";
 import { findPlatformSections, UI_TEXT } from "@/config/platform-directory";
 import { Card } from "@workspace/gdna-ds/components/ui/card";
+import UserPhoto from "@/components/UserPhoto";
 
 const BASE = () => (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
 
@@ -232,7 +233,7 @@ function DiscardSearchPage() {
                 <Link key={cit.id} href={`/citizen/${cit.username}`}>
                   <div className="flex items-center gap-3 p-4 bg-gray-900/60 border border-gray-800 rounded-xl hover:border-cyan-400/40 hover:bg-gray-900 transition-all cursor-pointer group">
                     <div className="w-10 h-10 rounded-full bg-cyan-400/10 flex items-center justify-center text-lg shrink-0 border border-cyan-400/20">
-                      {cit.username[0]?.toUpperCase() ?? "?"}
+                      <UserPhoto name={cit.username}>{cit.username[0]?.toUpperCase() ?? "?"}</UserPhoto>
                     </div>
                     <div className="min-w-0">
                       <p className="font-bold text-white group-hover:text-cyan-400 transition-colors truncate">@{cit.username}</p>
@@ -506,7 +507,7 @@ export default function SearchPage() {
                 <Link key={cit.id} href={`/citizen/${cit.username}`}>
                   <div className="flex items-center gap-3 p-4 bg-card/60 border border-border rounded-xl hover:border-accent/40 hover:bg-card transition-all cursor-pointer group">
                     <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center text-lg shrink-0 border border-accent/20">
-                      {cit.username[0]?.toUpperCase() ?? "?"}
+                      <UserPhoto name={cit.username}>{cit.username[0]?.toUpperCase() ?? "?"}</UserPhoto>
                     </div>
                     <div className="min-w-0">
                       <p className="font-bold text-foreground group-hover:text-accent transition-colors truncate">@{cit.username}</p>

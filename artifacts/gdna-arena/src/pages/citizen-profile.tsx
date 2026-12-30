@@ -35,6 +35,7 @@ import {
   type CitizenProfile, type CitizenStatus, type CitizenVisibility, type CitizenField,
 } from "@/hooks/use-citizen";
 import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
+import { FallbackImage } from "@/components/UserPhoto";
 
 const STATUS_LABELS: { value: CitizenStatus; label: CitizenKey }[] = [
   { value: "available", label: "st_available" },
@@ -307,7 +308,7 @@ function OwnProfile({ profile }: { profile: CitizenProfile }) {
       {/* Media */}
       <Card className="overflow-hidden border bg-card">
         <div className="relative h-32 w-full bg-muted md:h-40">
-          {profile.coverUrl && <img src={citizenMediaSrc(profile.coverUrl)} alt="" className="h-full w-full object-cover" />}
+          {profile.coverUrl && <FallbackImage src={citizenMediaSrc(profile.coverUrl)} />}
           <Button
             variant="outline" size="sm"
             className="absolute bottom-2 left-2 gap-1.5 bg-card"

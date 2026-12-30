@@ -8,6 +8,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/LangContext";
 import { authCopy } from "@/i18n/auth-v2-copy";
 import { AUTH_PANEL_EVENT, authPanelHref, authPanelMode, type AuthPanelMode } from "@/lib/auth-panel";
+import { FallbackImage } from "@/components/UserPhoto";
+import { citizenMediaSrc } from "@/lib/citizen";
 
 /** Right end of the header (left in Arabic): Log in + Sign up, or avatar + name once signed in. */
 export function AuthHeaderControls() {
@@ -41,9 +43,9 @@ export function AuthHeaderControls() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="ghost" size="sm" className="gap-2 px-1" data-testid="header-user" aria-label={`${copy.account}: ${name}`}>
-          {user.avatarUrl
-            ? <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full object-cover" />
-            : <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{name.slice(0, 1).toUpperCase()}</span>}
+          <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-bold text-primary-foreground">
+            <FallbackImage src={citizenMediaSrc(user.avatarUrl)}>{name.slice(0, 1).toUpperCase()}</FallbackImage>
+          </span>
           <span className="hidden max-w-[8rem] truncate text-sm font-medium sm:inline" data-testid="header-username">{name}</span>
         </Button>
       </DropdownMenuTrigger>

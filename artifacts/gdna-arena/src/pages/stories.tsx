@@ -8,6 +8,7 @@ import { useLang } from "@/contexts/LangContext";
 import { storiesCopy, storiesLocale } from "@/i18n/stories-copy";
 import LinkedVideos from "../components/social/LinkedVideos";
 import { splitVideoLinks } from "../lib/video-links";
+import UserPhoto from "@/components/UserPhoto";
 
 interface Story {
   id: number; username: string; content: string;
@@ -197,7 +198,7 @@ export default function StoriesPage() {
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-full flex items-center justify-center font-black text-sm text-black"
                 style={{ background: GREEN }}>
-                {user.username.charAt(0).toUpperCase()}
+                <UserPhoto name={user.username}>{user.username.charAt(0).toUpperCase()}</UserPhoto>
               </div>
               <div>
                 <div className="font-bold text-sm">{user.username}</div>
@@ -319,7 +320,7 @@ export default function StoriesPage() {
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-black text-black"
                       style={{ background: `linear-gradient(135deg, ${GREEN}, #16a34a)` }}>
-                      {s.username.charAt(0).toUpperCase()}
+                      <UserPhoto name={s.username}>{s.username.charAt(0).toUpperCase()}</UserPhoto>
                     </div>
                     <div className="flex-1">
                       <Link href={`/citizen/${s.username}`}>
