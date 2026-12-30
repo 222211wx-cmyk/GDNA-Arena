@@ -14,6 +14,7 @@ import { useFollowCitizen, useUploadProfileMedia, type CitizenProfile } from "@/
 import { ShareButton, ProfileToolbar, useProfilePosts, PostsList, MediaGrid, useProfileFriends, OwnerPrivacyPanel } from "./CitizenProfileExtras";
 import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 import { useAuth } from "@/contexts/AuthContext";
+import { FallbackImage } from "@/components/UserPhoto";
 
 const STATUS: Record<string, CitizenKey> = { available: "st_available", busy: "st_busy", private: "st_private" };
 
@@ -56,7 +57,7 @@ export function FacebookProfile({
       {/* Cover + photo */}
       <div className="relative">
         <div className="h-56 w-full overflow-hidden bg-gradient-to-br from-primary/30 to-muted sm:h-64">
-          {citizen.coverUrl && <img src={citizenMediaSrc(citizen.coverUrl)} alt="" className="h-full w-full object-cover" />}
+          {citizen.coverUrl && <FallbackImage src={citizenMediaSrc(citizen.coverUrl)} />}
         </div>
         <Avatar className="absolute -bottom-16 start-4 size-36 border-4 border-background">
           {citizen.avatarUrl && <AvatarImage src={citizenMediaSrc(citizen.avatarUrl)} alt={citizen.displayName} />}

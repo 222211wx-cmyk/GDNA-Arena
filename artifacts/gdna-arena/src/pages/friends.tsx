@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useLang } from "@/contexts/LangContext";
 import { friendsCopy, friendsNumber, friendsRelativeTime } from "@/i18n/friends-copy";
 import type { Lang } from "@/contexts/LangContext";
+import UserPhoto from "@/components/UserPhoto";
 
 const GOLD  = "hsl(var(--primary))";
 const GOLD_A = (alpha: number) => `hsl(var(--primary) / ${alpha})`;
@@ -34,9 +35,9 @@ function Avatar({ name, size = 44 }: { name: string; size?: number }) {
       width: size, height: size, borderRadius: "50%", background: bg, flexShrink: 0,
       display: "flex", alignItems: "center", justifyContent: "center",
       fontWeight: 900, fontSize: Math.round(size * 0.38), color: "hsl(var(--foreground))",
-      boxShadow: `0 0 0 2px #111, 0 0 0 3.5px ${bg}55`,
+      boxShadow: `0 0 0 2px #111, 0 0 0 3.5px ${bg}55`, overflow: "hidden",
     }}>
-      {name[0]?.toUpperCase() ?? "?"}
+      <UserPhoto name={name}>{name[0]?.toUpperCase() ?? "?"}</UserPhoto>
     </div>
   );
 }

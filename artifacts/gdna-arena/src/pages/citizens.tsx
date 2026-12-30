@@ -13,6 +13,7 @@ import { useCallContext } from "@/contexts/CallContext";
 import { useLang }        from "@/contexts/LangContext";
 import { SOCIAL_T } from "@/components/social/social-i18n";
 import { formatNumber, isArabic, techT } from "@/i18n/tech-surfaces-copy";
+import UserPhoto from "@/components/UserPhoto";
 
 interface HonorInfo { title: string; color: string; badge: string }
 interface Rank { label: string; tier: number; color: string; icon: string }
@@ -182,7 +183,7 @@ export default function CitizensPage() {
                         className="flex flex-col items-center flex-1 max-w-[180px]">
                         <div className={`${sizes[podiumPos]} rounded-2xl flex items-center justify-center text-2xl font-black text-black mb-2 ring-2 ring-offset-2 ring-offset-background`}
                           style={{ background: `linear-gradient(135deg, ${c.rank.color}, ${c.rank.color}99)`, outline: `2px solid ${c.rank.color}` }}>
-                          {c.username.slice(0, 2).toUpperCase()}
+                          <UserPhoto name={c.username}>{c.username.slice(0, 2).toUpperCase()}</UserPhoto>
                         </div>
                         <div className="text-xs font-black mb-1">{medals[podiumPos]}</div>
                         <Link href={`/citizen/${c.username}`}>
@@ -221,7 +222,7 @@ export default function CitizensPage() {
                   <Link href={`/citizen/${c.username}`}>
                     <div className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-black text-black shrink-0 cursor-pointer group-hover:scale-105 transition-transform"
                       style={{ background: `linear-gradient(135deg, ${c.rank.color}, ${c.rank.color}88)` }}>
-                      {c.username.slice(0, 2).toUpperCase()}
+                      <UserPhoto name={c.username}>{c.username.slice(0, 2).toUpperCase()}</UserPhoto>
                     </div>
                   </Link>
 

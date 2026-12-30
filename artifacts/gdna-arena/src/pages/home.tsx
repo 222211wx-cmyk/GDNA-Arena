@@ -20,6 +20,7 @@ import {
   ArrowRight,
   ChevronRight,
 } from "lucide-react";
+import UserPhoto from "@/components/UserPhoto";
 
 // ── LiveStats type (used by StatsBar) ────────────────────────────────────────
 interface LiveStats {
@@ -500,7 +501,7 @@ function RecentActivity() {
               color: "#C9A84C",
             }}
           >
-            {p.username?.[0]?.toUpperCase() ?? "?"}
+            <UserPhoto name={p.username}>{p.username?.[0]?.toUpperCase() ?? "?"}</UserPhoto>
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">

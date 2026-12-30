@@ -26,6 +26,7 @@ import { finalLabelText } from "@/i18n/final-labels-copy";
 import { developerCopy } from "@/i18n/developer-copy";
 import LinkedVideos from "../components/social/LinkedVideos";
 import { splitVideoLinks } from "../lib/video-links";
+import UserPhoto from "@/components/UserPhoto";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface HonorInfo { title: string; color: string; badge: string }
@@ -799,7 +800,7 @@ export default function CitizenPage() {
                 className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl text-3xl font-black text-black"
                 style={{ background: `linear-gradient(135deg, ${citizen.rank.color}, ${citizen.rank.color}88)` }}
               >
-                {initials}
+                <UserPhoto name={citizen.username}>{initials}</UserPhoto>
               </div>
               <div>
                 <h1 className="flex items-center justify-center gap-2 text-3xl font-black">{citizen.username}{citizen.royalVerified&&<span title="Royal verified" className="text-sky-400">👑</span>}</h1>
@@ -867,7 +868,7 @@ export default function CitizenPage() {
             <div className="relative shrink-0">
               <div className="w-24 h-24 rounded-2xl flex items-center justify-center text-3xl font-black text-black"
                 style={{ background: `linear-gradient(135deg, ${citizen.rank.color}, ${citizen.rank.color}88)` }}>
-                {initials}
+                <UserPhoto name={citizen.username}>{initials}</UserPhoto>
               </div>
               <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full flex items-center justify-center text-sm border-2 border-background bg-card">
                 {citizen.rank.icon}
@@ -1098,7 +1099,7 @@ export default function CitizenPage() {
                     <span className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-card border border-border/50 hover:border-primary/40 transition-colors cursor-pointer font-bold">
                       <span className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-black"
                         style={{ background: "#C9A84C" }}>
-                        {f.username.slice(0, 1).toUpperCase()}
+                        <UserPhoto name={f.username}>{f.username.slice(0, 1).toUpperCase()}</UserPhoto>
                       </span>
                       {f.username}
                     </span>
@@ -1130,7 +1131,7 @@ export default function CitizenPage() {
                     <span className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-card border border-border/50 hover:border-primary/40 transition-colors cursor-pointer font-bold">
                       <span className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-black"
                         style={{ background: "#C9A84C" }}>
-                        {f.username.slice(0, 1).toUpperCase()}
+                        <UserPhoto name={f.username}>{f.username.slice(0, 1).toUpperCase()}</UserPhoto>
                       </span>
                       {f.username}
                     </span>

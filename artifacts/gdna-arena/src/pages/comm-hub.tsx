@@ -123,7 +123,7 @@ export default function CommHubPage() {
             {rooms.map(room => (
               <li key={room.id}>
                 <Link href={`/messages?room=${room.id}`} className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 no-underline" data-testid={`hub-room-${room.id}`}>
-                  <Avatar name={roomTitle(room)} />
+                  <Avatar name={roomTitle(room)} photo={room.type !== "group"} />
                   <span className="min-w-0 flex-1 truncate text-sm font-bold text-card-foreground">{roomTitle(room)}</span>
                   {!!room.unreadCount && <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground" aria-label={`${room.unreadCount} ${t("unread")}`}>{room.unreadCount}</span>}
                 </Link>

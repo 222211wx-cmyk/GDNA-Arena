@@ -11,6 +11,7 @@ import { Link } from "wouter";
 import { useLang } from "@/contexts/LangContext";
 import { contentCopy } from "@/i18n/content-discovery-copy";
 import { formatNumber, interpolate, localeFor, relativeTime, surfaceCopy } from "@/i18n/content-surfaces-copy";
+import UserPhoto from "@/components/UserPhoto";
 
 interface Celebration {
   id: number; title: string; titleAr: string | null; category: string;
@@ -237,7 +238,7 @@ export default function CelebrationsPage() {
                 <div className="p-4 rounded-2xl border space-y-3" style={{ background: CARD_BG, borderColor: `${GREEN}30` }}>
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-black text-black" style={{ background: GREEN }}>
-                      {user.username.charAt(0).toUpperCase()}
+                      <UserPhoto name={user.username}>{user.username.charAt(0).toUpperCase()}</UserPhoto>
                     </div>
                     <div>
                       <div className="font-bold text-sm">{user.username}</div>
@@ -311,7 +312,7 @@ export default function CelebrationsPage() {
                           <div className="flex items-center gap-2 mb-2">
                             <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-black text-black shrink-0"
                               style={{ background: `linear-gradient(135deg, ${GREEN}, #16a34a)` }}>
-                              {e.username.charAt(0).toUpperCase()}
+                              <UserPhoto name={e.username}>{e.username.charAt(0).toUpperCase()}</UserPhoto>
                             </div>
                             <Link href={`/citizen/${e.username}`}>
                               <span className="text-sm font-bold hover:text-green-400 transition-colors cursor-pointer">{e.username}</span>

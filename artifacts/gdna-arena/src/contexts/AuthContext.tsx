@@ -7,6 +7,7 @@ import { announceAccountChange, subscribeAccountChanges, subscribeSessionWake } 
 import { recoveryRequest } from "@/lib/phone-recovery";
 import { recoveryReturnPath } from "@/lib/recovery-links";
 import { pendingResetToken } from "@/lib/reset-link";
+import { refreshUserPhotos } from "@/components/UserPhoto";
 
 export interface AuthUser {
   id: number;
@@ -99,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const acceptUser = (next: AuthUser | null, announce: boolean, force = false) => {
     const id = next?.id ?? null;
     const previous = verifiedIdRef.current;
-    if (previous !== undefined && previous !== id) { queryClient?.clear(); setTreeKey(k => k + 1); }
+    if (previous !== undefined && previous !== id) { queryClient?.clear(); refreshUserPhotos(); setTreeKey(k => k + 1); }
     verifiedIdRef.current = id;
     writeAuthHint(next);
     setUser(next);

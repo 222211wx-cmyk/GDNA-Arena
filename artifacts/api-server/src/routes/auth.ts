@@ -98,10 +98,12 @@ export function serializeUser(user: typeof usersTable.$inferSelect) {
 
 export async function serializeWithProfile(user: typeof usersTable.$inferSelect) {
   const p = await getProfile(user.id);
+  const cover = await pool.query<{ cover_url: string | null }>("SELECT cover_url FROM citizen_profiles WHERE user_id=$1", [user.id]).catch(() => null);
   return {
     ...serializeUser(user),
     displayName: p.displayName ?? user.username,
     avatarUrl: p.avatarUrl,
+    coverUrl: cover?.rows[0]?.cover_url ?? null,
     email: p.email,
     signupSource: p.signupSource,
     phoneVerified: p.phoneVerified,

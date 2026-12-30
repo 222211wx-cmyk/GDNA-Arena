@@ -8,6 +8,7 @@ import { cn } from "@workspace/gdna-ds/lib/utils";
 import { citizenProfileHref, citizenMediaSrc } from "@/lib/citizen";
 import { useFollowCitizen, type CitizenProfile, type CitizenStatus } from "@/hooks/use-citizen";
 import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
+import { FallbackImage } from "@/components/UserPhoto";
 
 export interface CitizenCardProps {
   profile: CitizenProfile;
@@ -51,12 +52,7 @@ export default function CitizenCard({
       {!compact && (
         <div className="relative h-20 w-full bg-muted">
           {profile.coverUrl && (
-            <img
-              src={citizenMediaSrc(profile.coverUrl)}
-              alt=""
-              className="h-full w-full object-cover"
-              loading="lazy"
-            />
+            <FallbackImage src={citizenMediaSrc(profile.coverUrl)} />
           )}
         </div>
       )}

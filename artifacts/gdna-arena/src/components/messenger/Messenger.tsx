@@ -3524,7 +3524,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                     onClick={isDirectRoom ? () => setDrawerUsername(peer) : undefined}
                     onKeyDown={isDirectRoom ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDrawerUsername(peer); } } : undefined}
                     style={{ position: "relative", flexShrink: 0, cursor: isDirectRoom ? "pointer" : "default" }}>
-                    <Avatar name={peer} size={36} />
+                    <Avatar name={peer} size={36} photo={isDirectRoom} />
                     {(solStatus || call.onlineUsers.includes(peer)) && (
                       <div style={{ position: "absolute", bottom: 0, right: 0, width: 11, height: 11, background: statusColor, borderRadius: "50%", border: "2px solid #000" }} />
                     )}

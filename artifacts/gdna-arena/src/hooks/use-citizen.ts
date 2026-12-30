@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { citizenFetch } from "@/lib/citizen";
 import { useAuth } from "@/contexts/AuthContext";
+import { refreshUserPhotos } from "@/components/UserPhoto";
 
 // ── Types (mirror /tmp/citizen-contract.md; backend is source of truth) ──────
 export type CitizenStatus = "available" | "busy" | "private";
@@ -190,6 +191,7 @@ export function useUpdateMyProfile() {
     onSuccess: (profile) => {
       qc.setQueryData(citizenKeys.me(scope), profile);
       qc.setQueryData(citizenKeys.profile(scope, profile.username), profile);
+      refreshUserPhotos();
       // Privacy/visibility changes affect what this viewer's discovery returns.
       void qc.invalidateQueries({ queryKey: citizenKeys.discoveryPrefix(scope) });
       void qc.invalidateQueries({ queryKey: citizenKeys.map(scope) });
@@ -200,6 +202,7 @@ export function useUpdateMyProfile() {
 export function useUploadProfileMedia() {
   const qc = useQueryClient();
   const { scope } = useCitizenViewerScope();
+  const { refreshUser } = useAuth();
   return useMutation({
     mutationFn: async ({ kind, file }: { kind: "avatar" | "cover"; file: File }) => {
       const form = new FormData();
@@ -213,7 +216,10 @@ export function useUploadProfileMedia() {
       // Runs only after the server stored the image and saved its URL: show the saved URL, then re-read the profile.
       qc.setQueryData<CitizenProfile>(citizenKeys.me(scope), (old) =>
         old ? { ...old, ...(kind === "avatar" ? { avatarUrl: data.url } : { coverUrl: data.url }) } : old);
-      void qc.invalidateQueries({ queryKey: citizenKeys.me(scope) });
+      // Every other copy of the photo: cached profiles and member cards, chats and posts, the header.
+      void qc.invalidateQueries({ queryKey: citizenKeys.root(scope) });
+      refreshUserPhotos();
+      void refreshUser?.();
     },
   });
 }
