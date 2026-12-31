@@ -2,9 +2,11 @@ import { Switch, Route, Redirect, Router as WouterRouter, useLocation, useSearch
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@workspace/gdna-ds/components/ui/toaster";
 import { TooltipProvider } from "@workspace/gdna-ds/components/ui/tooltip";
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { BackButton } from "@/components/layout/back-button";
 import { ArenaReturnBar } from "@/components/layout/arena-return-bar";
+import { ContextBar } from "@/components/layout/context-bar";
+import { allowedOnZenith, isSharedTab, isZenith, lastTab, rememberPage, rememberSite, returnPath, routerBase } from "@/lib/site-context";
 import { arenaBack } from "@/lib/arena-return";
 import { isMessagesEntryPath, MESSAGES_ENTRY_PATH, messagesReturnPath } from "@/lib/messages-entry";
 
@@ -281,12 +283,24 @@ function PageWrapper() {
 function Router() {
   const [location] = useLocation();
   const search = useSearch();
+  const previous = useRef(location);
+  useEffect(() => {
+    const from = previous.current;
+    previous.current = location;
+    rememberSite();
+    rememberPage(location);
+    // zenith-royal.net only takes the shared tabs (and signing in) from this app; the rest is its own site.
+    if (isZenith && !allowedOnZenith(location)) {
+      const tab = /^\/(login|register)/.test(from) ? lastTab() : null;
+      window.location.replace(tab ? `/z${tab}` : returnPath());
+    }
+  }, [location]);
   const isChoiceEntry = location === "/login";
   const isMessagesEntry = isMessagesEntryPath(location) ||
     ((location === "/login" || location === "/register") && messagesReturnPath(search) !== null);
   // Full-page profile: small light GD header only, no dark site chrome, no footer.
   const isProfilePage = /^\/u\/[^/]+\/?$/.test(location);
-  if (isProfilePage) {
+  if (isProfilePage && !isZenith) {
     return (
       <div className="min-h-screen flex flex-col bg-white text-neutral-900">
         <ArenaDocumentTitle />
@@ -303,10 +317,15 @@ function Router() {
     <div className="min-h-screen flex flex-col bg-background text-foreground selection:bg-primary/30 selection:text-white">
       <ArenaDocumentTitle />
       <div className="sticky top-0 z-50">
-      {isMessagesEntry ? (
+      {isZenith ? (
+        <>
+          <BackButton />
+          <ContextBar>{isMessagesEntry ? <><LanguageSwitcher /><MessagesMenu /></> : <LanguageSwitcher />}</ContextBar>
+        </>
+      ) : isMessagesEntry ? (
         <>
           <BackButton compact><LanguageSwitcher /><MessagesMenu /></BackButton>
-          {arenaBack && <ArenaReturnBar href={arenaBack} tools={false} />}
+          {arenaBack ? <ArenaReturnBar href={arenaBack} tools={false} /> : <ContextBar />}
         </>
       ) : arenaBack ? (
         <>
@@ -317,11 +336,12 @@ function Router() {
         <>
           <BackButton />
           <Navbar />
+          {isSharedTab(location) && <ContextBar />}
         </>
       )}
       </div>
       <PageWrapper />
-      {!isChoiceEntry && !isMessagesEntry && !arenaBack && <Footer />}
+      {!isChoiceEntry && !isMessagesEntry && !arenaBack && !isZenith && <Footer />}
       <CookieBanner />
       <AgeGate />
       <GeoBlock />
@@ -344,7 +364,7 @@ function App() {
             <LegalProvider>
               <AuthProvider>
                 <GlobalCallBoundary>
-                  <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+                  <WouterRouter base={routerBase}>
                     <Router />
                   </WouterRouter>
                   <Toaster />

@@ -269,7 +269,8 @@ const globalLimiter = rateLimit({
   // A multi-GB resumable transfer legitimately uses thousands of bounded PATCH
   // requests. Session ownership and per-chunk byte/offset checks still apply.
   // Verified Arena-Clips calls are sign-ins, already covered by the credential limiters above.
-  skip: (req, res) => Boolean(res.locals.arenaClient) || Boolean((req.session as { userId?: number } | undefined)?.userId) &&
+  // Pages zenith-royal.net passes through (x-arena-proxy) are ordinary browsing and stay counted.
+  skip: (req, res) => Boolean(res.locals.arenaClient && !req.get("x-arena-proxy")) || Boolean((req.session as { userId?: number } | undefined)?.userId) &&
     (req.method === "PATCH" || req.method === "HEAD") &&
     /^\/api\/clips\/uploads\/[0-9a-f-]+(?:\?|$)/i.test(req.originalUrl),
   message: { error: "الكثير من الطلبات — تمهّل قليلاً" },

@@ -48,13 +48,13 @@ const selfOrigin = (req: Request) => {
 const liveUser = async (req: Request) => {
   if (!req.session.userId) return null;
   const r = await pool.query(
-    `SELECT u.id, u.username, u.email, u.credential_epoch AS epoch, p.display_name, p.email AS profile_email, p.signup_source
+    `SELECT u.id, u.username, u.email, u.credential_epoch AS epoch, p.display_name, p.email AS profile_email, p.signup_source, p.avatar_url
      FROM users u LEFT JOIN auth_profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.password_hash <> 'DELETED'`, [req.session.userId]);
   return r.rows[0] ?? null;
 };
 const identity = (u: any) => ({
   id: u.id, epoch: u.epoch, username: u.username, name: u.display_name ?? u.username,
-  email: u.profile_email ?? u.email ?? null, source: u.signup_source ?? null,
+  email: u.profile_email ?? u.email ?? null, source: u.signup_source ?? null, avatar: u.avatar_url ?? null,
 });
 
 router.use("/sso", (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); res.setHeader("Referrer-Policy", "no-referrer"); next(); });
@@ -98,7 +98,7 @@ router.post("/sso/redeem", async (req, res, next) => {
       `DELETE FROM auth_sso_codes WHERE code_hash = $1 AND expires_at > NOW() RETURNING user_id, purpose`, [sha(String(req.body?.code ?? ""))]);
     if (!r.rows[0]) { res.status(400).json({ error: "CODE_INVALID" }); return; }
     const u = await pool.query(
-      `SELECT u.id, u.username, u.email, u.credential_epoch AS epoch, p.display_name, p.email AS profile_email, p.signup_source
+      `SELECT u.id, u.username, u.email, u.credential_epoch AS epoch, p.display_name, p.email AS profile_email, p.signup_source, p.avatar_url
        FROM users u LEFT JOIN auth_profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.password_hash <> 'DELETED'`, [r.rows[0].user_id]);
     if (!u.rows[0]) { res.status(400).json({ error: "CODE_INVALID" }); return; }
     res.json({ purpose: r.rows[0].purpose, ...identity(u.rows[0]) });
