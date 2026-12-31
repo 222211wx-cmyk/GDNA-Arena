@@ -8,6 +8,7 @@ import { recoveryRequest } from "@/lib/phone-recovery";
 import { recoveryReturnPath } from "@/lib/recovery-links";
 import { pendingResetToken } from "@/lib/reset-link";
 import { refreshUserPhotos } from "@/components/UserPhoto";
+import { isSharedTab } from "@/lib/site-context";
 
 export interface AuthUser {
   id: number;
@@ -41,7 +42,8 @@ const onProductionSite = () => /(^|\.)gdnaarena\.app$/.test(window.location.host
 /** Signed out on first load: ask Arena-Clips whether this browser is signed in there (at most every 30 s per tab). */
 function pullArenaClipsSession() {
   // The reset form drops the token from the URL as it opens, so the hash alone does not show a reset in progress.
-  if (!onProductionSite() || window.location.hash || pendingResetToken() !== null) return;
+  // The shared tabs never leave this domain, not even to check the sign-in.
+  if (!onProductionSite() || isSharedTab(window.location.pathname) || window.location.hash || pendingResetToken() !== null) return;
   try {
     if (Date.now() - Number(sessionStorage.getItem("gdna_sso_pulled")) < 30_000) return;
     sessionStorage.setItem("gdna_sso_pulled", String(Date.now()));

@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { installOfflineNetworkGuards } from "@/lib/network";
+import { isZenith } from "@/lib/site-context";
 
 installOfflineNetworkGuards();
 // A tab left open across a deploy asks for files that no longer exist: load the new version instead.
@@ -13,7 +14,7 @@ window.addEventListener("vite:preloadError", event => {
 });
 createRoot(document.getElementById("root")!).render(<App />);
 
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && !isZenith && "serviceWorker" in navigator) {
   const syncServiceWorkerConnectivity = () => {
     navigator.serviceWorker.controller?.postMessage({
       type: "GDNA_CONNECTIVITY",
