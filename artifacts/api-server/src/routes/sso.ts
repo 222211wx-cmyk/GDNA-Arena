@@ -10,6 +10,7 @@ import { pool as nullablePool } from "@workspace/db";
 import { cookieDomain, trustedOrigins } from "../lib/app-origins";
 import { authSchemaReady } from "../lib/auth-store";
 import { arenaOrigin, arenaOrigins } from "../lib/arena-clips";
+import { titanOrigin } from "../lib/titan-site";
 import { startSession } from "./auth-v2";
 import { disconnectSessionSockets } from "../lib/signaling";
 
@@ -76,12 +77,12 @@ router.get("/sso/identity", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-/** Arena-Clips asks: who is signed in on this browser? */
+/** Arena-Clips or TITAN asks: who is signed in on this browser? Both redeem at /sso/redeem. */
 router.get("/sso/authorize", async (req, res, next) => {
   try {
     const back = String(req.query.return ?? "");
     const state = String(req.query.state ?? "");
-    if (!arenaOrigins().has(back) || !/^[\w-]{16,128}$/.test(state)) { res.status(400).send("Bad request"); return; }
+    if (!(arenaOrigins().has(back) || back === titanOrigin()) || !/^[\w-]{16,128}$/.test(state)) { res.status(400).send("Bad request"); return; }
     const signedInAt = (req.session as { signedInAt?: number }).signedInAt ?? 0;
     const since = Number(req.query.since) || 0;
     const u = !since || signedInAt > since ? await liveUser(req) : null;
