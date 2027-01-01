@@ -1352,6 +1352,8 @@ const EMOJI_GROUPS: [string, string[]][] = [
 
 // Four messenger destinations, in fixed left-to-right order.
 // Swiping horizontally moves between adjacent destinations in this order.
+const INCOMING_SHARE_KEY = "gdna.incomingShare";
+
 type BottomTab = "chats" | "actus" | "calls" | "communities" | "settings";
 
 const TAB_ORDER: BottomTab[] = ["chats", "actus", "calls", "communities", "settings"];
@@ -1489,7 +1491,18 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
 
   const [tab,         setTab]         = useState<BottomTab>(() => {
     if (typeof window === "undefined") return "chats";
-    { const sp = new URLSearchParams(window.location.search); if (readIncomingShare(window.location.search) || sp.get("post")) return "actus"; const q = sp.get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : q === "settings" ? "settings" : "chats"; }
+    { const sp = new URLSearchParams(window.location.search); if (sp.get("post")) return "actus"; const q = sp.get("tab"); return q === "calls" ? "calls" : q === "actus" ? "actus" : q === "settings" ? "settings" : "chats"; }
+  });
+  // Content shared into the app from another app (e.g. a QaisyPro TITAN link) waits here until the person chooses
+  // who gets it. It stays in the URL meanwhile, so "Actus" can still publish it as a post.
+  // sessionStorage keeps it across a sign-in in this tab.
+  const [incomingShare, setIncomingShare] = useState<string | null>(() => {
+    if (typeof window === "undefined" || new URLSearchParams(window.location.search).get("post")) return null;
+    const shared = readIncomingShare(window.location.search);
+    try {
+      if (shared) sessionStorage.setItem(INCOMING_SHARE_KEY, shared);
+      return shared ?? sessionStorage.getItem(INCOMING_SHARE_KEY);
+    } catch { return shared; }
   });
   const [rooms,       setRooms]       = useState<DmRoom[]>([]);
   const [roomQuery,   setRoomQuery]   = useState("");
@@ -1703,10 +1716,16 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const textRef     = useRef<HTMLTextAreaElement>(null);
   // Draft handed over by "share to a GDNA user"; re-applied once the room is active so room loading can never drop it.
   const pendingDraftRef = useRef<string | null>(null);
+  const dropIncomingShare = () => {
+    setIncomingShare(null);
+    try { sessionStorage.removeItem(INCOMING_SHARE_KEY); } catch { /* storage blocked */ }
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+  };
   useEffect(() => {
-    const draft = pendingDraftRef.current;
+    const draft = pendingDraftRef.current ?? incomingShare;
     if (!activeRoom || !draft) return;
     pendingDraftRef.current = null;
+    if (incomingShare) dropIncomingShare();
     setText(draft);
     const el = textRef.current;
     if (el) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; }
@@ -4038,6 +4057,24 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         {tab === "chats" && (
           <>
             <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 90px" }}>
+              {incomingShare && (
+                <div data-testid="incoming-share" style={{ margin: "8px 0", padding: 12, borderRadius: 14, border: `1px solid ${GOLD}`, background: "#141414" }}>
+                  <p style={{ margin: 0, color: GOLD, fontWeight: 800, fontSize: 14 }}>{st.forward_to}</p>
+                  <p dir="auto" style={{ margin: "6px 0 10px", color: "#ccc", fontSize: 13, whiteSpace: "pre-wrap", wordBreak: "break-all", maxHeight: 64, overflow: "hidden" }}>{incomingShare}</p>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button type="button" data-testid="incoming-share-post" onClick={() => {
+                      // the Actus composer reads the share from the address
+                      const q = new URLSearchParams({ text: incomingShare });
+                      dropIncomingShare();
+                      window.history.replaceState(window.history.state, "", `${window.location.pathname}?${q}`);
+                      setTab("actus");
+                    }}
+                      style={{ padding: "8px 16px", borderRadius: 999, border: `1px solid ${GOLD}`, background: "transparent", color: GOLD, fontWeight: 700, cursor: "pointer" }}>Actus</button>
+                    <button type="button" data-testid="incoming-share-cancel" onClick={dropIncomingShare}
+                      style={{ padding: "8px 16px", borderRadius: 999, border: "1px solid #ffffff30", background: "transparent", color: "#fff", cursor: "pointer" }}>{st.cancel}</button>
+                  </div>
+                </div>
+              )}
               {(roomFlags.archived.length > 0 || showArchived) && (
                 <button type="button" onClick={() => setShowArchived(v => !v)} data-testid="button-toggle-archived"
                   style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", background: "transparent", border: "none", color: GOLD, fontSize: 13, fontWeight: 700, padding: "8px 0", cursor: "pointer" }}>
