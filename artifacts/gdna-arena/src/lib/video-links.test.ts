@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitVideoLinks } from "./video-links";
+import { splitVideoLinks, splitSharedMedia } from "./video-links";
 
 const link = "https://cdn.gdnaarena.app/qaisypro/1-WhatsApp%20Video%202026-12-25%20at%2012.24.15.mp4";
 
@@ -15,4 +15,10 @@ describe("splitVideoLinks", () => {
     const text = "see https://x.test/page.mp4.html and https://youtu.be/abc  ";
     expect(splitVideoLinks(text)).toEqual({ text, videos: [] });
   });
+});
+
+test("our shared media is played, other links stay text", () => {
+  const r = splitSharedMedia(`Regarde ${link}\nhttps://evil.example/a.mp4`);
+  expect(r.media).toEqual([{ url: link, kind: "video" }]);
+  expect(r.text).toBe("Regarde \nhttps://evil.example/a.mp4");
 });

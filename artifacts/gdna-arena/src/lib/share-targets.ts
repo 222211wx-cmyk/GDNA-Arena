@@ -1,12 +1,17 @@
 /** Outbound share targets (web intents) and inbound share-target parsing. */
 export type ShareTarget = { id: string; label: string; color: string; href: (text: string, url: string) => string };
 
+import { isZenith } from "./site-context";
+
 const e = encodeURIComponent;
 const join = (text: string, url: string) => [text, url].filter(Boolean).join("\n");
 
+// Each site lists itself first, then the other one, then the world's networks. Both ask which member.
+const GDNA_TARGET: ShareTarget = { id: "gdna-arena", label: "GDNA Arena", color: "#D4AF37", href: (t, u) => `${isZenith ? "/z" : ""}/messages?text=${e(join(t, u))}` };
+const ARENA_TARGET: ShareTarget = { id: "arena-clips", label: "Arena-Clips", color: "#FFD700", href: (t, u) => `https://zenith-royal.net/?share_text=${e(join(t, u))}` };
+
 export const SHARE_TARGETS: ShareTarget[] = [
-  // Arena-Clips asks which member, so the link reaches one person.
-  { id: "arena-clips", label: "Arena-Clips", color: "#FFD700", href: (t, u) => `https://zenith-royal.net/?share_text=${e(join(t, u))}` },
+  ...(isZenith ? [ARENA_TARGET, GDNA_TARGET] : [GDNA_TARGET, ARENA_TARGET]),
   { id: "whatsapp", label: "WhatsApp", color: "#25D366", href: (t, u) => `https://wa.me/?text=${e(join(t, u))}` },
   { id: "facebook", label: "Facebook", color: "#1877F2", href: (t, u) => `https://www.facebook.com/sharer/sharer.php?u=${e(u)}&quote=${e(t)}` },
   { id: "x", label: "X", color: "#ffffff", href: (t, u) => `https://twitter.com/intent/tweet?text=${e(t)}&url=${e(u)}` },

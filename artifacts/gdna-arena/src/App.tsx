@@ -148,6 +148,11 @@ function ArenaDocumentTitle() {
         });
       };
     }
+    // The shared tabs opened on zenith-royal.net carry that site's name, not ARENA's.
+    if (isZenith) {
+      document.title = "Arena-Clips";
+      return;
+    }
     // Keep any meaningful title supplied by a page, while ensuring every
     // browser tab carries the public ARENA brand.
     const ensureArenaTitle = () => {
