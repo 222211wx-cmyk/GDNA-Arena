@@ -6,6 +6,7 @@ import { Button } from "@workspace/gdna-ds/components/ui/button";
 import { Input } from "@workspace/gdna-ds/components/ui/input";
 import { Label } from "@workspace/gdna-ds/components/ui/label";
 import { apiPath } from "@/lib/network";
+import { isZenith } from "@/lib/site-context";
 import { useLang } from "@/contexts/LangContext";
 import { AuthApiError, useAuth } from "@/contexts/AuthContext";
 import { authCopy, authErrorText } from "@/i18n/auth-v2-copy";
@@ -176,7 +177,8 @@ export function AuthFlow({ initial = "login-choice", onDone, onClose }: { initia
     });
   };
 
-  const google_ = <GoogleButton label={copy.continueGoogle} config={config} onCredential={google} onUnavailable={() => setErrorCode("GOOGLE_UNAVAILABLE")} />;
+  // Google only accepts the origins registered for our client id; zenith-royal.net is not one (error 400 origin_mismatch).
+  const google_ = isZenith ? null : <GoogleButton label={copy.continueGoogle} config={config} onCredential={google} onUnavailable={() => setErrorCode("GOOGLE_UNAVAILABLE")} />;
   const row = (children: ReactNode) => <div className="space-y-1">{children}</div>;
   const title = ({
     "login-choice": copy.loginTitle, "login-email": copy.loginTitle, signup: copy.signupTitle,
