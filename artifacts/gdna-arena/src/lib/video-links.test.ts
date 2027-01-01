@@ -22,3 +22,9 @@ test("our shared media is played, other links stay text", () => {
   expect(r.media).toEqual([{ url: link, kind: "video" }]);
   expect(r.text).toBe("Regarde \nhttps://evil.example/a.mp4");
 });
+
+test("a shared post plays its video and keeps a short way to the post", () => {
+  const video = "https://gdnaarena.app/api/social/v2/media/25/520523ad-f65c-4331-887b-d6ffe1f439da.mp4";
+  const post = "https://gdnaarena.app/messages?tab=actus&post=22";
+  expect(splitSharedMedia(`@Someone:\n${video}\n${post}`)).toEqual({ text: "@Someone:", media: [{ url: video, kind: "video" }], post });
+});

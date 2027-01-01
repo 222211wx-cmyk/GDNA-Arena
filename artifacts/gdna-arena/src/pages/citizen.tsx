@@ -992,6 +992,8 @@ export default function CitizenPage() {
                   onClick={e => { if (e.target === e.currentTarget) setReqKind(null); }}
                   style={{ position: "fixed", inset: 0, zIndex: 2000, background: "#000a", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
                   <div style={{ width: "100%", maxWidth: 380, background: "#111", border: "1px solid #C9A84C50", borderRadius: 16, padding: 18 }}>
+                    <button type="button" onClick={() => setReqKind(null)} aria-label={cr.cr_close} data-testid="request-close"
+                      style={{ float: "inline-end", background: "none", border: 0, color: "#aaa", fontSize: 20, cursor: "pointer", padding: "0 4px" }}>×</button>
                     <p style={{ margin: "0 0 4px", fontWeight: 800, color: "#C9A84C" }}>
                       {reqKind === "invite" ? cr.cr_kind_invite : reqKind === "message" ? cr.cr_kind_message : cr.cr_kind_call} — {citizen.username}
                     </p>
