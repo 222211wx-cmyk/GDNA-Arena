@@ -40,7 +40,7 @@ export default function MessagesPage() {
   }
 
   return (
-    <div dir={dir} lang={lang === "de" ? "de-DE" : lang} className="mx-auto max-w-6xl">
+    <div dir={dir} lang={lang === "de" ? "de-DE" : lang} className="w-full">
       <h1 className="sr-only" data-testid="heading-messageri">{st.messages}</h1>
       <BusyCallRecovery />
       <Messenger

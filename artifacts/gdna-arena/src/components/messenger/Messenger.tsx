@@ -1744,6 +1744,12 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   // number pushed the bottom tab bar below the screen once the tabs row was added.
   const listRootRef = useRef<HTMLDivElement>(null);
   const [headerHeight, setHeaderHeight] = useState(48);
+  // The full page moves its top bar up into the row of the ‹ › arrows, which saves a whole row of screen.
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const el = variant === "full" ? document.getElementById("top-bar-slot") : null;
+    if (el !== topSlot) setTopSlot(el);
+  });
   useLayoutEffect(() => {
     const measure = () => {
       const el = listRootRef.current;
@@ -3960,15 +3966,17 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   );
 
   // ── Render ──────────────────────────────────────────────────────────────────
+  const inTopSlot = (bar: React.ReactElement) => topSlot ? createPortal(bar, topSlot) : bar;
   return (
     <>
-      <div ref={listRootRef} dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: theme.bg, borderRadius: isWidget || variant === "full" ? 0 : 14, overflow: "hidden", border: isWidget || variant === "full" ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
+      <div ref={listRootRef} dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: theme.bg, borderRadius: isWidget || variant === "full" ? 0 : 14, overflow: "hidden", border: isWidget || variant === "full" ? "none" : `1px solid ${GOLD_A(0.071)}`, width: "100%", overscrollBehavior: "none" }}>
 
         {/* ── Top bar: no title. Three dots = this page's settings, three lines = this page's tools ── */}
-        <div style={{ padding: "4px 12px", background: theme.bar, borderBottom: "1px solid #222", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
+        {inTopSlot(
+        <div dir={dir} data-testid="messages-top-bar" style={{ padding: topSlot ? 0 : "4px 12px", background: topSlot ? "transparent" : theme.bar, borderBottom: topSlot ? "none" : "1px solid #222", display: "flex", alignItems: "center", justifyContent: "space-between", gap: topSlot ? 2 : 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
           <button onClick={() => setPageMenu(m => m === "tools" ? null : "tools")} title={st.page_tools ?? "أدوات"} aria-label={st.page_tools ?? "أدوات"} aria-expanded={pageMenu === "tools"}
             data-testid="button-page-tools"
-            style={{ width: 40, height: 40, minWidth: 0, minHeight: 0, padding: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            style={{ width: topSlot ? 34 : 40, height: 40, flexShrink: 0, padding: 0, minWidth: 0, minHeight: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Menu size={24} />
           </button>
           {(tab === "actus" || tab === "calls" || tab === "chats") && (() => {
@@ -3984,7 +3992,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
           })()}
           <button onClick={() => setPageMenu(m => m === "dots" ? null : "dots")} title={st.page_settings ?? "إعدادات الصفحة"} aria-label={st.page_settings ?? "إعدادات الصفحة"} aria-expanded={pageMenu === "dots"}
             data-testid="button-page-dots"
-            style={{ width: 40, height: 40, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            style={{ width: topSlot ? 34 : 40, height: 40, flexShrink: 0, padding: 0, minWidth: 0, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <MoreVertical size={24} />
           </button>
           {pageMenu && (() => {
@@ -4060,6 +4068,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             );
           })()}
         </div>
+        )}
 
         {/* ── Tab content (swipeable between adjacent destinations) ── */}
         <div

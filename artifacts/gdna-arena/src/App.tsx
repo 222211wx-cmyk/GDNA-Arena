@@ -329,8 +329,10 @@ function Router() {
         </>
       ) : isMessagesEntry ? (
         <>
-          <BackButton compact><LanguageSwitcher /><MessagesMenu /></BackButton>
-          {arenaBack ? <ArenaReturnBar href={arenaBack} tools={false} /> : <ContextBar />}
+          {/* The first row is for the search bar between ‹ ›, so the tools sit on the second row when they can. */}
+          {arenaBack
+            ? <><BackButton compact><LanguageSwitcher /><MessagesMenu /></BackButton><ArenaReturnBar href={arenaBack} tools={false} /></>
+            : <><BackButton /><ContextBar><LanguageSwitcher /><MessagesMenu /></ContextBar></>}
         </>
       ) : arenaBack ? (
         <>
