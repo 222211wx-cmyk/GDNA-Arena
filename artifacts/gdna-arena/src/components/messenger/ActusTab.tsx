@@ -34,7 +34,7 @@ const COPY = {
     deleteMode: "وضع الحذف مفعل: اضغط على سلة منشوراتك", locFail: "تعذر تحديد الموقع", close: "إغلاق",
     pubSettings: "إعدادات النشر",
     tooBigVideo: "الفيديو كبير (الحد 50 ميغا)", tooBigImage: "الصورة كبيرة (الحد 5 ميغا)", netFail: "فشل الرفع، تحقق من الاتصال وأعد المحاولة",
-    uploading: "جارٍ الرفع…", expiresIn: "ينتهي بعد", hoursShort: "س",
+    uploading: "جارٍ الرفع…", addFile: "اختيار ملف آخر", expiresIn: "ينتهي بعد", hoursShort: "س",
   },
   fr: {
     search: "Rechercher", write: "Écris ta journée", photo: "Photo", video: "Vidéo", place: "Lieu", publish: "Publier",
@@ -47,7 +47,7 @@ const COPY = {
     deleteMode: "Mode suppression : touche la corbeille de tes posts", locFail: "Position indisponible", close: "Fermer",
     pubSettings: "Réglages de publication",
     tooBigVideo: "Vidéo trop lourde (max 50 Mo)", tooBigImage: "Image trop lourde (max 5 Mo)", netFail: "Échec de l’envoi, vérifie la connexion et réessaie",
-    uploading: "Envoi en cours…", expiresIn: "Expire dans", hoursShort: "h",
+    uploading: "Envoi en cours…", addFile: "Choisir un autre fichier", expiresIn: "Expire dans", hoursShort: "h",
   },
   en: {
     search: "Search", write: "Write your day", photo: "Photo", video: "Video", place: "Place", publish: "Post",
@@ -60,7 +60,7 @@ const COPY = {
     deleteMode: "Delete mode on: tap the bin on your posts", locFail: "Location unavailable", close: "Close",
     pubSettings: "Posting settings",
     tooBigVideo: "Video too large (max 50 MB)", tooBigImage: "Image too large (max 5 MB)", netFail: "Upload failed, check your connection and retry",
-    uploading: "Uploading…", expiresIn: "Expires in", hoursShort: "h",
+    uploading: "Uploading…", addFile: "Choose another file", expiresIn: "Expires in", hoursShort: "h",
   },
 } as const;
 type Copy = Record<keyof (typeof COPY)["ar"], string>;
@@ -105,7 +105,11 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   const photoInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
   const storyPhotoInput = useRef<HTMLInputElement>(null);
+  const anyInput = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState(0);
+  // The file picked in the composer: shown in the bottom sheet with its upload bar until posted or cancelled.
+  const [upload, setUpload] = useState<null | { kind: "photo" | "video"; preview: string; pct: number }>(null);
+  const uploadXhr = useRef<XMLHttpRequest | null>(null);
   const [showViewers, setShowViewers] = useState(false);
   const [viewer, setViewer] = useState<null | { name: string; items: Story[]; idx: number }>(null);
   const viewerRef = useRef(viewer);
@@ -253,21 +257,58 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
   }, [posts, needle, username]);
 
   // Gallery/camera picker -> /api/social/v2/media (R2). Returns the stored image URL or null (toast shown).
-  async function uploadPhoto(file: File | undefined): Promise<string | null> {
+  // XMLHttpRequest because fetch cannot report how much of the file has been sent.
+  async function uploadPhoto(file: File | undefined, onProgress?: (pct: number) => void, xhr = new XMLHttpRequest()): Promise<string | null> {
     if (!file) return null;
     if (!isOnline) { onOffline(); return null; }
     const form = new FormData();
     form.append("image", file);
     setBusy(true);
-    showToast(t.uploading);
-    const r = await fetch(api("/api/social/v2/media"), { method: "POST", credentials: "include", body: form }).catch(() => null);
+    if (!onProgress) showToast(t.uploading);
+    const done = await new Promise<"load" | "error" | "abort">(resolve => {
+      xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress?.(Math.round(e.loaded / e.total * 100)); };
+      xhr.onload = () => resolve("load");
+      xhr.onerror = () => resolve("error");
+      xhr.onabort = () => resolve("abort");
+      xhr.open("POST", api("/api/social/v2/media"));
+      xhr.withCredentials = true;
+      xhr.send(form);
+    });
     setBusy(false);
-    if (!r) { showToast(t.netFail); return null; }
-    const j = await r.json().catch(() => ({} as { url?: string; error?: string }));
-    if (r.ok && j?.url) return j.url as string;
-    showToast(r.status === 401 ? t.login : (j?.error ?? t.netFail));
+    if (done === "abort") return null;
+    if (done === "error") { showToast(t.netFail); return null; }
+    let j: { url?: string; error?: string } = {};
+    try { j = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+    if (xhr.status >= 200 && xhr.status < 300 && j.url) return j.url;
+    showToast(xhr.status === 401 ? t.login : (j.error ?? t.netFail));
     return null;
   }
+
+  function clearUpload() {
+    uploadXhr.current?.abort();
+    uploadXhr.current = null;
+    setUpload(null); setMediaKind(null); setMediaUrl("");
+  }
+
+  async function pickMedia(kind: "photo" | "video", file: File | undefined) {
+    if (!file) return;
+    if (!isOnline) { onOffline(); return; }
+    clearUpload();
+    const xhr = new XMLHttpRequest();
+    uploadXhr.current = xhr;
+    setUpload({ kind, preview: URL.createObjectURL(file), pct: 0 });
+    const url = await uploadPhoto(file, pct => setUpload(u => u && { ...u, pct }), xhr);
+    if (uploadXhr.current !== xhr) return; // cancelled, or another file was picked
+    if (!url) { clearUpload(); return; }
+    setMediaKind(kind); setMediaUrl(url);
+    setUpload(u => u && { ...u, pct: 100 });
+  }
+
+  // Free the local preview once the sheet no longer shows it.
+  useEffect(() => {
+    const src = upload?.preview;
+    return () => { if (src) URL.revokeObjectURL(src); };
+  }, [upload?.preview]);
 
   async function publishPost() {
     if (!isOnline) { onOffline(); return; }
@@ -278,7 +319,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
     const r = await fetch(api("/api/social/v2/post"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
     setBusy(false);
     if (r?.ok) {
-      setText(""); setMediaKind(null); setMediaUrl(""); showToast(t.posted); await load();
+      setText(""); clearUpload(); showToast(t.posted); await load();
       scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     } else {
       const j = await r?.json().catch(() => ({} as { error?: string }));
@@ -545,9 +586,9 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                 style={{ ...noMin, width: 40, height: 40, padding: 0, borderRadius: "50%", border: 0, background: "#ffffff14", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={20} /></button>
             </div>
             <div style={{ flex: 1, overflowY: "auto", paddingTop: 12 }}>
+              <div style={{ width: "100%", maxWidth: 860, margin: "0 auto" }}>
               {profileOpen === username && (
                 <>
-                  <button type="button" data-testid="story-me-add" onClick={() => setStoryDraft("")} style={{ ...chip(true), margin: "0 16px 12px", display: "flex", alignItems: "center", gap: 6 }}><Plus size={16} />{t.addStory}</button>
         {/* Publish settings */}
             {showPubSettings && (
               <div data-testid="publish-settings" style={{ margin: "0 16px 12px", padding: 12, borderRadius: 16, border: `1px solid ${GOLD_A(0.3)}`, background: "#121212" }}>
@@ -566,39 +607,61 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
                   style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 16, resize: "none", fontFamily: "inherit", lineHeight: 1.5, paddingTop: 8 }} />
               </div>
               <input ref={photoInput} type="file" accept="image/*" style={{ display: "none" }} data-testid="compose-photo-input"
-                onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("photo"); setMediaUrl(url); } }} />
+                onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; void pickMedia("photo", f); }} />
               <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,video/*" style={{ display: "none" }} data-testid="compose-video-input"
-                onChange={async e => { const f = e.target.files?.[0]; e.target.value = ""; const url = await uploadPhoto(f); if (url) { setMediaKind("video"); setMediaUrl(url); } }} />
-              {mediaKind === "video" && mediaUrl.startsWith("/api/social/v2/media/") && (
-                <video src={mediaUrl} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: 260, borderRadius: 12, marginTop: 8, display: "block", background: "#000" }} />
-              )}
-              {mediaKind === "photo" && mediaUrl.startsWith("/api/social/v2/media/") && (
-                <img src={mediaUrl} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 12, marginTop: 8, display: "block" }} />
-              )}
+                onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; void pickMedia("video", f); }} />
               {mediaKind && !mediaUrl.startsWith("/api/social/v2/media/") && (
                 <input value={mediaUrl} onChange={e => setMediaUrl(e.target.value)} placeholder={t.mediaPh} dir="ltr" data-testid="compose-media-url"
                   style={{ width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, background: "#0d0d0d", border: `1px solid ${GOLD_A(0.4)}`, borderRadius: 12, padding: "0 12px", color: "#fff", fontSize: 14, outline: "none" }} />
               )}
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
                 {([
-                  ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), mediaKind === "photo"],
-                  ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), mediaKind === "video"],
+                  ["photo", <Camera key="p" size={17} />, t.photo, () => photoInput.current?.click(), upload?.kind === "photo"],
+                  ["video", <Video key="v" size={17} />, t.video, () => videoInput.current?.click(), upload?.kind === "video"],
                   ["place", <MapPin key="m" size={17} />, t.place, addLocation, false],
                 ] as [string, React.ReactNode, string, () => void, boolean][]).map(([k, icon, label, fn, on]) => (
                   <button key={k} type="button" onClick={fn} data-testid={`compose-${k}`} style={{ ...chip(on), display: "flex", alignItems: "center", gap: 5 }}>{icon}{label}</button>
                 ))}
               </div>
-              <button type="button" onClick={() => void publishPost()} disabled={!canPublish || busy} data-testid="compose-publish"
-                style={{ ...noMin, width: "100%", marginTop: 12, height: 46, borderRadius: 999, border: 0, background: canPublish ? GOLD : "#222", color: canPublish ? "#000" : "#666", fontWeight: 900, fontSize: 16, cursor: canPublish && !busy ? "pointer" : "default" }}>
-                {busy ? "…" : t.publish}
-              </button>
+              {!upload && (
+                <button type="button" onClick={() => void publishPost()} disabled={!canPublish || busy} data-testid="compose-publish"
+                  style={{ ...noMin, width: "100%", marginTop: 12, height: 46, borderRadius: 999, border: 0, background: canPublish ? GOLD : "#222", color: canPublish ? "#000" : "#666", fontWeight: 900, fontSize: 16, cursor: canPublish && !busy ? "pointer" : "default" }}>
+                  {busy ? "…" : t.publish}
+                </button>
+              )}
             </div>
     
                     </>
               )}
               {ps.map(p => renderPost(p, false))}
               {ps.length === 0 && <p style={{ color: "#666", textAlign: "center", marginTop: 24, fontSize: 14 }}>{t.noPosts}</p>}
+              </div>
             </div>
+            {profileOpen === username && upload && (
+              <div data-testid="upload-sheet" style={{ width: "100%", maxWidth: 860, margin: "0 auto", boxSizing: "border-box", padding: 12, background: "#121212", border: `1px solid ${GOLD_A(0.45)}`, borderBottom: 0, borderRadius: "20px 20px 0 0" }}>
+                <div style={{ position: "relative", marginBottom: 10, minHeight: 44 }}>
+                  {upload.kind === "video"
+                    ? <video src={upload.preview} controls playsInline data-testid="compose-video-preview" style={{ width: "100%", maxHeight: "45vh", borderRadius: 12, display: "block", background: "#000" }} />
+                    : <img src={upload.preview} alt="" data-testid="compose-photo-preview" style={{ width: "100%", maxHeight: "45vh", objectFit: "contain", borderRadius: 12, display: "block", background: "#000" }} />}
+                  <button type="button" onClick={clearUpload} aria-label={t.close} data-testid="upload-cancel"
+                    style={{ ...noMin, position: "absolute", top: 6, insetInlineEnd: 6, width: 32, height: 32, padding: 0, borderRadius: "50%", border: 0, background: "#000000b3", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><X size={17} /></button>
+                </div>
+                <input ref={anyInput} type="file" accept="image/*,video/*" style={{ display: "none" }} data-testid="upload-add-input"
+                  onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; void pickMedia(f?.type.startsWith("video/") ? "video" : "photo", f); }} />
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <button type="button" onClick={() => anyInput.current?.click()} aria-label={t.addFile} title={t.addFile} data-testid="upload-add"
+                    style={{ ...noMin, width: 44, height: 44, flexShrink: 0, padding: 0, borderRadius: "50%", border: 0, background: GOLD, color: "#000", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><Plus size={24} /></button>
+                  <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={upload.pct} data-testid="upload-progress" style={{ flex: 1, height: 8, borderRadius: 4, background: "#2a2a2a", overflow: "hidden" }}>
+                    <div style={{ width: `${upload.pct}%`, height: "100%", background: GOLD, transition: "width .2s" }} />
+                  </div>
+                  <span dir="ltr" style={{ color: "#ddd", fontSize: 13, minWidth: 38, textAlign: "center" }}>{upload.pct}%</span>
+                  <button type="button" onClick={() => void publishPost()} disabled={!mediaKind || busy} data-testid="compose-publish"
+                    style={{ ...noMin, height: 44, padding: "0 28px", borderRadius: 999, border: 0, background: mediaKind ? GOLD : "#222", color: mediaKind ? "#000" : "#666", fontWeight: 900, fontSize: 16, cursor: mediaKind && !busy ? "pointer" : "default" }}>
+                    {mediaKind && busy ? "…" : t.publish}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         );
       })()}

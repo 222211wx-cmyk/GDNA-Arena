@@ -9,6 +9,8 @@ export function BackButton({ children }: { compact?: boolean; children?: React.R
   return (
     <div className="flex h-11 shrink-0 items-center justify-end gap-1 border-b border-border bg-background px-12"
       style={{ paddingTop: "env(safe-area-inset-top, 0px)", boxSizing: "content-box" }}>
+      {/* Messages puts its search bar here, between the two arrows. */}
+      <div id="top-bar-slot" className="min-w-0 flex-1 empty:hidden" />
       {children}
     </div>
   );
