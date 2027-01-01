@@ -1605,18 +1605,20 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     return () => { window.clearInterval(t); window.removeEventListener("amis:invites-changed", on); };
   }, [tab, showContacts, loadHomeActivity]);
   // Search box also searches the registered-user directory (for hosting / inviting).
+  // While something shared is waiting for a recipient, members are listed without typing.
+  const pickingRecipient = incomingShare !== null;
   useEffect(() => {
     const q = roomQuery.trim();
-    if (tab !== "chats" || q.length < 2 || !isOnline) { setDirResults([]); return; }
+    if (tab !== "chats" || (q.length < 2 && !(pickingRecipient && !q)) || !isOnline) { setDirResults([]); return; }
     const ctl = new AbortController();
     const t = window.setTimeout(() => {
-      fetch(api(`/api/citizens?search=${encodeURIComponent(q)}&limit=15`), { credentials: "include", signal: ctl.signal })
+      fetch(api(`/api/citizens?search=${encodeURIComponent(q)}&limit=${q ? 15 : 50}`), { credentials: "include", signal: ctl.signal })
         .then(r => r.ok ? r.json() : null)
         .then(j => { if (j) setDirResults(((j.citizens ?? []) as { username: string }[]).map(c => c.username).filter(u => u !== user?.username)); })
         .catch(() => {});
     }, 250);
     return () => { window.clearTimeout(t); ctl.abort(); };
-  }, [roomQuery, tab, isOnline, user?.username]);
+  }, [roomQuery, tab, isOnline, user?.username, pickingRecipient]);
   useBackLayer(showSettings, () => setShowSettings(false), 30, () => setShowSettings(true));
   // Tapping an invite/request notification opens the Invite tab directly (/messages?requests=1).
   useEffect(() => {
