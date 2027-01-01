@@ -633,7 +633,7 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
             )}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
               {SHARE_TARGETS.map(tg => (
-                <a key={tg.id} href={tg.href(shareFor.content.slice(0, 200), shareUrl(shareFor))} target="_blank" rel="noopener noreferrer" data-testid={`share-${tg.id}`}
+                <a key={tg.id} href={tg.href(shareFor.content.slice(0, 200), shareUrl(shareFor))} target={tg.id === "arena-clips" ? "_self" : "_blank"} rel="noopener noreferrer" data-testid={`share-${tg.id}`}
                   onClick={() => setShareFor(null)}
                   style={{ textDecoration: "none", textAlign: "center", padding: "12px 6px", borderRadius: 14, background: "#1c1c1c", border: `1px solid ${tg.color}55`, color: tg.color, fontWeight: 700, fontSize: 13.5 }}>{tg.label}</a>
               ))}
