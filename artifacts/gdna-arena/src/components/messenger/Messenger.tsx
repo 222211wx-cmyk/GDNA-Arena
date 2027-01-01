@@ -1740,6 +1740,19 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   const attachTrayRef = useRef<HTMLDivElement>(null);
 
   const isWidget = variant === "widget";
+  // The page header above the full view differs between sites and entries, so it is measured: a fixed
+  // number pushed the bottom tab bar below the screen once the tabs row was added.
+  const listRootRef = useRef<HTMLDivElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(48);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = listRootRef.current;
+      if (el) setHeaderHeight(Math.round(el.getBoundingClientRect().top + window.scrollY));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  });
 
   // ── Deliberate horizontal swipe → adjacent destination ──────────────────────
   // A single touch that is clearly horizontal (not vertical scroll) and does not
@@ -3090,7 +3103,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   );
 
   const containerHeight =
-    variant === "full"     ? "calc(100dvh - 48px)" :
+    variant === "full"     ? `calc(100dvh - ${headerHeight}px)` :
     variant === "embedded" ? "calc(100dvh - 280px)" : "100%";
 
   const filteredRooms = rooms.filter(r => getPeerName(r).toLowerCase().includes(roomQuery.toLowerCase())
@@ -3949,7 +3962,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <>
-      <div dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: theme.bg, borderRadius: isWidget || variant === "full" ? 0 : 14, overflow: "hidden", border: isWidget || variant === "full" ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
+      <div ref={listRootRef} dir={dir} style={{ position: "relative", height: containerHeight, minHeight: isWidget ? 0 : 440, display: "flex", flexDirection: "column", background: theme.bg, borderRadius: isWidget || variant === "full" ? 0 : 14, overflow: "hidden", border: isWidget || variant === "full" ? "none" : `1px solid ${GOLD_A(0.071)}`, maxWidth: variant === "full" ? 860 : undefined, margin: variant === "full" ? "0 auto" : undefined, width: "100%", overscrollBehavior: "none" }}>
 
         {/* ── Top bar: no title. Three dots = this page's settings, three lines = this page's tools ── */}
         <div style={{ padding: "4px 12px", background: theme.bar, borderBottom: "1px solid #222", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexShrink: 0, position: "relative", zIndex: 5 }}>
