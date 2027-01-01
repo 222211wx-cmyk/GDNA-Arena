@@ -8,6 +8,20 @@ export async function citizenBlocked(a: number | undefined, b: number): Promise<
   const result = await pool.query("SELECT 1 FROM citizen_blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1) LIMIT 1", [a, b]);
   return result.rowCount !== 0;
 }
+/** One invited, the other accepted, and neither has since removed the contact. */
+async function acceptedContacts(a: number, b: number): Promise<boolean> {
+  try {
+    const { rows } = await pool.query(`SELECT 1 WHERE
+      EXISTS(SELECT 1 FROM contact_invites WHERE status='accepted' AND ((from_user_id=$1 AND to_user_id=$2) OR (from_user_id=$2 AND to_user_id=$1)))
+      AND EXISTS(SELECT 1 FROM contacts WHERE owner_id=$1 AND contact_user_id=$2)
+      AND EXISTS(SELECT 1 FROM contacts WHERE owner_id=$2 AND contact_user_id=$1)`, [a, b]);
+    return rows.length > 0;
+  } catch (error) {
+    // the contact tables are created on first use of the contacts routes
+    if ((error as { code?: string }).code === "42P01") return false;
+    throw error;
+  }
+}
 export async function citizenIdentity(username: string) {
   const { rows } = await pool.query<{ id: number; username: string; birth_date: string | Date | null }>("SELECT id,username,birth_date FROM users WHERE lower(username)=lower($1) AND password_hash <> 'DELETED'", [username]);
   return rows[0];
@@ -43,7 +57,8 @@ export async function citizenProjection(userId: number, viewerId?: number) {
     status: visible && age !== null && age >= 18 ? row.status ?? "private" : "private",
     visibility, stats: visible ? { views: row.views ?? 0, followers: rel.followers, following: rel.following } : { views: 0, followers: 0, following: 0 },
     isFollowing: rel.follows, isFriend: friend, isSelf: self,
-    canMessage: Boolean(viewerId && !self && visible),
+    // Two people who accepted each other may write even when a profile is limited; a block (checked above) still wins.
+    canMessage: Boolean(viewerId && !self && (visible || await acceptedContacts(userId, viewerId))),
     mapDiscoverable: Boolean(visible && field("city") && row.map_discoverable), videos,
     ...(self ? { fieldVisibility: fields, aiConsent: row.ai_consent ?? false } : {}),
   });
