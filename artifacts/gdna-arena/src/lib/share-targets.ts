@@ -5,6 +5,8 @@ const e = encodeURIComponent;
 const join = (text: string, url: string) => [text, url].filter(Boolean).join("\n");
 
 export const SHARE_TARGETS: ShareTarget[] = [
+  // Arena-Clips asks which member, so the link reaches one person.
+  { id: "arena-clips", label: "Arena-Clips", color: "#FFD700", href: (t, u) => `https://zenith-royal.net/?share_text=${e(join(t, u))}` },
   { id: "whatsapp", label: "WhatsApp", color: "#25D366", href: (t, u) => `https://wa.me/?text=${e(join(t, u))}` },
   { id: "facebook", label: "Facebook", color: "#1877F2", href: (t, u) => `https://www.facebook.com/sharer/sharer.php?u=${e(u)}&quote=${e(t)}` },
   { id: "x", label: "X", color: "#ffffff", href: (t, u) => `https://twitter.com/intent/tweet?text=${e(t)}&url=${e(u)}` },
