@@ -1043,6 +1043,7 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
     const u = encodeURIComponent(url);
     const title = encodeURIComponent(item.clip.title);
     const both = encodeURIComponent(`${item.clip.title} ${url}`);
+    network("arena-clips", "Arena-Clips", `https://zenith-royal.net/?share_text=${both}`);
     network("whatsapp", "WhatsApp", `https://wa.me/?text=${both}`);
     network("facebook", "Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`);
     network("messenger", "Messenger", `fb-messenger://share?link=${u}`);
