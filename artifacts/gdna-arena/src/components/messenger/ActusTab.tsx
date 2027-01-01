@@ -682,7 +682,11 @@ export default function ActusTab({ username, lang, isOnline, onOffline, command,
         <div role="dialog" data-testid="share-sheet" onClick={() => setShareFor(null)}
           style={{ position: "absolute", inset: 0, zIndex: 30, background: "#000000b3", display: "flex", alignItems: "flex-end" }}>
           <div onClick={e => e.stopPropagation()} style={{ width: "100%", background: "#121212", borderTop: `1px solid ${GOLD_A(0.45)}`, borderRadius: "20px 20px 0 0", padding: 16, paddingBottom: 24 }}>
-            <p style={{ margin: "0 0 12px", color: GOLD, fontWeight: 800, textAlign: "center" }}>{t.share}</p>
+            <div style={{ display: "flex", alignItems: "center", margin: "0 0 12px" }}>
+              <p style={{ flex: 1, margin: 0, color: GOLD, fontWeight: 800, textAlign: "center" }}>{t.share}</p>
+              <button type="button" onClick={() => setShareFor(null)} aria-label={t.close} data-testid="share-close"
+                style={{ ...noMin, background: "none", border: 0, color: "#888", padding: 6, cursor: "pointer" }}><X size={20} /></button>
+            </div>
             {onShareToUser && gdnaPeople.length > 0 && (
               <div data-testid="share-gdna" style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 12, marginBottom: 12, borderBottom: "1px solid #ffffff14" }}>
                 {gdnaPeople.map(u => (

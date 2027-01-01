@@ -366,9 +366,7 @@ function SettingsPanel({ st, activeRoom, onClose, onMuteChanged, onRoomDeleted, 
       <div style={{ padding: "14px 16px", background: BG_BAR, borderBottom: `1px solid ${GOLD_A(0.071)}`, display: "flex", alignItems: "center", gap: 10 }}>
         <Settings size={17} style={{ color: GOLD }} />
         <p style={{ margin: 0, fontWeight: 800, color: "#fff", fontSize: 15, flex: 1 }}>{activeRoom ? (st.msg_settings ?? "Messenger settings") : (st.settings_general ?? st.msg_settings ?? "Settings")}</p>
-        {!inline && (
-          <button onClick={onClose} aria-label={st.close ?? st.back} style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
-        )}
+        <button onClick={onClose} aria-label={st.close ?? st.back} data-testid="settings-close" style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
         {!settings ? <div style={{ textAlign: "center", color: "#444", padding: 32 }}>…</div> : (
@@ -1711,6 +1709,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
     onActiveRoomChange?.(activeRoom?.id ?? null);
   });
   useBackLayer(tab !== "chats", () => setTab("chats"), 1, () => setTab(tab));
+  const beforeSettings = useRef<BottomTab>("chats");
+  if (tab !== "settings") beforeSettings.current = tab;
   const syncIdentityRef = useRef(user?.id);
   if (syncIdentityRef.current !== user?.id) {
     syncIdentityRef.current = user?.id;
@@ -3266,6 +3266,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 zIndex: 50,
                 boxShadow: "0 8px 28px rgba(0,0,0,0.6)",
               }}>
+              <button type="button" onClick={() => setShowAttachTray(false)} aria-label={st.close ?? "×"} data-testid="attach-close"
+                style={{ order: 1, width: 44, height: 44, borderRadius: 10, border: "none", background: "transparent", color: "#888", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><X size={19} /></button>
               {([
                 [<ImageIcon key="gallery" size={19} />, st.attach_gallery ?? "Gallery", () => galleryRef.current?.click()],
                 [<Camera key="camera" size={19} />, st.attach_camera ?? "Camera", () => cameraRef.current?.click()],
@@ -3404,6 +3406,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
       {showEmoji && (
         <div style={{ background: BG_BAR, marginTop: 8 }}>
           <div style={{ display: "flex", gap: 4, padding: "4px 4px 0" }}>
+            <button type="button" onClick={() => setShowEmoji(false)} aria-label={st.close ?? "×"} data-testid="emoji-close"
+              style={{ order: 1, marginInlineStart: "auto", background: "none", border: "none", color: "#888", cursor: "pointer", padding: "4px 10px" }}><X size={18} /></button>
             {EMOJI_GROUPS.map(([icon], i) => (
               <button key={icon} onClick={() => setEmojiGroup(i)}
                 style={{ background: emojiGroup === i ? GOLD_A(0.145) : "none", border: "none", fontSize: 17, cursor: "pointer", padding: "4px 10px", borderRadius: 6, lineHeight: 1 }}>
@@ -3555,7 +3559,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             );
             return (
               <div style={{ background: BG_BAR, borderBottom: `1px solid ${GOLD_A(0.071)}`, paddingTop: "env(safe-area-inset-top)", flexShrink: 0, position: "relative", zIndex: 6 }}>
-                <div style={{ padding: "8px 12px 4px", display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ padding: "8px 12px 4px", paddingRight: 48, display: "flex", alignItems: "center", gap: 8 }}>
                   <button onClick={closeRoom} title={st.back ?? "Back"} data-testid="button-room-back"
                     style={{ width: 38, height: 38, borderRadius: "50%", border: "none", cursor: "pointer", background: "transparent", color: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     <BackArrow size={22} />
@@ -3615,6 +3619,8 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                     <div onClick={() => setChatMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 1 }} />
                     <div role="menu" data-testid={`chat-menu-${chatMenu}`}
                       style={{ position: "absolute", top: 54, insetInlineEnd: chatMenu === "tools" ? 44 : 6, zIndex: 2, minWidth: 210, background: "#161616", border: `1px solid ${GOLD_A(0.25)}`, borderRadius: 14, padding: 6, boxShadow: "0 10px 30px rgba(0,0,0,.6)" }}>
+                      <button type="button" onClick={() => setChatMenu(null)} aria-label={st.close ?? "×"} data-testid="chat-menu-close"
+                        style={{ display: "flex", marginInlineStart: "auto", background: "none", border: 0, color: "#888", padding: 8, cursor: "pointer" }}><X size={18} /></button>
                       {items.map(([k, label, fn]) => (
                         <button key={k} role="menuitem" data-testid={`chat-menu-item-${k}`} onClick={() => { setChatMenu(null); fn(); }}
                           style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: k === "delete" || k === "block" ? "#ef4444" : "#fff", padding: "11px 12px", fontSize: 14.5, borderRadius: 10, cursor: "pointer" }}>{label}</button>
@@ -3686,7 +3692,11 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         <div role="dialog" data-testid="forward-dialog" onClick={() => setForwardMsgState(null)}
           style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <div onClick={e => e.stopPropagation()} style={{ background: "#161616", border: `1px solid ${GOLD_A(0.3)}`, borderRadius: 14, width: "min(92vw, 360px)", maxHeight: "70vh", overflowY: "auto", padding: 10 }}>
-            <p style={{ color: GOLD, fontWeight: 800, margin: "4px 8px 8px", fontSize: 14 }}>{st.forward_to}</p>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <p style={{ color: GOLD, fontWeight: 800, margin: "4px 8px 8px", fontSize: 14 }}>{st.forward_to}</p>
+              <button type="button" onClick={() => setForwardMsgState(null)} aria-label={st.close ?? "×"} data-testid="forward-close"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 6 }}><X size={18} /></button>
+            </div>
             {rooms.map(r => (
               <button key={r.id} type="button" onClick={() => void forwardTo(r.id)} data-testid={`forward-room-${r.id}`}
                 style={{ display: "block", width: "100%", textAlign: "start", background: "transparent", border: "none", color: "#fff", padding: "10px 8px", fontSize: 14, cursor: "pointer", borderRadius: 8 }}>
@@ -4047,7 +4057,9 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                 <div onClick={close} style={{ position: "fixed", inset: 0 }} />
                 <div role="menu" data-testid={`menu-${pageMenu}`}
                   style={{ position: "absolute", top: 52, insetInlineStart: pageMenu === "tools" ? 12 : 56, minWidth: 190, background: "#161616", border: `1px solid ${GOLD_A(0.25)}`, borderRadius: 14, padding: 6, boxShadow: "0 10px 30px rgba(0,0,0,.6)" }}>
-                  {items.map(([k, label, fn]) => (
+                  <button type="button" onClick={close} aria-label={st.close ?? "×"} data-testid="page-menu-close"
+                        style={{ display: "flex", marginInlineStart: "auto", background: "none", border: 0, color: "#888", padding: 8, cursor: "pointer" }}><X size={18} /></button>
+                      {items.map(([k, label, fn]) => (
                     <button key={k} role="menuitem" data-testid={`menu-item-${k}`} onClick={() => { close(); fn(); }}
                       style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: 0, color: "#fff", padding: "11px 12px", fontSize: 15, borderRadius: 10, cursor: "pointer" }}>{label}</button>
                   ))}
@@ -4286,7 +4298,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
             st={st}
             activeRoom={null}
             inline
-            onClose={() => {}}
+            onClose={() => setTab(beforeSettings.current)}
             currentUserId={user?.id}
             onMuteChanged={() => loadRooms()}
             onRoomDeleted={removeRoomFromAllSurfaces}

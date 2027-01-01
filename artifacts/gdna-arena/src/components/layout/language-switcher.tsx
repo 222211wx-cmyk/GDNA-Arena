@@ -1,7 +1,7 @@
-import { Globe } from "lucide-react";
+import { Globe, X } from "lucide-react";
 import { Button } from "@workspace/gdna-ds/components/ui/button";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuTrigger,
 } from "@workspace/gdna-ds/components/ui/dropdown-menu";
 import { useLang, LANG_CHOICES, type LangChoice } from "@/contexts/LangContext";
@@ -19,6 +19,9 @@ export function LanguageSwitcher() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center">
+        <DropdownMenuItem className="justify-end" aria-label="×" data-testid="lang-close">
+          <X className="h-4 w-4" aria-hidden="true" />
+        </DropdownMenuItem>
         <DropdownMenuRadioGroup value={choice} onValueChange={value => setChoice(value as LangChoice)}>
           {LANG_CHOICES.map(language => (
             <DropdownMenuRadioItem key={language.code} value={language.code} data-testid={`lang-${language.code}`}>
