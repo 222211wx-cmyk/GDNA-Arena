@@ -1,3 +1,4 @@
+import { isZenith } from "@/lib/site-context";
 import { useState, useRef, useEffect } from "react";
 import { useParams, Link, useLocation } from "wouter";
 import {
@@ -116,9 +117,11 @@ export default function CitizenProfilePage() {
               {isMeRoute ? ct("p_create_own") : ct("p_private_or_missing")}
             </EmptyDescription>
           </EmptyHeader>
-          <Link href={isMeRoute ? "/citizens" : "/citizens"}>
-            <Button variant="outline">{ct("browse_citizens")}</Button>
-          </Link>
+          {!isZenith && (
+            <Link href="/citizens">
+              <Button variant="outline">{ct("browse_citizens")}</Button>
+            </Link>
+          )}
         </Empty>
       </CitizenShell>
     );
