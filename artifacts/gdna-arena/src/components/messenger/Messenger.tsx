@@ -1,4 +1,5 @@
 import { isZenith } from "@/lib/site-context";
+import { SharedMediaText } from "./SharedMediaText";
 import { useBackLayer } from "@/lib/back-navigation";
 import { useLocation } from "wouter";
 /**
@@ -3728,7 +3729,7 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
                       <img src={resolveUrl(msg.fileUrl)} alt={st.attachment} style={{ maxWidth: 220, maxHeight: 220, borderRadius: 8, display: "block" }}
                         onError={e => { (e.target as HTMLImageElement).alt = st.image_unavailable ?? "Image unavailable"; }} />
                     ) : (
-                      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: mine ? "#000" : "#eaeaea", wordBreak: "break-word", whiteSpace: "pre-wrap" }} dir="auto">{msg.content}</p>
+                      <SharedMediaText content={msg.content} color={mine ? "#000" : "#eaeaea"} />
                     )}
                     <p style={{ margin: "3px 0 0", fontSize: 10.5, color: mine ? "#00000060" : "#ffffff35", textAlign: "end" }}>
                       {clockTime(msg.createdAt, lang)}
