@@ -1,4 +1,4 @@
-// Needs a running API with AUTH_MOCK_GOOGLE=1 AUTH_EXPOSE_DEV_OTP=1 (mock SMS), NODE_ENV!=production.
+// Needs a running API with AUTH_MOCK_GOOGLE=1 AUTH_EXPOSE_DEV_OTP=1 (mock SMS), REQUIRE_DEVICE_CODE=1, NODE_ENV!=production.
 import assert from "node:assert/strict";
 import test from "node:test";
 

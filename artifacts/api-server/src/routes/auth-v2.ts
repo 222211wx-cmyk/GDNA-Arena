@@ -202,7 +202,9 @@ router.post(`${BASE}/login`, async (req, res) => {
     }
     const userId: number = matched.id;
 
-    if (!(await isTrustedDevice(userId, readCookie(req, DEVICE_COOKIE)))) {
+    // The password alone signs in (the owner's choice: codes by e-mail arrive late or not at all).
+    // REQUIRE_DEVICE_CODE=1 brings back the code on new devices.
+    if (process.env.REQUIRE_DEVICE_CODE === "1" && !(await isTrustedDevice(userId, readCookie(req, DEVICE_COOKIE)))) {
       // New device: no code is sent yet. The user chooses a channel on /device/send.
       const dest = await accountDestinations(userId);
       const channels = channelOptions(dest);
