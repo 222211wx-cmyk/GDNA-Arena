@@ -178,8 +178,10 @@ export async function openChallenge(purpose: string, key: string, userId: number
 }
 
 /**
- * Generates a fresh code and sends it over the channel the user picked right now.
- * Each send replaces the previous code. Resends are at least OTP_RESEND_MS apart.
+ * Sends the challenge's code over the channel the user picked right now.
+ * The code is derived from the challenge id, so a resend carries the same one: on a slow network the first
+ * message may arrive after the user asked again, and it must still work. Each send restarts the OTP_TTL_MS window.
+ * Resends are at least OTP_RESEND_MS apart.
  */
 export async function sendChallengeCode(id: string, purpose: string, channel: OtpChannel, destination: string): Promise<{ resendIn: number }> {
   const r = await pool.query(`SELECT * FROM auth_otps WHERE id = $1 AND purpose = $2`, [id, purpose]);
@@ -193,10 +195,11 @@ export async function sendChallengeCode(id: string, purpose: string, channel: Ot
       [row.phone_e164, purpose]);
     if (sent.rows[0].n >= OTP_MAX_PER_HOUR) throw new AuthError(429, "OTP_LIMIT");
   }
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const code = String(parseInt(hmac(`code:${id}`).slice(0, 12), 16) % 1_000_000).padStart(6, "0");
   await pool.query(
-    `UPDATE auth_otps SET code_hash = $2, channel = $3, destination = $4, sent_at = now() WHERE id = $1`,
-    [id, hmac(`${id}:${code}`), channel, destination],
+    `UPDATE auth_otps SET code_hash = $2, channel = $3, destination = $4, sent_at = now(),
+       expires_at = now() + ($5 || ' milliseconds')::interval WHERE id = $1`,
+    [id, hmac(`${id}:${code}`), channel, destination, String(OTP_TTL_MS)],
   );
   try { await deliverOtp(channel, destination, code); }
   catch {
