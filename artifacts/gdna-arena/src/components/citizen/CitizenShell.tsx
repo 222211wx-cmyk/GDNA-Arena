@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { cn } from "@workspace/gdna-ds/lib/utils";
 import { CITIZEN_LIGHT_CLASS } from "@/lib/citizen";
+import { allowedOnZenith, isZenith } from "@/lib/site-context";
 import { useCt, type CitizenKey } from "@/i18n/citizen-copy";
 
 interface CitizenShellProps {
@@ -30,7 +31,7 @@ export function CitizenShell({ children, className, activeTab, bare }: CitizenSh
     <div className={cn(CITIZEN_LIGHT_CLASS, "min-h-[100dvh] bg-background text-foreground")}>
       {!bare && <div className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur">
         <nav className="mx-auto flex max-w-3xl items-center gap-1 overflow-x-auto px-3 py-2 scrollbar-hide">
-          {TABS.map((tab) => (
+          {TABS.filter((tab) => !isZenith || allowedOnZenith(tab.href)).map((tab) => (
             <Link
               key={tab.key}
               href={tab.href}

@@ -6,6 +6,19 @@ export const originSite: "zenith" | "gdna" = onZenith ? "zenith" : "gdna";
 export const isZenith = onZenith;
 export const routerBase = onZenith ? "/z" : import.meta.env.BASE_URL.replace(/\/$/, "");
 
+// Each entry remembers how many steps it is from where the shared tabs were entered, so Back can retrace them
+// one by one and never step further out than the page of zenith that opened them.
+if (onZenith) {
+  for (const [name, step] of [["pushState", 1], ["replaceState", 0]] as const) {
+    const original = history[name];
+    history[name] = (data: unknown, unused: string, url?: string | URL | null) =>
+      original.call(history, { ...(data as object | null), zdepth: depth() + step }, unused, url);
+  }
+}
+export function depth(): number {
+  return (history.state as { zdepth?: number } | null)?.zdepth ?? 0;
+}
+
 const SHARED = /^\/(services|shop|market|souk|messages|mes|messagerie|message-calle|messages\.call|messages-calls|missed-calls)(\/|$)/;
 const ACCOUNT = /^\/(login|register|recover-account|recover-with-code|recovery-phone|recovery-code|legal|u|wallet|finance)(\/|$)/;
 export const isSharedTab = (path: string) => SHARED.test(path);

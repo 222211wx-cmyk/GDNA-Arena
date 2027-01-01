@@ -1,3 +1,4 @@
+import { allowedOnZenith, isZenith } from "@/lib/site-context";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
@@ -213,7 +214,7 @@ function ProfileMenu({ panel, open, onOpenChange, citizen, onPrivacyChanged }: {
         </SheetHeader>
         {settings ? (
           <div className="mt-2 space-y-1" data-testid="fb-settings">
-            {row(<KeyRound className="size-5" />, "set_account", "set_account_hint", () => go("/dashboard#account-settings"), "fb-set-account")}
+            {!isZenith && row(<KeyRound className="size-5" />, "set_account", "set_account_hint", () => go("/dashboard#account-settings"), "fb-set-account")}
             {row(<Lock className="size-5" />, "privacy", "set_privacy_hint", () => setPrivacy(v => !v), "fb-set-privacy")}
             {privacy && <OwnerPrivacyPanel onChanged={onPrivacyChanged} />}
             {row(<MessageCircle className="size-5" />, "set_chats", "set_chats_hint", () => go("/messages"), "fb-set-chats")}
@@ -244,7 +245,7 @@ function ProfileMenu({ panel, open, onOpenChange, citizen, onPrivacyChanged }: {
         ) : (
         <div className="mt-2 space-y-1" data-testid="fb-tools">
           {item(<Users className="size-5" />, ct("friends_contacts"), "/messages?contacts=add", "fb-menu-friends")}
-          {citizen.isSelf && item(<LayoutDashboard className="size-5" />, ct("creator_dash"), "/dashboard", "fb-menu-dashboard")}
+          {!isZenith && citizen.isSelf && item(<LayoutDashboard className="size-5" />, ct("creator_dash"), "/dashboard", "fb-menu-dashboard")}
           {citizen.isSelf && (
             <button type="button" onClick={() => setSettings(true)} data-testid="fb-menu-settings"
               className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-muted">
@@ -272,7 +273,7 @@ function BottomNav() {
   // Portaled to <body>: an ancestor transform in the site shell would otherwise anchor "fixed" to the page, not the screen.
   return createPortal(
     <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-white/95 text-neutral-700 backdrop-blur" data-testid="fb-bottom-nav">
-      {tabs.map(({ href, label, Icon }) => (
+      {tabs.filter(tab => !isZenith || allowedOnZenith(tab.href)).map(({ href, label, Icon }) => (
         <Link key={href} href={href} className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground hover:text-foreground">
           <Icon className="size-5" />{label}
         </Link>

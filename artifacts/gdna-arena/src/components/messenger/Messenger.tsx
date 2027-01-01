@@ -1,3 +1,4 @@
+import { isZenith } from "@/lib/site-context";
 import { useBackLayer } from "@/lib/back-navigation";
 import { useLocation } from "wouter";
 /**
@@ -482,10 +483,12 @@ function InvitesView({ st, isOnline, onOffline, onGoCitizens, onChanged }: {
       <p style={{ margin: "0 0 10px", color: "#aaa", fontSize: 12, lineHeight: 1.6 }}>
         {st.invite_howto}
       </p>
+      {!isZenith && (
       <button onClick={onGoCitizens} data-testid="button-invite-browse"
         style={{ width: "100%", padding: "10px 12px", borderRadius: 12, border: 0, background: GOLD, color: "#000", fontWeight: 800, fontSize: 14, cursor: "pointer", marginBottom: 14 }}>
         {st.invite_browse}
       </button>
+      )}
       {done.length > 0 && <div role="status" data-testid="invite-status" style={{ margin: "0 0 10px", padding: "8px 12px", borderRadius: 10, background: "#14532d", color: "#bbf7d0", fontSize: 13, fontWeight: 700, display: "grid", gap: 2 }}>{done.map((d, k) => <div key={k}>{d.who}: {({ accept: st.cr_accepted, reject: st.cr_rejected, spam: st.cr_spam_done, block: st.cr_blocked, reply: st.cr_replied } as Record<string, string>)[d.action]}</div>)}</div>}
       {loading && <div className="skeleton" style={{ height: 56, borderRadius: 12 }} />}
       {err && <p role="status" style={{ color: "#f59e0b", fontSize: 12 }}>{st.action_failed ?? "Error"}</p>}
