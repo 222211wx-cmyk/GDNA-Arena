@@ -1039,11 +1039,15 @@ export function mountClips(root: HTMLElement, options: MountClipsOptions): Clips
       // copy() records the share itself.
       a.addEventListener("click", () => copyFirst ? copy(item) : recordShare(item));
       grid.append(a);
+      return a;
     };
     const u = encodeURIComponent(url);
     const title = encodeURIComponent(item.clip.title);
     const both = encodeURIComponent(`${item.clip.title} ${url}`);
-    network("arena-clips", "Arena-Clips", `https://zenith-royal.net/?share_text=${both}`);
+    // C&M, shared with Arena-Clips: same tab, no second sign-in.
+    // A video goes along as the file itself, so it plays inside the chat.
+    const file = item.clip.media_type !== "audio" && !isImage(item.clip) ? `\n${new URL(item.clip.video_url, location.origin).href}` : "";
+    network("arena-clips", "Arena-Clips", `/messages?text=${both}${encodeURIComponent(file)}`).target = "_self";
     network("whatsapp", "WhatsApp", `https://wa.me/?text=${both}`);
     network("facebook", "Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`);
     network("messenger", "Messenger", `fb-messenger://share?link=${u}`);

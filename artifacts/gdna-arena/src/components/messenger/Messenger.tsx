@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import SolidarityRelay from "./SolidarityRelay";
 import { readIncomingShare } from "../../lib/share-targets";
+import ForwardScreen from "./ForwardScreen";
 import ActusTab, { type ActusCommand } from "./ActusTab";
 import { MessengerAssistant } from "./MessengerAssistant";
 import { MessengerCitizenDrawer } from "../citizen/MessengerCitizenDrawer";
@@ -4059,24 +4060,6 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         {tab === "chats" && (
           <>
             <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 90px" }}>
-              {incomingShare && (
-                <div data-testid="incoming-share" style={{ margin: "8px 0", padding: 12, borderRadius: 14, border: `1px solid ${GOLD}`, background: "#141414" }}>
-                  <p style={{ margin: 0, color: GOLD, fontWeight: 800, fontSize: 14 }}>{st.forward_to}</p>
-                  <p dir="auto" style={{ margin: "6px 0 10px", color: "#ccc", fontSize: 13, whiteSpace: "pre-wrap", wordBreak: "break-all", maxHeight: 64, overflow: "hidden" }}>{incomingShare}</p>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button type="button" data-testid="incoming-share-post" onClick={() => {
-                      // the Actus composer reads the share from the address
-                      const q = new URLSearchParams({ text: incomingShare });
-                      dropIncomingShare();
-                      window.history.replaceState(window.history.state, "", `${window.location.pathname}?${q}`);
-                      setTab("actus");
-                    }}
-                      style={{ padding: "8px 16px", borderRadius: 999, border: `1px solid ${GOLD}`, background: "transparent", color: GOLD, fontWeight: 700, cursor: "pointer" }}>Actus</button>
-                    <button type="button" data-testid="incoming-share-cancel" onClick={dropIncomingShare}
-                      style={{ padding: "8px 16px", borderRadius: 999, border: "1px solid #ffffff30", background: "transparent", color: "#fff", cursor: "pointer" }}>{st.cancel}</button>
-                  </div>
-                </div>
-              )}
               {(roomFlags.archived.length > 0 || showArchived) && (
                 <button type="button" onClick={() => setShowArchived(v => !v)} data-testid="button-toggle-archived"
                   style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", background: "transparent", border: "none", color: GOLD, fontSize: 13, fontWeight: 700, padding: "8px 0", cursor: "pointer" }}>
@@ -4352,6 +4335,24 @@ function IdentityBoundMessenger({ variant, user, initialRoomId, onActiveRoomChan
         onMessage={(citizen: CitizenProfile) => { setDrawerUsername(null); void openDmWith(citizen.username); }}
       />
 
+      {incomingShare && user && (
+        <ForwardScreen text={incomingShare} username={user.username} lang={lang}
+          rooms={rooms.map(r => ({ id: r.id, name: getPeerName(r), group: r.type === "group" }))}
+          labels={{ title: st.forward_to, recent: st.nav_chats, search: st.search_contacts, message: st.type_message, send: st.send, back: st.cancel, failed: st.send_failed }}
+          onClose={dropIncomingShare}
+          onPost={() => {
+            // the Actus composer reads the share from the address
+            const q = new URLSearchParams({ text: incomingShare });
+            dropIncomingShare();
+            window.history.replaceState(window.history.state, "", `${window.location.pathname}?${q}`);
+            setTab("actus");
+          }}
+          onSent={roomId => {
+            dropIncomingShare();
+            setToast(st.forwarded_toast);
+            if (roomId) void openRoomById(roomId); else void loadRooms();
+          }} />
+      )}
       <AnimatePresence>
         {toast && <Toast msg={toast} onDone={() => setToast("")} />}
       </AnimatePresence>
